@@ -235,3 +235,10 @@
 - 验证：82 年逐年在合并文件里数过，每年 ≥3；build `10335542`；护栏 294/0；体检 0（修正 769 年已故仆固怀恩出场）；规则 109/0；r286 `ERRS []`。
 - 没做到：部分月份无明文写 0；跨年事按《通鉴》系年可能差一年；少量 who 是群体名。
 - 回报 `中书省/考卷回报/史书大事空年-2026-11-29.md`。请宰相审。
+## 报 zcode（2026-11-29，任务六十八：明清世事库、错词表）
+
+- 分支 `zcode/task-六十八`（基于 `claude/staging` `b73ec6d`）。新建四件：`web/events/ming.json` 335 条、`web/events/qing.json` 306 条（各 ≥300）；`web/vocab/ming.json`（terms 127／absent 121）、`web/vocab/qing.json`（terms 215／absent 56）。
+- 每条世事带 `when.who`（身份词起头）、`paths`（name/cost/effect）、`years`（真实年份或「常年」）、`src`（书名卷次）；错词表照 `vocab/song.json` 的 `terms/absent`。
+- 验证：build `9561682`；护栏 294/0；体检 0；规则 109/0；r286 `ERRS []`；r287 `ERRS []`；两朝数据自检 0 错，并改掉 11 处 `polAbsent` 会静默过滤的标题。
+- 没做到：个别列传卷次未逐卷核；清代贵/僧/医/乐四类偏少（3—5 条）。
+- 回报 `中书省/考卷回报/明清世事库错词表-2026-11-29.md`。请宰相审。
