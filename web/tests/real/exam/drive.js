@@ -14,7 +14,7 @@ http.createServer(async (req, res) => {
     if (req.url === '/start') { const f = JSON.parse(b); const br = await chromium.launch(); p = await br.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 }); p.on('pageerror', e => errs.push(e.message));
       await p.goto(GAME); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(1500);
       await p.evaluate(() => { const d = document.querySelector('#dCustom'); if (d) d.open = true; });
-      await p.fill('#cYear', f[0]); await p.fill('#cPlace', f[1]); await p.fill('#cRole', f[2]); await p.fill('#cName', f[3]); await p.selectOption('#cReal', f[4] == null ? '虚' : f[4]);
+      await p.fill('#cYear', f[0]); await p.fill('#cPlace', f[1]); await p.fill('#cRole', f[2]); await p.fill('#cName', f[3]); await p.selectOption('#cReal', f[4] == null ? '虚' : f[4] === '真' ? '' : f[4]);
       await p.click('#bCustomStart'); const ok = await idle(); out = { ok, v: await view() }; }
     else if (req.url === '/load') { const o = JSON.parse(require('fs').readFileSync(b, 'utf8')); const br = await chromium.launch(); p = await br.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 }); p.on('pageerror', e => errs.push(e.message));
       await p.goto(GAME); await p.evaluate(o => { localStorage.clear(); for (const k in o) localStorage.setItem(k, o[k]); }, o); await p.reload(); await p.waitForTimeout(3000); await idle(120000); out = { ok: true, v: await view() }; }

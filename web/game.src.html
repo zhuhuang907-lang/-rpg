@@ -2416,7 +2416,7 @@ async function courtFullDS(s) {
   const TB = courtTable(s, y), tbTxt = TB.map(t => t.name + '：' + t.post).join('；');   /* 任务三（R-221）：先查表——内置史料里这一年在任的人先坐上位子，再请模型补缺 */
   const ask = part => callClaude(`你是熟读正史、通鉴、职官年表的史家。替一局历史游戏把${yl}（公元${y}年${s.clock.m ? s.clock.m + '月' : ''}）${pol}朝廷里的要紧人物列成一整张表，要像真的朝堂一样，该有人的位子都有人。这一张只写：${part}。
 每人写：name 姓名；post 官职（写全，带衙门）；organ 衙门或所属；rank 品级；born、died 生卒年（公元，确知的写数，不知道写 null——防同名混人，必须照实）；faction 派系（照史书，这一年朝中分成哪几派、谁跟谁一伙；说不上派系的写空）；ties 和别人的关系（父子、兄弟、夫妻、姻亲、师生、举主门生、同党、政敌、旧部），to 写那人姓名；stance 对时局的立场一句；real 写「真」（史书确有其人此时在此任）或「假」。
-规矩：大官（三品以上、宰执、诸王、后妃、督抚大将）一律写史书真人；次要的位子史书查不到是谁的，可以起一个合那时士人样子的名字，real 写「假」；史书上这一年确实空着的位子不写人；朝廷不一定满员，照这一年的实际情况定（流亡、草创、兵乱中的朝廷，许多位子就是空的），宁缺不凑。${tbTxt ? '\n下面这些人这一年的官职史书已定，照抄，不许改他们的官、不许让别人坐他们的位子（其中不是本朝的人不写进表）：' + tbTxt : ''}${vt ? '\n这一年照例不授的职位不写人：' + vt : ''}${libC ? '\n' + libC : ''}${me ? `\n主角是${me}，照他的身份列在表里（${s.protagonist.role || ''}），不要另安排别人做他的位子。` : ''}
+规矩：大官（三品以上、宰执、诸王、后妃、督抚大将）一律写史书真人；次要的位子史书查不到是谁的，可以起一个合那时士人样子的名字，real 写「假」；史书上这一年确实空着的位子不写人；只写这一年已经在世、已经出仕的人（生于${y - 15}年以前），这一年以后才出生、才成名的后世人物一个都不写；朝廷不一定满员，照这一年的实际情况定（流亡、草创、兵乱中的朝廷，许多位子就是空的），宁缺不凑。${tbTxt ? '\n下面这些人这一年的官职史书已定，照抄，不许改他们的官、不许让别人坐他们的位子（其中不是本朝的人不写进表）：' + tbTxt : ''}${vt ? '\n这一年照例不授的职位不写人：' + vt : ''}${libC ? '\n' + libC : ''}${me ? `\n主角是${me}，照他的身份列在表里（${s.protagonist.role || ''}），不要另安排别人做他的位子。` : ''}
 只输出一个 JSON 对象：{"people":[{"name":"","post":"","organ":"","rank":"","born":null,"died":null,"faction":"","real":"真","ties":[{"to":"","rel":""}],"stance":""}],"factions":[{"name":"","leader":"","members":[""],"aim":"这一派要什么"}]}`, null, { maxTokens: 8000, temperature: 0.1, kind: '研读', detached: true, thinking: false }).then(r => parseJSON(r.text)).catch(e => { if (e && e.code === 'cancelled') throw e; return null; });
   const R = await Promise.all(parts.map(ask)); if (R.every(d => !d)) { s.ctFail = s.turn; throw { code: 'bad_json' }; }
   const P = [], seen = new Set(), FA = [];
@@ -6139,11 +6139,12 @@ function basisLog(s, hidden) {
 }
 let ERAVOCAB = []; try { ERAVOCAB = JSON.parse((document.getElementById('eravocab') || {}).textContent || '[]'); if (!Array.isArray(ERAVOCAB)) ERAVOCAB = []; } catch (_) { ERAVOCAB = []; }
 /** 写前先告诉模型这年代没有的口头说法（R-288 考卷：宋、三国、前秦人嘴里「老爷」「您」「掌柜」「客官」「小的」，每局打回好几次，一次重写多等一两分钟） */
-const VOC_COMMON = /老爷|您|掌柜|客官|小的|伙计|师爷|大人|奴才|太太|少爷|小姐|东家|衙役|捕快|知府|知县|巡抚|总督|首辅|内阁|算盘|银票|鸦片|火车|警察|干部|同志|社会|经济|问题|时间|地址|政府|革命|科学|民主|主义|阶级/;
+const VOC_COMMON = /会子|交子|乡试|会试|殿试|账房|咱家|抚台|抚巡|藩台|臬台|道台|制台|差役|童生|秀才|举人|进士|老爷|您|掌柜|客官|小的|伙计|师爷|大人|奴才|太太|少爷|小姐|东家|衙役|捕快|知府|知县|巡抚|总督|首辅|内阁|算盘|银票|鸦片|火车|警察|干部|同志|社会|经济|问题|时间|地址|政府|革命|科学|民主|主义|阶级/;
 function vocabHint(s) {
-  const y = s && s.clock ? s.clock.y : 0, L = [];
+  const y = s && s.clock ? s.clock.y : 0, A = [], ORAL = /老爷|您|掌柜|客官|小的|伙计|咱家|账房|算盘|东家|太太|少爷|小姐|奴才|师爷|衙役|捕快|差役|会子|交子|银票/;
   for (const V of ERAVOCAB) { if (!V || !V.range || y < V.range[0] || y > V.range[1]) continue;
-    for (const x of arr(V.absent)) { const raw = String(x.w || ''); if (/今义|可通融|语境|慎用/.test(raw + String(x.why || '') + String(x.say || ''))) continue; const w = raw.replace(/[（(][^）)]*[）)]/g, '').split(/[、，,／/]/)[0].trim(); if (w.length < 1 || !VOC_COMMON.test(w)) continue; const say = String(x.say || '').split(/[、，；]/)[0]; L.push(w + (say ? '→' + say : '')); if (L.length >= 16) break; } }
+    for (const x of arr(V.absent)) { const raw = String(x.w || ''); if (/今义|可通融|语境|慎用/.test(raw + String(x.why || '') + String(x.say || ''))) continue; const w = raw.replace(/[（(][^）)]*[）)]/g, '').split(/[、，,／/]/)[0].trim(); if (w.length < 1 || !VOC_COMMON.test(w)) continue; const say = String(x.say || '').split(/[、，；]/)[0]; A.push([ORAL.test(w) ? 0 : 1, w + (say ? '→' + say : '')]); } }
+  const L = [...new Set(A.sort((a, b) => a[0] - b[0]).map(x => x[1]))].slice(0, 18);   /* 口头的先排（掌柜、老爷、您），官制名目在后 */
   return L.length ? `【这年代还没有的说法（正文、对话都别写，写了要打回重写）】${[...new Set(L)].join('；')}` : '';
 }
 function vocabFaults(s, text) {
@@ -6392,7 +6393,7 @@ function rulersAt(y, s, m) {
     // （新君当年就改了元才换；逾年改元的，这一年仍用旧年号）
     if (r.to === y && all.some(r2 => { if (r2 === r || r2.from !== y || !(r2.polity === r.polity || r2.polity.slice(-1) === r.polity.slice(-1))) return false; const f = arr(r2.reigns).slice().sort((a, b) => a[1] - b[1])[0]; return f && f[1] <= y && mm >= startMonth(s, r2, f[1] === y ? f : null); })) continue;
     const rg = rg0.filter(x => x[1] < y || (x[1] === y && mm >= (x[2] || (r.from === y && x === rg0[0] ? startMonth(s, r, x) : 1)))).pop();
-    out.push({ fromList: !!r.fromList, polity: r.polity, name: r.name, title: r.title || '', one: r.yearOne != null ? r.yearOne : r.from, era: rg ? String(rg[0]).replace(/[（(][^）)]*[）)]/g, '').replace(/元年$/, '') : '', n: rg ? y - rg[1] + 1 : null });
+    out.push({ fromList: !!r.fromList, polity: r.polity, name: Array.isArray(r.early) && y < r.early[0] ? r.early[1] : r.name, title: r.title || '', one: r.yearOne != null ? r.yearOne : r.from, era: rg ? String(rg[0]).replace(/[（(][^）)]*[）)]/g, '').replace(/元年$/, '') : '', n: rg ? y - rg[1] + 1 : null });
   }
   /* 同一人、同一个国名的两种写法（荆南／荆南（南平））只留一条（2026-11-26：天下名录里高从诲出现两次） */
   const aliasKey = n => {
@@ -8097,7 +8098,7 @@ async function buildTalent(s) {
   const hay = B.items.map(i => `${i.title} ${i.snippet}`).join('\n');   // 2026-11-03 玩家：「为什么那么多人搜不出来……某个地区历史上有什么知名人物，有一定几率请出来，几率凭他们的性格」——搜不到也照史书做表，名单里要写这人出自哪部书
   const { text } = await callClaude(`一局历史游戏：公元${y}年（${yl}），主角${p.name}（${p.role}），属${pol}，在${here}。他想${ruler ? '招揽人才' : '延请、物色可用的人'}。
 ${B.text}
-照上面的资料和你确知的正史、方志，列出这一年在世、住在${here}一带或${prov || '本地'}、${ruler ? '眼下没有为他效力' : '可以延请或保举'}的真人（隐士、名士、落第的读书人、豪杰、退下来的官、将才都算；同名的别人不用）。每人写：
+照上面的资料和你确知的正史、方志，列出这一年在世（生于${y - 15}年以前、卒于${y}年以后；这一年还没出生、还没成年的后世名人一个都不列）、住在${here}一带或${prov || '本地'}、${ruler ? '眼下没有为他效力' : '可以延请或保举'}的真人（隐士、名士、落第的读书人、豪杰、退下来的官、将才都算；同名的别人不用）。每人写：
 - where：这一年他实际在哪、在谁手下或在做什么；
 - situation：他这一年的真实处境和心态（已在别的政权做官、效忠某君、丁忧守制、隐居不仕、刚落第、穷困待用……）；
 - will：肯不肯为主角效力——「肯」「难」「不肯」，照他的真实遭遇和心态，不能违背史实（已经委身别国君主、对主角一方怀恨的不会改投；史上本就投到主角这一方的可以）；why 写一句依据。
@@ -14303,6 +14304,10 @@ const hhMouths = s => 1 + arr(s.household).filter(m => m && !m.dead).length;
 const hhHands = s => 1 + arr(s.household).filter(m => m && !m.dead && (num(m.age) == null || (num(m.age) >= 14 && num(m.age) <= 60)) && !/妻|妾|母|女|婢/.test(m.relation || '')).length;
 function hhNote(s, t) { const H = hhOf(s); H.log = arr(H.log).concat([{ when: timeText(s.clock), t }]).slice(-14); return lifeNote(s, '家计', t); }
 function hhNeed(s) { const E = econOf(s); if (!E || !E.rice || !E.wage) return null; const n = hhMouths(s); return Math.round((n * 0.25 * E.rice + n * E.wage * 3) * 100) / 100; }   // 一口一月吃米约二斗五升（大人一日一升、孩子少些），柴盐衣着约三天工钱（原来九斗米加两天工钱，一家五口一月要吃掉四石多米）
+/** 不算小户人家的（商人、官、将）欠的私债也按月滚息（小户的在 hhMonthly 里算）；R-289 考卷：借质库三十贯「按月还息」每月不扣 */
+function debtMonthly(s) { if (isCommoner(s) && econOf(s)) return [];   /* 小户人家行情推好了由 hhMonthly 算息 */ const H = hhOf(s), ym = Math.floor(ymOf(s.clock)), u = (s.money || {}).unit || ''; if (!arr(H.debt).length || H.dYM === ym) return []; H.dYM = ym;
+  const L = H.debt.filter(d => (d.ym == null || d.ym < ym)); if (!L.length) return []; for (const d of L) d.amt = Math.round(d.amt * (1 + (d.rate || 0.03)) * 100) / 100;   /* 借进来的当月不算息 */
+  return [`欠的债滚了一个月的息：${H.debt.map(d => d.from + fmtN(d.amt, u)).join('、')}`]; }
 function hhMonthly(s) { if (!isCommoner(s)) return []; const H = hhOf(s), E = econOf(s), ym = Math.floor(ymOf(s.clock)), m = s.clock.m || 1, out = [], u = (s.money || {}).unit || ''; if (!E || H.ym === ym) return []; if (!H.began) { H.began = 1; if (H.ym == null) { H.ym = ym; return []; } } H.ym = ym;   // 开局那个月的吃穿开局时已经算在家底里：从下个月起才按月扣（长考卷：开局五两，第三回问个价就扣光）
   const need = hhNeed(s); if (need != null) { const cash = N0(s.money && s.money.cash) || 0; if (cash >= need) { cashAdd(s, -need); H.hunger = 0; } else { cashAdd(s, -cash); H.hunger = (H.hunger || 0) + 1; out.push(`一家${hhMouths(s)}口这个月吃穿要${fmtN(need, u)}，钱不够，挨了饿`); if (H.hunger >= 2) { const sick = arr(s.household).find(x => x && !x.dead && !x.sick); if (sick) { sick.sick = true; out.push(`${sick.relation || ''}${sick.name}饿病了`); } } } }
   if (H.lease && (m === 9 || m === 10) && H.harvestY !== s.clock.y) { H.harvestY = s.clock.y; const zai = num(((s.gov || {}).stats || {})['灾情']) ?? 20, yr = Math.max(0.3, 1 - Math.max(0, zai - 20) / 100), g = Math.round(H.lease * (E.yield || 0) * (E.rice || 0) * (1 - (E.rentRate || 0.5)) * yr * 100) / 100; cashAdd(s, g); out.push(`佃的${H.lease}亩收了秋，交了租，到手约${fmtN(g, u)}${yr < 1 ? '（年景不好）' : ''}`); }
@@ -16120,6 +16125,7 @@ function splitStory(text) {
   t = t.replace(/[（(][^（）()\n]{0,24}(账中|账上|账里|记账|入账|账目|改为?\d|程序|存档|后台|推演|裁定)[^（）()\n]{0,24}[）)]/g, '');   // 写戏的顺手夹的内部按语（真模型第八轮：「六十六人（账中喽啰改66）」）不给玩家看
   t = t.replace(/[（(][^（）()\n]{0,30}(史载|史实|正文合|可保留|据史|照史|与史合|合于史|史书|此处|原文|审稿|核实|删去|删掉|或改|改为|改作|应作|疑误|待考)[^（）()\n]{0,30}[）)]/g, '').replace(/[（(]或[“「『"][^（）()\n]{1,12}[”」』"][）)]/g, '').replace(/[（(]或[^（）()\n，。；]{1,12}[）)]/g, '');   // 「康侍卫使（或康都指挥使）」不带引号的备选词也去掉   // R-257：「（史实如此，可保留）」「（史载永隆元年八月改元，正文合）」「郎中（或“医生”）」这类批注、备选词进了正文
   t = t.replace(/^[^\n（(「」。！？]{1,18}[）)]\s*\n+/, '');   /* 开头挂着半截时刻（「正月初一子时末）」，真模型 R-288 试玩）：前半截被截了，整行去掉 */
+  t = t.replace(/…{3,}/g, '……').replace(/\.{4,}/g, '……');   /* 「…………」收成一个省略号（R-289 考卷：结尾挂一串点，话收死） */
   t = t.replace(/“/g, '「').replace(/”/g, '」').replace(/‘/g, '『').replace(/’/g, '』');   // 引号统一成「」『』：真模型爱用“”，对话检查只认「」，回回误判没有对话、回回重写（真模型实测）
   t = t.replace(/\n?【当前情况】[\s\S]*$/, '').replace(/^\s*【[^】\n]{4,60}·[^】\n]{1,40}】\s*\n/, '');   // 这两块由程序加，AI 自己写了就去掉，免得重复   // 模型偶尔把审稿、核查的话写进正文：整行去掉
   t = t.replace(/^```\w*\s*/, '').replace(/\n?```(?:json)?\s*\{[\s\S]*$/, '').replace(/```\s*$/, '');
@@ -17307,7 +17313,7 @@ function recapTail(s, said, span) {
   if (mine.length) L.push(`【前面几步主角做了】${mine.join(' → ')}（这些已经做过、有了结果，接着往下写，不重来、不忘）`);
   if (prevG) L.push(`【上一回停在】${String(prevG.text).replace(/\s+/g, '').slice(-160)}`);
   const sd = String(said || '').trim();
-  L.push(sd ? `【玩家这回说的原话，正文就写这件事】${sd}\n——从这件事写起，写它的经过和结果；他一句里几件事就都写到；跟这件事无关的材料一概不用，不铺垫、不绕远、不讲大道理，人物说的每句话都要有用。` : '【玩家这回没说话】照上面的规矩写，不替主角做决定。');
+  L.push(sd ? `【玩家这回说的原话，正文就写这件事】${sd}\n——从这件事写起，写它的经过和结果；他一句里几件事就都写到；跟这件事无关的材料一概不用，不铺垫、不绕远、不讲大道理，人物说的每句话都要有用。${/照常|度日|走走|逛逛|看看|点卯|歇|闲|过日子|打听|去市|去街/.test(sd) ? '这是一件平常事：就写这件平常事本身——去了哪里、路上和那里看见什么、碰见谁、说了什么、做了什么、花了多少、心里落下什么；此时此地的风气、物价、人声落在这件平常事里。不拿别的事顶替它，也不一开头就跳去写别处的事。' : ''}` : '【玩家这回没说话】照上面的规矩写，不替主角做决定。');
   if (!SPANS[span]) L.push(`【字数】正文${LEN[SETTINGS.len] || LEN.normal}，不超出；写完这件事就停（要交账的，正文停了再交账）。`);
   return L.join('\n');
 }
@@ -17365,7 +17371,8 @@ function storyInput(s, said, span, note, sys, ruling, fix) {
   const cashNow = arr(s.cashNow).filter(x => x && x.turn === s.turn).map(x => '· ' + x.line);
   /* R-287：玩家在右边面板上亲手办了的事（请客、施粥、此月之事选的路……）程序已经结算，正文要写到它的经过和旁人的反应，不再另扣钱 */
   const panelNow = arr(s.acts).filter(a => a && a.turn === s.turn && a.src && a.src !== '输入框' && /办成|在办|待批/.test(a.state || '')).slice(-6).map(a => '· ' + a.what);
-  const what = (panelNow.length ? `【这一回之前你在面板上亲手办了的事（程序已经结算了钱和得失，正文照这个写它的经过、身边人的反应和后续，不再重复花钱，也不写成没发生）】\n${panelNow.join('\n')}\n` : '') + (cashNow.length ? `【这一步程序已经照账办了的银钱（正文照这个数写；拿不出的就写拿不出、钱从别处来要写明从谁手里来）】\n${cashNow.join('\n')}\n` : '') + (armyNow.length ? `【这一步程序已经照账办了的军令（正文照这个写：多少兵、谁统领、从哪支分出、开往哪里，一字不改；主角说的话照玩家原话，不改数目；什么时候到、打得怎样由程序照日子算，正文不写到）】\n${armyNow.join('\n')}\n` : '') + deadRealBlock(s) + aimBlock(s) + (String(said || '').trim() ? `【玩家这回说】\n${said}${privateBlock(said, ruling)}` : '【玩家这回没说话】主角没做新的事、也没开口。上一回若停在有人跟主角说话、或一件事摆在主角眼前，就当主角没有接话：写对方等不来话怎么想、怎么做，但不替主角做决定。上一回若已无事，日子平平往下过，跳到有事的时候（几天到一旬，在打仗就写这几日的军中与敌情），停在一件新事刚找到主角面前。');
+  const cashCap = s.money && s.money.cash != null ? `【主角自己的现钱】只有 ${fmtN(N0(s.money.cash), (s.money || {}).unit || '')}：正文里他自掏腰包的花销不能超过这个数，不够就写不够、找谁借（写明借了谁的）；公事的开销（犒军、赈济、修城、衙门公费）从公帑、军饷里出，写明是公款\n` : '';   /* R-289 考卷：卢象升开局私钱十七两，犒赏开拔都记进私账，花到负五百多两 */
+  const what = cashCap + (panelNow.length ? `【这一回之前你在面板上亲手办了的事（程序已经结算了钱和得失，正文照这个写它的经过、身边人的反应和后续，不再重复花钱，也不写成没发生）】\n${panelNow.join('\n')}\n` : '') + (cashNow.length ? `【这一步程序已经照账办了的银钱（正文照这个数写；拿不出的就写拿不出、钱从别处来要写明从谁手里来）】\n${cashNow.join('\n')}\n` : '') + (armyNow.length ? `【这一步程序已经照账办了的军令（正文照这个写：多少兵、谁统领、从哪支分出、开往哪里，一字不改；主角说的话照玩家原话，不改数目；什么时候到、打得怎样由程序照日子算，正文不写到）】\n${armyNow.join('\n')}\n` : '') + deadRealBlock(s) + aimBlock(s) + (String(said || '').trim() ? `【玩家这回说】\n${said}${privateBlock(said, ruling)}` : '【玩家这回没说话】主角没做新的事、也没开口。上一回若停在有人跟主角说话、或一件事摆在主角眼前，就当主角没有接话：写对方等不来话怎么想、怎么做，但不替主角做决定。上一回若已无事，日子平平往下过，跳到有事的时候（几天到一旬，在打仗就写这几日的军中与敌情），停在一件新事刚找到主角面前。');
   // 制度程序只在玩家这一步本身是公事时才给写正文的人（不然它就满篇衙门文书、摊派差役）
   const adm = /衙|官|公文|奏|疏|审|案|税|赋|兵|军|朝|任|升|调|考|吏|差事|公事/.test(String(said || ''));
   const BN = { institutions: '衙门与程序', people: '相关的人', terms: '当时的说法', interests: '各方利害', details: '可写的细节' };
@@ -17394,9 +17401,9 @@ function acctRules(s) {
   return `【写完交账（玩家看不到，程序照这几行记账；不另找人记账）】正文和【幕后】都写完后，另起一行写「【本回事实】」（不是查账，不要写成【账：…】），下面每行一项，照实写正文里发生的事，没有的行不写：
 过：正文里过了几天几个钟头，写成「N天N时」
 在：这一回结束时主角所在的地名（当时的叫法）
-钱：这一笔是什么｜数（折成【家业账】的本位单位，进为正、出为负，只写阿拉伯数字；正文写了数的照正文，没写数但确实花了的照常理估）——一笔一行
+钱：这一笔是什么｜数（折成【家业账】的本位单位，进为正、出为负，只写阿拉伯数字；正文写了数的照正文，没写数但确实花了的照常理估）——一笔一行；只记主角自己腰包的进出，犒军、赈济、修城、衙门公费这类公事从公帑、军饷里出的不记在这里
 人：出场或有变化的人的全名｜好感变了多少（正负整数，没变写零）｜为什么——一人一行
-${ids.length ? `单：行动单的 id（${ids.join('、')}）｜办成、部分办成、受阻、驳回、拖着、搁下 之一｜一句缘由——这一回新开的每一张都要写` : ''}
+债：正文里向人借的钱、还掉的债｜债主（全名或字号）｜数（借进为正、还掉为负，折成本位单位）｜月息几分（不知道就空）——一笔一行；借来的钱照常也写在「钱」那一行\n${arr(s.cargo).length ? `货：随身的货（${arr(s.cargo).map(c => c.item).join('、')}）正文里卖出、买进、送人、折损了的｜货名｜数量（卖出、送掉、折损为负，买进为正）｜单位——一笔一行；卖得的钱照常写在「钱」那一行\n` : ''}${ids.length ? `单：行动单的 id（${ids.join('、')}）｜办成、部分办成、受阻、驳回、拖着、搁下 之一｜一句缘由——这一回新开的每一张都要写` : ''}
 要：这一回的事实摘要，一百字内
 下：主角此刻能做的下一步，一行一条，写三条${(s.basisNow && s.basisNow.turn === s.turn && arr(s.basisNow.items).length) ? '\n据：这一回用了【剧情底本】哪几条（甲、乙……），一条没用写「无」' : ''}`;
 }
@@ -17410,6 +17417,8 @@ function parseAcct(s, acct) {
   for (const x of get('钱')) { const [it, n] = x.split(/[｜|]/).map(z => z.trim()); const v = Number(String(n || '').replace(/[,，\s]/g, '').replace(/[^\d.+-].*$/, '')); if (it && isFinite(v) && v) d.ledger.push({ item: one(it, 30), amount: v, note: '' }); }
   for (const x of get('人')) { const [nm, dv, why] = x.split(/[｜|]/).map(z => z.trim()); if (!nm || nm.length > 8) continue; const cur = num(((s.people || {})[nm] || {}).favor) || 0, dd = Math.max(-30, Math.min(30, Math.round(Number(dv) || 0)));
     d.presentNpcs.push({ name: nm, favor: Math.max(-100, Math.min(100, cur + dd)), favorWhy: one(why || '', 40) }); }
+  d.debtMoves = get('债').map(x => { const [from, n, r] = x.split(/[｜|]/).map(z => z.trim()); const v = Number(String(n || '').replace(/[^\d.+-]/g, '')); const rr = Number(String(r || '').replace(/[^\d.]/g, '')); return from && isFinite(v) && v ? { from: one(from, 16), amt: v, rate: rr > 0 ? (rr >= 1 ? rr / 100 : rr) : null } : null; }).filter(Boolean);
+  d.cargoMoves = get('货').map(x => { const [it, n] = x.split(/[｜|]/).map(z => z.trim()); const v = Number(String(n || '').replace(/[^\d.+-]/g, '')); return it && isFinite(v) && v ? { item: one(it, 16), qty: v } : null; }).filter(Boolean);
   const ST = /^(办成|部分办成|受阻|驳回|拖着|搁下)$/;
   for (const x of get('单')) { const [id, st, why] = x.split(/[｜|]/).map(z => z.trim()); if (id && ST.test(st || '')) d.actResults.push({ id, state: st, why: one(why || '', 60), changed: '' }); }
   // 新开的行动单一张都不能漏：漏了的交回模型全套记
@@ -17494,7 +17503,7 @@ function sentenceYear(sentence, range) {
     const best = ok.sort((a, b) => sc(b) - sc(a) || a.st - b.st)[0];
     if (best) return best.y;
   }
-  for (const h of HIST) for (const f of h.figures) if (f.name.length >= 2 && t.includes(f.name) && f.born != null && inR(f.born + 30)) return f.born + 30;
+  for (const h of HIST) for (const f of arr(h.figures)) if (f && f.name && f.name.length >= 2 && t.includes(f.name) && f.born != null && inR(f.born + 30)) return f.born + 30;
   if (range) return Math.round((range[0] + range[1]) / 2);
   return null;
 }
@@ -18259,6 +18268,10 @@ function ledgerGate(s, d, said) {
   if (Array.isArray(d.presentNpcs)) d.presentNpcs = d.presentNpcs.filter(n => !(n && n._drop));
   /* 在途的兵：在哪、什么状态只归程序 */
   for (const x of arr(d.forces)) { if (!x) continue; const nm = x.name || x.leader, c = arr(s.campaigns).find(c => c.force === nm && /待发|行军|围城/.test(c.state)); if (c && (x.at || x.status || x.troops != null)) { stop.push(`${nm}在途，位置、兵数照程序`); delete x.at; delete x.status; delete x.troops; } }
+  /* 兵数：没打仗、没招兵分兵合兵，记账一回改三成以上的照原数（R-289 考卷：宣府镇兵一万二→四万零四百→三万一千，无战事无遣散） */
+  { const mv = /募|招兵|招募|征兵|补兵|添兵|分兵|合兵|并入|拨|调|遣散|裁|汰|战|攻|守|伏|袭|围|溃|降|投|收编|编入/.test(String(said || '') + String(d.reply || '').slice(0, 2000));
+    for (const x of arr(d.forces)) { if (!x || x.troops == null) continue; const nm = x.name, o = arr(s.forces).find(f => f && f.name === nm); if (!o) continue; const a = N0(o.troops), b = N0(x.troops); if (!(a > 0) || b == null) continue;
+      if (Math.abs(b - a) / a > 0.3 && !mv) { stop.push(`${nm}的兵数「${a}」不随记账改成「${b}」（这一回没打仗、没招兵、没分合）`); delete x.troops; } } }
   /* 死人不升官、不领兵 */
   for (const x of arr(d.forces)) if (x && x.leader && dead(String(x.leader).replace(/[（(].*$/, ''))) { stop.push(`${x.leader}已故，不改统兵`); delete x.leader; }
   if (stop.length) { GATE_LOG.push({ turn: s.turn, stop }); GATE_LOG.splice(0, Math.max(0, GATE_LOG.length - 30)); noteErr('账房门', stop.slice(0, 8).join(' / ')); }
@@ -18278,7 +18291,13 @@ function monthLoop(s, from, mg, run) {
 }
 /** 赎金保底（R-271：本地价钱还没推出来时工钱是零，赎身零文钱就出来了）：照现钱的本位单位给个底数 */
 const jailFloor = s => { const u = (s.money || {}).unit || ''; return /两/.test(u) ? 30 : /贯|缗/.test(u) ? 30 : /文/.test(u) ? 30000 : 30; };
+/** 正文里卖出、买进的随身货照交账的「货」行增减（R-289 考卷：在扬州卖了货，随身货还是一百七十匹） */
+function cargoApply(s, L) { for (const m of arr(L)) { const c = arr(s.cargo).find(x => x && (x.item === m.item || String(x.item).includes(m.item) || String(m.item).includes(x.item))); if (m.qty < 0) { if (!c) continue; c.qty = Math.max(0, (num(c.qty) || 0) + m.qty); if (!c.qty) s.cargo = s.cargo.filter(x => x !== c); } else if (c) c.qty = (num(c.qty) || 0) + m.qty; else s.cargo = arr(s.cargo).concat([{ item: m.item, qty: m.qty, unit: '', cost: 0, from: geoCenter(s) }]); } }
 function applyReply(s, d, said) {
+  try { if (Array.isArray(d && d.cargoMoves) && d.cargoMoves.length) cargoApply(s, d.cargoMoves); } catch (_) { /* 无 */ }
+  try { if (Array.isArray(d && d.debtMoves) && d.debtMoves.length) { const H = hhOf(s), ym = Math.floor(ymOf(s.clock)), E = econOf(s);   /* 正文里借的钱记成债（R-289 考卷：向质库借三十贯没有债务记录、按月还息不扣） */
+    for (const m of d.debtMoves) { if (m.amt > 0) H.debt = arr(H.debt).concat([{ from: m.from, amt: m.amt, rate: m.rate || num(E && E.interest) || 0.03, ym, due: ym + 12 }]);
+      else { let left = -m.amt; for (const x of arr(H.debt).filter(z => z.from === m.from || String(z.from).includes(m.from) || String(m.from).includes(z.from))) { const p = Math.min(left, x.amt); x.amt = Math.round((x.amt - p) * 100) / 100; left -= p; if (left <= 0) break; } H.debt = arr(H.debt).filter(x => x.amt > 0); } } } } catch (_) { /* 无 */ }
   try { for (const v of Object.values(s.people || {})) if (v && !v.pid) v.pid = 'p' + (s.pidSeq = (num(s.pidSeq) || 0) + 1); } catch (_) {}
   // 「严某」这类占位称呼：正文、人物、家人、大事记、账里一律换成起好的名字（不止正文）
   { const d2 = scrubObj(s, d); if (d2 !== d) { for (const k of Object.keys(d)) delete d[k]; Object.assign(d, d2); } }
@@ -18584,7 +18603,7 @@ function applyReply(s, d, said) {
     // 朝局：人事、国策的结果落到人事树上；过了几个月涨国策点；久不来往的人照关系淡出
     { const og = applyOrgResults(s, d); if (og.length) extra.org = og; }
     // 朝政：国势增减、阶层、时政结果、军令结果；过了几个月的军饷军粮和国势趋势
-    { const mg = Math.max(0, CAL.monthsBetween(beforeYM, s.clock)); s.schemeNews = []; const g8 = schemeMonthly(s, mg).concat(planMonthly(s, mg)), g9 = focusMonthly(s, mg); const g1 = applyGov(s, d, mg), g2 = applyAffairs(s, d), g3 = applyArmy(s, d), g4 = monthLoop(s, beforeYM, mg, mm => armyMonthly(s, mm).concat(techMonthly(s, mm), admMonthly(s), cityMonthly(s, mm), examMonthly(s), shopMonthly(s, mm), shituMonthly(s), bandMonthly(s, mm), landMonthly(s), palMonthly(s), entryMonthly(s), campMonthly(s), mercMonthly(s), privMonthly(s), reformMonthly(s), fiscalMonthly(s), warMonthly(s), SM('warMonthly2', () => warMonthly2(s)), SM('logiMonthly', () => logiMonthly(s)), SM('rushiMonthly', () => rushiMonthly(s)), SM('royalMonthly', () => royalMonthly(s)), SM('mpMonthly', () => mpMonthly(s)), SM('armsMonthly', () => armsMonthly(s)), SM('levyMonthly', () => levyMonthly(s)), SM('groupTick', () => groupTick(s)), SM('partyMonthly', () => partyMonthly(s)), SM('lairMonthly', () => lairMonthly(s)), SM('liegeMonthly', () => liegeMonthly(s)), SM('jailMonthly', () => jailMonthly(s)), SM('wishMonthly', () => wishMonthly(s)), SM('baseMonthly', () => baseMonthly(s)), SM('huntMonthly', () => huntMonthly(s)), SM('offMonthly', () => offMonthly(s)), SM('court2Monthly', () => court2Monthly(s)), SM('hhMonthly', () => hhMonthly(s)), SM('loanMonthly', () => loanMonthly(s)), SM('routeMonthly', () => routeMonthly(s)), SM('councilMonthly', () => councilMonthly(s)), SM('contractMonthly', () => contractMonthly(s)), SM('factionMonthly', () => factionMonthly(s)), SM('innerMonthly', () => innerMonthly(s)), SM('haremMonthly', () => haremMonthly(s)), SM('farmMonthly', () => farmMonthly(s)), SM('refugeMonthly', () => refugeMonthly(s)), SM('studyMonthly', () => studyMonthly(s)), SM('strifeMonthly', () => strifeMonthly(s)), SM('repMonthly', () => { const R = repOf(s); R.guan = Math.max(0, Math.min(100, R.guan + Math.sign(50 - R.guan) * 0.5)); R.jun = Math.max(0, Math.min(100, R.jun + Math.sign(50 - R.jun) * 0.5)); }), SM('trackMonthly', () => trackMonthly(s)), SM('bluffMonthly', () => bluffMonthly(s)), SM('dipMonthly', () => dipMonthly(s)))).concat(newsTick(s), SM('idSync', () => idSync(s))), g5 = applySkills(s, d), g6 = applyQuests(s, d).concat(applyPress(s, d, said), histTick(s), officeMonthly(s, mg), SM('histOwn', () => histOwnTick(s)), campaignTick(s, Math.max(0, dayIdx(s.clock) - beforeDay)), edictTick(s, Math.max(0, dayIdx(s.clock) - beforeDay)), vassalTick(s, mg)), g7 = companionMonthly(s, mg); const g10 = ambitionCheck(s); const all = g8.concat(g10, g5, g9, g6, g7, g1, g2, g3, g4);
+    { const mg = Math.max(0, CAL.monthsBetween(beforeYM, s.clock)); s.schemeNews = []; const g8 = schemeMonthly(s, mg).concat(planMonthly(s, mg)), g9 = focusMonthly(s, mg); const g1 = applyGov(s, d, mg), g2 = applyAffairs(s, d), g3 = applyArmy(s, d), g4 = monthLoop(s, beforeYM, mg, mm => armyMonthly(s, mm).concat(techMonthly(s, mm), admMonthly(s), cityMonthly(s, mm), examMonthly(s), shopMonthly(s, mm), shituMonthly(s), bandMonthly(s, mm), landMonthly(s), palMonthly(s), entryMonthly(s), campMonthly(s), mercMonthly(s), privMonthly(s), reformMonthly(s), fiscalMonthly(s), warMonthly(s), SM('warMonthly2', () => warMonthly2(s)), SM('logiMonthly', () => logiMonthly(s)), SM('rushiMonthly', () => rushiMonthly(s)), SM('royalMonthly', () => royalMonthly(s)), SM('mpMonthly', () => mpMonthly(s)), SM('armsMonthly', () => armsMonthly(s)), SM('levyMonthly', () => levyMonthly(s)), SM('groupTick', () => groupTick(s)), SM('partyMonthly', () => partyMonthly(s)), SM('lairMonthly', () => lairMonthly(s)), SM('liegeMonthly', () => liegeMonthly(s)), SM('jailMonthly', () => jailMonthly(s)), SM('wishMonthly', () => wishMonthly(s)), SM('baseMonthly', () => baseMonthly(s)), SM('huntMonthly', () => huntMonthly(s)), SM('offMonthly', () => offMonthly(s)), SM('court2Monthly', () => court2Monthly(s)), SM('hhMonthly', () => hhMonthly(s)), SM('debtMonthly', () => debtMonthly(s)), SM('loanMonthly', () => loanMonthly(s)), SM('routeMonthly', () => routeMonthly(s)), SM('councilMonthly', () => councilMonthly(s)), SM('contractMonthly', () => contractMonthly(s)), SM('factionMonthly', () => factionMonthly(s)), SM('innerMonthly', () => innerMonthly(s)), SM('haremMonthly', () => haremMonthly(s)), SM('farmMonthly', () => farmMonthly(s)), SM('refugeMonthly', () => refugeMonthly(s)), SM('studyMonthly', () => studyMonthly(s)), SM('strifeMonthly', () => strifeMonthly(s)), SM('repMonthly', () => { const R = repOf(s); R.guan = Math.max(0, Math.min(100, R.guan + Math.sign(50 - R.guan) * 0.5)); R.jun = Math.max(0, Math.min(100, R.jun + Math.sign(50 - R.jun) * 0.5)); }), SM('trackMonthly', () => trackMonthly(s)), SM('bluffMonthly', () => bluffMonthly(s)), SM('dipMonthly', () => dipMonthly(s)))).concat(newsTick(s), SM('idSync', () => idSync(s))), g5 = applySkills(s, d), g6 = applyQuests(s, d).concat(applyPress(s, d, said), histTick(s), officeMonthly(s, mg), SM('histOwn', () => histOwnTick(s)), campaignTick(s, Math.max(0, dayIdx(s.clock) - beforeDay)), edictTick(s, Math.max(0, dayIdx(s.clock) - beforeDay)), vassalTick(s, mg)), g7 = companionMonthly(s, mg); const g10 = ambitionCheck(s); const all = g8.concat(g10, g5, g9, g6, g7, g1, g2, g3, g4);
       if (!s.yearSnap) s.yearSnap = yearSnap(s);
       if (s.clock.y > beforeYM.y) { const yc = yearEnd(s, beforeYM.y); if (yc) extra.yearCard = yc; } if (all.length) extra.gov = all; }
     fadePeople(s);
@@ -19750,7 +19769,7 @@ async function afterTurnPool(s0) {
   /* 轮流来（R-269，2026-11-21 真玩查出：每回只做一件、又总从单子头上挑，排在后面的「国计民生」「本地价钱」「你的兵马」八十多回一次没轮上，界面一直挂着「正在推」）：
    *  该做的里头，先挑从没做过的，再挑隔得最久的；花费不变（每回还是一件） */
   const LAST = (BG_LAST[s0.id] = BG_LAST[s0.id] || {}), SEEN = new Set(['fisc', 'econ', 'cmd', 'realmfix', 'gov', 'estate', 'skills']), age = j => LAST[j.id] == null ? (SEEN.has(j.id) ? -2e9 : -1e9) : LAST[j.id];   /* 界面上挂着「正在推」的几样先做 */
-  const pick = () => { const L = bgJobs(s0, BG_CTX.d, BG_CTX.g); const C = L.filter(j => !tried.has(j.id) && !BG_RUN.has(j.id) && due(j) && !blocked(j, L) && okEcon(j)); const j = tight ? C.slice().sort((a, b) => age(a) - age(b))[0] : C[0]; if (!j) return null; if (tight && !j.ex && !j.free && !econQuota(s0, 'bg', 1)) return L.find(x => (x.ex || x.free) && !tried.has(x.id) && !BG_RUN.has(x.id) && due(x) && !blocked(x, L)) || null; if (j.id === 'world') s0.econWorldAt = s0.turn || 0; LAST[j.id] = Date.now(); return j; };
+  const pick = () => { const L = bgJobs(s0, BG_CTX.d, BG_CTX.g); const C = L.filter(j => !tried.has(j.id) && !BG_RUN.has(j.id) && due(j) && !blocked(j, L) && okEcon(j)); const DS = s0.dueSince = s0.dueSince || {}; for (const x of C) if (DS[x.id] == null) DS[x.id] = s0.turn || 0; for (const k of Object.keys(DS)) if (!C.some(x => x.id === k) && !L.some(x => x.id === k && due(x))) delete DS[k]; const starv = C.filter(x => (s0.turn || 0) - DS[x.id] >= 3)[0];   /* 等了三回以上还没轮到的先做（R-289 考卷：「国计民生」排在后头，挂了五到八回） */ const j = starv || (tight ? C.slice().sort((a, b) => age(a) - age(b))[0] : C[0]); if (!j) return null; if (tight && !j.ex && !j.free && !econQuota(s0, 'bg', 1)) return L.find(x => (x.ex || x.free) && !tried.has(x.id) && !BG_RUN.has(x.id) && due(x) && !blocked(x, L)) || null; if (j.id === 'world') s0.econWorldAt = s0.turn || 0; LAST[j.id] = Date.now(); return j; };
 const worker = async () => {
     let lastSave = 0;
     for (;;) {
