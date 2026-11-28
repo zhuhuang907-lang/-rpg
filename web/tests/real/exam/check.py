@@ -36,7 +36,7 @@ for f in glob.glob(os.path.join(d0, 'st[0-9]*.json')):
         if e.get('kind') in ('页面错误', '未接住的异步错误', '月结出错') or 'stuck' == e.get('kind'): bad.append(f"第{e.get('turn')}回 程序出错（{e.get('kind')}）：{str(e.get('msg'))[:120]}")
 log = os.path.join(d0, 'play.log')
 if os.path.exists(log):
-    for ln in open(log, encoding='utf-8'):
+    for ln in open(log, encoding='utf-8', errors='replace'):
         if ln.startswith('ERROR'): bad.append('驱动报错：' + ln.strip()[:160])
 print('\n'.join(bad) if bad else '对账全过')
 print('问题报告各类条数：' + '，'.join(f'{k} {v}' for k, v in sorted(kinds.items(), key=lambda x: -x[1])))

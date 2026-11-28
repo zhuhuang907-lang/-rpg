@@ -6138,6 +6138,14 @@ function basisLog(s, hidden) {
   s.basisUsed = arr(s.basisUsed).concat([{ turn: s.turn, keys }]).slice(-20);
 }
 let ERAVOCAB = []; try { ERAVOCAB = JSON.parse((document.getElementById('eravocab') || {}).textContent || '[]'); if (!Array.isArray(ERAVOCAB)) ERAVOCAB = []; } catch (_) { ERAVOCAB = []; }
+/** 写前先告诉模型这年代没有的口头说法（R-288 考卷：宋、三国、前秦人嘴里「老爷」「您」「掌柜」「客官」「小的」，每局打回好几次，一次重写多等一两分钟） */
+const VOC_COMMON = /老爷|您|掌柜|客官|小的|伙计|师爷|大人|奴才|太太|少爷|小姐|东家|衙役|捕快|知府|知县|巡抚|总督|首辅|内阁|算盘|银票|鸦片|火车|警察|干部|同志|社会|经济|问题|时间|地址|政府|革命|科学|民主|主义|阶级/;
+function vocabHint(s) {
+  const y = s && s.clock ? s.clock.y : 0, L = [];
+  for (const V of ERAVOCAB) { if (!V || !V.range || y < V.range[0] || y > V.range[1]) continue;
+    for (const x of arr(V.absent)) { const raw = String(x.w || ''); if (/今义|可通融|语境|慎用/.test(raw + String(x.why || '') + String(x.say || ''))) continue; const w = raw.replace(/[（(][^）)]*[）)]/g, '').split(/[、，,／/]/)[0].trim(); if (w.length < 1 || !VOC_COMMON.test(w)) continue; const say = String(x.say || '').split(/[、，；]/)[0]; L.push(w + (say ? '→' + say : '')); if (L.length >= 16) break; } }
+  return L.length ? `【这年代还没有的说法（正文、对话都别写，写了要打回重写）】${[...new Set(L)].join('；')}` : '';
+}
 function vocabFaults(s, text) {
   const y = s && s.clock ? s.clock.y : 0, t = String(text || ''), out = [];
   for (const V of ERAVOCAB) { if (!V || !V.range || y < V.range[0] || y > V.range[1]) continue;
@@ -8793,6 +8801,9 @@ function inYearTitle(realm, t, y) {
   if (T && rs && T.startsWith(rs) && T.length > rs.length) T = T.slice(rs.length).trim();
   if (!T || /牧|将军|大人|师君|丞相|太守|刺史|使|公$|侯$|单于|可汗|赞普|台吉|汗$|大王$|天王/.test(T)) return T;
   const king = /^(朝鲜|高丽|新罗|百济|高句丽|安南|大越|琉球)/.test(short);
+  /* 先称王、后称帝的（R-288 考卷：305 年刘渊标成「汉帝」，他 304 年称汉王、308 年才称帝；李雄 304 称成都王、306 称帝） */
+  const EARLY_KING = [[/^汉$/, /赵/, 304, 307], [/^成$/, /成/, 304, 305]];
+  if (EARLY_KING.some(([a, b, y0, y1]) => a.test(short) && b.test(String(realm || '')) && y >= y0 && y <= y1)) return short + '王';
   if (/帝$|宗$|祖$|^后主|^末主/.test(T)) return short + (king ? '王' : '帝');
   if (/王$/.test(T)) return short + '王';
   return T;
@@ -10825,7 +10836,7 @@ function realmsAt(y, m) {
   // 江山时序把两家并成一块写「楚 · 荆南」的：拆回内置史料的两家，各照自己的治所远近分地，不画成一国（2026-11-27 项目主人：楚国和荆南也错了）
   const CMP = new Map(); if (JS) for (const f of JS.polities) { if (!/[·・/／]/.test(f.title || '')) continue; const T = tok(String(f.title).replace(/[/／]/g, '·')), R = rows.filter(r => !r.base && !r.parent && T.some(t => t === String(r.n).replace(/[（(].*$/, '') || akin(t, r.n)) && r.pts.some(([x, y2]) => jsInFeat(f, x, y2))); if (new Set(R.map(r => r.n)).size >= 2) CMP.set(f, R); }
   const encl = []; if (JS) for (const r of rows) { if ([...CMP.values()].some(R => R.includes(r))) continue; const f = JS.polities.find(f => !CMP.has(f) && r.pts.some(([x, y2]) => jsInFeat(f, x, y2))); if (f) { if (r.base || akin(f.title, r.n)) { cov.add(r); if (!r.base && f.role !== 'main' && !ren[f.title]) ren[f.title] = r.n; } else if (/镇$|节度|藩/.test(r.n)) encl.push(r); else cov.add(r); } }
-  const nmOf = f => ren[f.title] || String(f.title || '').trim(), rowsU = JS ? rows.filter(r => !cov.has(r)) : rows;
+  const nmOf = f => ren[f.title] || (t => /[·・/／]/.test(t) ? t.split(/\s*[·・/／]\s*/).filter(Boolean).join('、') + '（各一家）' : t)(String(f.title || '').trim()), rowsU = JS ? rows.filter(r => !cov.has(r)) : rows;
   const jsN = JS ? [...new Set(JS.polities.filter(f => !CMP.has(f)).map(nmOf).filter(Boolean))] : [];
   const names = [...new Set(jsN.concat(rowsU.map(r => r.n)))]; if (names.length < 2) return null;
   const col = {};
@@ -16762,7 +16773,8 @@ const countIn = (t, re) => (String(t || '').match(re) || []).length;
 function bannedTopics(s, said) {
   const recent = arr(s.chat).filter(c => c.role === 'gm' && c.kind !== 'talk').slice(-3).map(c => c.text).join('\n');
   const mine = arr(s.chat).filter(c => c.role === 'me').slice(-2).map(c => c.text).join('\n') + '\n' + String(said || '');   // 玩家这两三步自己在问、在办的题材不算（真模型实测：玩家问粮账，程序却打回「又写账本账目」）
-  return BORING.filter(([name, re]) => countIn(recent, re) >= 3 && !countIn(mine, re) && !(name === '账本账目' && /粮|账|钱|银|存货|盘点|清点|够吃/.test(mine))).map(([name]) => name);
+  const idt = [String((s.protagonist || {}).role || ''), String((s.career || {}).office || '')].join(' '), own = { '民夫差役': /民夫|丁夫|役夫|夫役|河工|纤夫/, '账本账目': /账房|掌柜|司会|管账|计吏|主簿/, '摊派钱粮': /催科|粮长|里正|户房|知县|县令|户曹/ };   /* 本身就是干这一行的，不禁这一行的题材（R-288 考卷：运河民夫一局六次被禁写「民夫差役」） */
+  return BORING.filter(([name, re]) => !(own[name] && own[name].test(idt)) && countIn(recent, re) >= 3 && !countIn(mine, re) && !(name === '账本账目' && /粮|账|钱|银|存货|盘点|清点|够吃/.test(mine))).map(([name]) => name);
 }
 /* ========== 剧情调度（2026-11-26 主人令：「deepseek 没有去读和搜索历史，基本上就自己瞎编了」「剧情高度同质化」）——
  *  写戏的不能自己编开场：这一回「世间正要露出的那一角」由程序定死，它照着写。三路来料：
@@ -16791,7 +16803,7 @@ function plotDir(s) {
   const sig = L.map(x => /^议程/.test(x) ? x.slice(0, 16) + '@' + ym : x.slice(0, 16)).join('|');   // 议程按月记：同一人下个月还能再走一步（审查改：原来走过一回就永远不再动）
   if (arr(P.seen).includes(sig)) return '';   /* 同一件事两回不重发 */
   P.seen = arr(P.seen).concat([sig]).slice(-8);
-  return '【调度·本回开场（程序定死的骨架：正文照这个起，不许自己另编开场、不许弃了不写；玩家这一步仍是正戏，骨架只是此刻世间正要露出的那一角）】\n' + L.map(x => '· ' + x).join('\n');
+  return '【调度·此刻世间正要露出的那一角（先写玩家这一步，这一角在他办事的途中、前后露出来，不许拿它顶替玩家这一步；也不许另编别的开场）】\n' + L.map(x => '· ' + x).join('\n');
 }
 /** 情理审读：写好的一回先过一遍十条（桌面版开深度思考），不够格的整段重写。把 DeepSeek 勒紧在合情合理、紧扣史实主线上 */
 async function storyCritic(s, said, text) {
@@ -17372,7 +17384,7 @@ function storyInput(s, said, span, note, sys, ruling, fix) {
   const lookNote = EXTRA_LOOK ? `\n【你要查的账（照这个写，不要再写「查账」）】\n${EXTRA_LOOK}` : '\n【缺数先查账】材料里找不到你这一回要用的确数（兵马、军务、家宅、钱粮、国势、行动单、势力、某个人、某个地方）时，不要估、不要编：整篇只回一行「【查账：要查的几样，用顿号隔开；人写「人物:姓名」，地方写「地图:地名」】」，程序把账给你再写。材料够就直接写。';
   const noGain = !gainSanction(s, said, ruling) ? '\n【这一回账上不会有的】玩家这一步没有求官应举，行动单上也没有在办的升迁：不写主角得官、封爵、登科、得称号（写了程序会删，也不记账）；史书上此时在世的人，主角没碰他就不写他死。' : '';
   const acctNote = acctLiteOk(s, said, span, ruling) && !fix ? '\n' + acctRules(s) : '';
-  return pushUser(turns, capAll('【这一局的账册（此刻）】\n' + ledgerNow + '\n\n' + IRON_HEAD + what + noGain + unbNote + lookNote + modernNote(said) + '\n' + modulesBlock(said, ruling) + (bb ? '\n' + bb : '') + (dir ? '\n' + dir : '') + (dos ? '\n' + dos : '') + (ab ? '\n' + ab : '') + (ruling ? '\n' + rulingText(ruling) : '') + '\n' + ((ruling && ruling.lookTxt) || ledgerLookup(s, [], said)) + scene + rcl + brief + (ip ? '\n' + ip : '') + spanText + (note ? `\n【玩家对你上一版的意见，这次照此重写】${note}` : '') + (fix ? `\n\n【你的上一稿】\n${fix.draft}\n\n【编辑的审读意见（照此改这一稿：有毛病的地方改掉，好的地方保留，不要从头另写一个故事）】\n${fix.why}` : '') + ((nb => nb ? '\n\n' + nb : '')(nowBlock(s))) + ((bsb => bsb ? '\n\n' + bsb : '')(basisBlock(s))) + IRON_TAIL + recapTail(s, said, span) + '\n\n照规则写正文' + (acctNote ? '；正文和【幕后】写完后，最后一定另起一行写【本回事实】交账（照下面的格式，这几行玩家看不到）。' + acctNote : '。')));   // 交账的要求放最末：放在中间真模型会漏（2026-11-16 实测六回一回都没交）
+  return pushUser(turns, capAll('【这一局的账册（此刻）】\n' + ledgerNow + '\n\n' + IRON_HEAD + what + noGain + unbNote + lookNote + modernNote(said) + '\n' + modulesBlock(said, ruling) + (bb ? '\n' + bb : '') + (dir ? '\n' + dir : '') + (dos ? '\n' + dos : '') + (ab ? '\n' + ab : '') + (ruling ? '\n' + rulingText(ruling) : '') + '\n' + ((ruling && ruling.lookTxt) || ledgerLookup(s, [], said)) + scene + rcl + brief + (ip ? '\n' + ip : '') + spanText + (note ? `\n【玩家对你上一版的意见，这次照此重写】${note}` : '') + (fix ? `\n\n【你的上一稿】\n${fix.draft}\n\n【编辑的审读意见（照此改这一稿：有毛病的地方改掉，好的地方保留，不要从头另写一个故事）】\n${fix.why}` : '') + ((vh => vh ? '\n\n' + vh : '')(vocabHint(s))) + ((nb => nb ? '\n\n' + nb : '')(nowBlock(s))) + ((bsb => bsb ? '\n\n' + bsb : '')(basisBlock(s))) + IRON_TAIL + recapTail(s, said, span) + '\n\n照规则写正文' + (acctNote ? '；正文和【幕后】写完后，最后一定另起一行写【本回事实】交账（照下面的格式，这几行玩家看不到）。' + acctNote : '。')));   // 交账的要求放最末：放在中间真模型会漏（2026-11-16 实测六回一回都没交）
 }
 /* ========== 写戏顺手交账、程序自己记（R-243 第二步）：平常的一步不再另请模型记账——写正文的那一次在末尾交几行固定格式的事实，
  *  程序照格式落账（钱的进出、过了多久、人在哪、见了谁、行动单进展、摘要）；格式不对、缺要紧的行，照旧请模型全套记账。大事、长跨度照旧全套 ========== */
@@ -18232,12 +18244,17 @@ async function idFollow(s, said, txt) {
  *    日子 —— 程序照这一回要过的时长；钱 —— 程序结算＋记账的进出（另有各道闸）
  *  以后新加的闸都加在这里，不再散在各处 ========== */
 const GATE_LOG = [];
+/** 两个身份写法其实是一回事（R-288 考卷：「堂弟，同批丁夫」和「堂弟、同批丁夫」、「妻」和「正室」每回判成改官、改回去） */
+const ROLE_SYN = [['妻', '正妻', '正室', '嫡妻', '夫人', '妻子', '原配', '发妻', '结发妻'], ['妾', '侧室', '小妾', '如夫人'], ['管家', '管事', '总管'], ['母', '母亲', '生母'], ['父', '父亲']];
+function roleSame(a, b) { const n = x => String(x || '').replace(/[\s，,、；;／/·（）()]/g, ''), A = n(a), B = n(b); if (!A || !B) return false; if (A === B || A.includes(B) || B.includes(A)) return true;
+  return ROLE_SYN.some(g => g.includes(A) && g.includes(B)); }
 function ledgerGate(s, d, said) {
   const P = s.people || {}, me = (s.protagonist || {}).name, stop = [], appt = APPT_SAID.test(String(said || ''));
   const dead = n => { const o = P[n]; return !!(o && o.dead && !(s.fateSaved || {})[n]); };
   /* 人的官职：账上已有官的人，记账只能在玩家这一步是任免、且正文写了这个新官时改 */
   for (const n of arr(d.presentNpcs)) { if (!n || !n.name) continue; const k = one(n.name, 12), o = P[k];
     if (dead(k)) { stop.push(`${k}已故，不出场`); n._drop = true; continue; }
+    if (o && o.role && n.role && roleSame(o.role, n.role)) { n.role = o.role; continue; }
     if (o && o.role && n.role && postCore(n.role) !== postCore(o.role) && !String(o.role).includes(String(n.role)) && !(appt && String(d.reply || '').includes(String(n.role).replace(/[（(].*$/, '').slice(-4)))) { stop.push(`${k}的官「${one(o.role, 12)}」不随记账改成「${one(n.role, 12)}」`); n.role = o.role; } }
   if (Array.isArray(d.presentNpcs)) d.presentNpcs = d.presentNpcs.filter(n => !(n && n._drop));
   /* 在途的兵：在哪、什么状态只归程序 */

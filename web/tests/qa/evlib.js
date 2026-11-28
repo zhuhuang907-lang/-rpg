@@ -1,4 +1,4 @@
-// 世事库接进游戏（R-241）：930 年的兵、800 年的官、190 年的商人各拿到本年代、对身份的两件事当写戏材料；清代没有世事库不出这块；每回轮换
+// 世事库接进游戏（R-241）：930 年的兵、800 年的官、190 年的商人各拿到本年代、对身份的两件事当写戏材料；先秦没有世事库不出这块；每回轮换
 const { chromium } = require('playwright');
 const path = require('path');
 (async () => {
@@ -22,7 +22,8 @@ const path = require('path');
     for (const [y, pol] of [[360, '前秦'], [400, '东晋'], [545, '东魏']]) { const T = tenureFor(mk('郎官', pol, y, '长安'), y).find(t => t.id === 'tongjian-184-960');
       const known = new Set(HIST.filter(h => h.range && y >= h.range[0] && y <= h.range[1] && !h.rulersOnly).flatMap(h => arr(h.figures).map(f => f.name)));
       if (T && T.figures.some(f => !known.has(f.name))) bad.push(`${y} 年${pol}用了通鉴表里没核过的人：` + T.figures.filter(f => !known.has(f.name)).slice(0, 5).map(f => f.name).join('、')); }
-    const q = mk('扬州盐商', '清', 1757, '扬州'); if (/【这年代这类人可能碰上的事/.test(blocks(q, true))) bad.push('清代没有世事库却出了这块');
+    const q = mk('晋国大夫', '晋', -600, '绛'); if (/【这年代这类人可能碰上的事/.test(blocks(q, true))) bad.push('先秦没有世事库却出了这块');   /* 2026-11-29 清代补了世事库（任务六十八），改拿先秦考 */
+    { const q2 = mk('扬州盐商', '清', 1757, '扬州'); if (!/【这年代这类人可能碰上的事/.test(blocks(q2, true))) bad.push('清代补了世事库，扬州盐商却挑不出一件'); }
     return bad; });
   errs.push(...bad); console.log('ERRS', JSON.stringify(errs)); await b.close(); process.exit(errs.length ? 1 : 0);
 })();
