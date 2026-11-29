@@ -13,7 +13,7 @@ const path = require('path');
     return { hh: S.household.map(x => x.name), self: [isSelfKin(S, '朱常洵', '弟'), isSelfKin(S, '福王朱常洵', '弟'), isSelfKin(S, '朱常洛', '兄')] }; });
   if (k.hh.join() !== '朱常洛,朱常浩' || k.self.join() !== 'true,true,false') bad.push('主角自己进了自己的家谱：' + JSON.stringify(k));
   // 2 史书往后一直接着修：没有博查也修、存进存档、离尽头不到六年就再修
-  const hp = await p.evaluate(async () => { S = newSave({ name: '汪景和', gender: '男', age: 40, role: '扬州盐商', gregorianYear: 1500, month: 1, day: 1, place: '扬州', polity: '明' }); S.chat = [{ role: 'gm', text: '开场' }]; RUNHIST = [];
+  const hp = await p.evaluate(async () => { S = newSave({ name: '田贾', gender: '男', age: 40, role: '临淄盐商', gregorianYear: -450, month: 1, day: 1, place: '临淄', polity: '齐' }); S.chat = [{ role: 'gm', text: '开场' }]; RUNHIST = [];   /* 2026-11-29 明前期补了内置史书（任务六十五），改拿还没有史书的战国初年考 */
     const oc = callClaude; let pr = '';
     callClaude = async x => { pr = x; const m = x.match(/公元 (-?\d+) 年到 (-?\d+) 年/), a = +m[1], z = +m[2]; const ev = []; for (let y = a; y <= z; y++) for (let mm = 1; mm <= 12; mm += 3) ev.push({ y, m: mm, text: `${y}年${mm}月 朝中大事${y}`, where: '京师', who: ['某臣'], scope: '天下', tag: '政局', src: '记忆' }); return { text: JSON.stringify({ rulers: [], events: ev, figures: [] }) }; };
     try { const n1 = packNeed(S); await ensureHistPack(S); const has = hasHist(S), saved = arr(S.hsPacks).length, end1 = Math.max(...S.hsPacks.map(h => h.range[1]));

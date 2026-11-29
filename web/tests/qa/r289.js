@@ -20,7 +20,8 @@ const path = require('path');
     // 账房门：妻／正室不报改官；没打仗兵数从一万二跳到四万照原数
     S.people = { 程氏: { role: '正室' } }; S.forces = [{ name: '宣府镇兵', owner: '你', leader: '李璋', troops: 12000 }];
     const d = { presentNpcs: [{ name: '程氏', role: '妻' }], forces: [{ name: '宣府镇兵', troops: 40400 }], reply: '你在签厅看了一天文书。' };
-    ledgerGate(S, d, '照常度日'); if (d.presentNpcs[0].role !== '正室') bad.push('妻／正室还当成改官'); if (d.forces[0].troops != null) bad.push('没打仗兵数一万二跳四万没拦');
+    ledgerGate(S, d, '照常度日'); if (d.presentNpcs[0].role !== '正室') bad.push('妻／正室还当成改官');
+    { const d3 = { forces: [{ name: '宣府镇兵', troops: 3100 }], reply: '你在签厅看了一天文书。' }; ledgerGate(S, d3, '照常度日'); if (d3.forces[0].troops != null) bad.push('没打仗兵数一万二减到三千一没拦'); }
     const d2 = { forces: [{ name: '宣府镇兵', troops: 15000 }], reply: '你下令招募新兵三千。' }; ledgerGate(S, d2, '招兵三千'); if (d2.forces[0].troops !== 15000) bad.push('招兵的兵数增减也拦了');
     // 本行题材不禁
     const R = newSave({ name: '郑二', gender: '男', age: 25, role: '运河民夫', gregorianYear: 605, month: 2, day: 15, place: '汴州浚仪县', polity: '隋', real: false });
@@ -38,7 +39,15 @@ const path = require('path');
       const c = arr(T.cargo).find(x => x.item === '绢'); if (!c || c.qty !== 120) bad.push('卖了五十匹绢，随身货没减：' + (c && c.qty));
       const H = hhOf(T); if (!arr(H.debt).some(x => /质库/.test(x.from) && x.amt === 30)) bad.push('借质库三十贯没记成债：' + JSON.stringify(H.debt));
       const before = (arr(H.debt)[0] || {}).amt; T.clock.m = 4; debtMonthly(T); if (!((arr(H.debt)[0] || {}).amt > before)) bad.push('商人的私债不按月滚息'); }
+    // 成稿里替主角拍板的半句直接删；玩家自己给了数的不删
+    if (/你说了个数/.test(stripDecide('照常交货', '周祥问封多少。你说了个数。周祥封好揣进怀里。'))) bad.push('成稿里「你说了个数」没删');
+    if (!/你说了个数/.test(stripDecide('封二两银子交货', '周祥问封多少。你说了个数。周祥封好。'))) bad.push('玩家给了数也删了');
+    // 家业页列欠的债；新开局头两回有「怎么玩」，点「知道了」收起
+    { const U = newSave({ name: '沈三', gender: '男', age: 30, role: '布商', gregorianYear: 1100, month: 3, day: 1, place: '开封', polity: '北宋', real: false }); U.turn = 1; U.money = { cash: 100, unit: '贯' }; hhOf(U).debt = [{ from: '城东质库', amt: 30, rate: 0.03, ym: 13200, due: 13212 }]; U.chat = [{ role: 'gm', text: '开场' }];
+      S = U; VIEW = 'game'; TAB = 'estate'; SIDE_FOLD = false; render(); if (!/欠的债[\s\S]*城东质库/.test(document.querySelector('aside.side').innerText)) bad.push('家业页没列欠的债');
+      TAB = 'board'; render(); const hb = document.querySelector('[data-howto]'); if (!hb) bad.push('新开局头两回没有「怎么玩」'); }
     return bad;
   });
+  { const hb = await p.$('[data-howto]'); if (hb) { await hb.click(); await p.waitForTimeout(200); if (!(await p.evaluate(() => S.howtoOff === true && !document.querySelector('[data-howto]')))) out.push('点「知道了」没收起「怎么玩」'); } }
   const all = out.concat(errs); console.log('ERRS', JSON.stringify(all)); await b.close(); if (all.length) process.exit(1);
 })();
