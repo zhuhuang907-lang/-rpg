@@ -4420,7 +4420,7 @@ ${mats ? '【博查搜到的资料（以此为准；说的是同名的别人的�
     const born = num(x.born), died = num(x.died), rel = one(x.relation, 8), bw = one(x.bornWhy, 40);
     const age = born != null ? y - born + 1 : null;   // 虚岁照生年算；没有生年就不写岁数（不瞎填）
     if (born != null && born > y) { if (!s.famPlan.some(m => m.name === name)) s.famPlan.push({ relation: rel, name, born, mother: one(x.mother, 8), note: one(x.note, 40), basis: src }); continue; }
-    const m0 = byName.get(name), rec = { relation: rel, name, age, born, ...(bw && born != null ? { ageWhy: bw } : {}), mother: one(x.mother, 8), note: (one(x.note, 40) || '') + (SHI_RE.test(name) ? '（史书只记姓氏）' : ''), basis: src, rec: true, ...(hay.trim() ? {} : { unver: true }), ...(died != null && died <= y ? { dead: true, diedY: died } : {}) };
+    const m0 = byName.get(name), rec = { relation: rel, name, age, born, ...(bw && born != null ? { ageWhy: bw } : {}), mother: one(x.mother, 8), note: (one(x.note, 40) || '') + (SHI_RE.test(name) ? '（史书只记姓氏）' : ''), basis: src, rec: true, ...(died != null ? { died } : {}), ...(died != null && died < y ? { dead: true } : {}), ...(hay.trim() ? {} : { unver: true }), ...(died != null && died <= y ? { dead: true, diedY: died } : {}) };
     if (m0) { Object.assign(m0, rec, { relation: m0.relation || rel }); continue; }
     s.household = arr(s.household).concat([rec]); byName.set(name, rec); out.push(rel + name);
   }
@@ -6596,6 +6596,11 @@ function recallClean(s, L) {
       if (fic.some(n => t.includes(n))) continue; } catch (_) { /* 无 */ }   /* 戏里的人（虚构的、没核过的）写进「史书记忆」的，不算史书 */
     /* 大官的官职对不上名臣表（「永州镇总兵富勒浑」——那几年他是两广总督）：剔掉 */
     try { let off = false; for (const R of FIGLIB) for (const f of arr(R && R.people)) { if (off || !f || !f.n || f.n.length < 2 || !t.includes(f.n) || !arr(f.po).length) continue; const at = arr(f.po).filter(x => (x[1] == null || y >= x[1] - 1) && (x[2] == null || y <= x[2] + 1)); if (!at.length) continue; const near = t.slice(Math.max(0, t.indexOf(f.n) - 14), t.indexOf(f.n) + f.n.length + 14); const m = near.match(/(总督|巡抚|总兵|提督|知府|知州|知县|尚书|侍郎|学士|节度使|宣抚使|安抚使|刺史|太守|将军|都统|参政|枢密)/); if (m && !at.some(x => String(x[0] || '').includes(m[1]))) off = true; } if (off) continue; } catch (_) { /* 无 */ }
+    /* R-291 当年的天灾（大火、地震、决口、蝗旱、大疫）史料表这一年没记的：多半是想当然（真玩：绍兴二十年「临安大火」），剔掉；往年的照留 */
+    try { const DIS = t.match(/大火|火灾|失火|延烧|地震|大水|水灾|决口|蝗|大旱|旱灾|大疫|瘟疫|饥荒|大饥/); if (DIS && y != null && (!ys.length || ys.some(v => v >= y))) {
+      const ch = /火/.test(DIS[0]) ? '火' : /震/.test(DIS[0]) ? '震' : /水|决/.test(DIS[0]) ? '水|决' : /蝗/.test(DIS[0]) ? '蝗' : /旱/.test(DIS[0]) ? '旱' : /疫/.test(DIS[0]) ? '疫' : '饥';
+      const hay = histFor(y, s).flatMap(h => arr(h.events)).filter(e => e && (e.y == null || Math.abs(num(e.y) - y) <= 1)).map(e => String(e.text || '')).concat([s.mainNow ? String(s.mainNow.text || '') : '']).join('\n');
+      if (!new RegExp(ch).test(hay)) continue; } } catch (_) { /* 无 */ }
     out.push(t); if (out.length >= 8) break; }
   return out;
 }
@@ -16998,6 +17003,18 @@ function commandFaults(said, text) {
   return '';
 }
 /** 名字：叙述里写「王某」「某官」这类占位、官职后面写的不是名册上的那个人，都打回 */
+/** R-291 名册上推断的名字（不是史料）且正文还没写过：正文写成别人不算错，交稿后照正文改名册 */
+const rosterLoose = (s, o) => o && o.src !== '史料' && !arr(s.chat).some(c => c && String(c.text || '').includes(o.name));
+function rosterAdopt(s, text) {
+  const done = [];
+  for (const o of officialsHere(s)) {
+    const post = String(o.post || '').replace(/[（(].*$/, ''); if (post.length < 2 || !o.name || !rosterLoose(s, o)) continue;
+    const m = String(text || '').match(new RegExp(post + '([\u4e00-\u9fa5]{2,3}?)(?=[，。、；：！？」\s]|大人|老爷|道|说|笑|坐|站|正|已|在)'));
+    if (!m || m[1][0] === o.name[0] || /^(大人|老爷|衙门|府衙|县衙|亲自|本人|自己)/.test(m[1])) continue;
+    done.push(`${post}${o.name}→${m[1]}`); o.name = m[1]; o.src = '推断'; o.basis = '照正文所写';
+  }
+  return done;
+}
 function nameFaults(s, text) {
   const nar = String(text || '').replace(/「[^」]*」|“[^”]*”/g, ''), out = [];   // 人物话里自称「某」「严某」是古人的说法，不算
   const ph = nar.match(/[\u4e00-\u9fa5]某(?![某些种处事物日月年时个件位地甲乙丙丁])|某(?:人|官|公|君|大人|老爷|员外|掌柜|甲|乙)/g);
@@ -17006,7 +17023,7 @@ function nameFaults(s, text) {
   const ph2 = nar.match(/某(?:地|处|县|府|州|镇|村|乡|街|巷|寺|庙|店|铺|日|天|年|月|时|事|物|件|样|些|种|位|个|家|衙|部|营|号|条|项|笔|批)/g);
   if (ph2) out.push(`叙述里有含糊的「${[...new Set(ph2)].slice(0, 4).join('、')}」：地方写真名（照【县级地理】【地理册】），时日写农历几月几日，事情、东西、数目都写具体的——不知道的照那个年代合理推断，不写「某」`);
   for (const o of officialsHere(s)) {
-    const post = String(o.post || '').replace(/[（(].*$/, ''); if (post.length < 2 || !o.name) continue;
+    const post = String(o.post || '').replace(/[（(].*$/, ''); if (post.length < 2 || !o.name || rosterLoose(s, o)) continue;   /* 名册里没查实、正文也还没写过的名字，正文写了别的人（多半是史书上的真任者，R-291 乾隆杭州知府）不打回，交稿后改名册 */
     const m = String(text || '').match(new RegExp(post + '([\u4e00-\u9fa5]{2,3})(?=[，。、；：！？」\s]|大人|老爷|道|说|笑|拍|坐|看|站|一|升|问|到|来|走|喝|命|叫|吩|亲|便|又|也|正|已|在|把|将|从|带|让|请|见|接|听|派|传|差)'));
     if (m && !/^(大人|老爷|衙门|府衙|县衙|升堂|亲自|本人|自己|说道|一听|一拍|也是|已经|正在|当即)/.test(m[1]) && m[1][0] !== o.name[0]) out.push(`${post}是${o.name}（照【本地官员名册】），正文写成了${m[1]}`);
   }
@@ -19935,6 +19952,7 @@ async function send(said, span, note, resume) {
           }
         } catch (e) { if (e && e.code === 'cancelled') throw e; }
       }
+      if (!next.talk) try { rosterAdopt(S, next.text); } catch (e) {}
       if (!next.talk) { const t0 = next.text, t1 = stripDecide(said, t0); if (t1 !== t0) next = { ...next, text: t1, audit: arr(next.audit).concat([{ wrong: '（替主角定的数）', right: '（删去）', why: '替主角拿了主意' }]) }; }   /* R-289：重写一次后还留着「你说了数目」的，成稿里直接删这一句 */
       if (!next.talk) { const t0 = next.text, t1 = stripOwnLines(said, t0); if (t1 !== t0 && t1.length > t0.length * 0.6) { next = { ...next, text: t1, audit: arr(next.audit).concat([{ wrong: '（主角台词）', right: '（删去）', why: '替主角说了玩家没说的话' }]) }; } }
       if (!next.talk) { const sf = stripFacts(S, said, next.text, ruling); if (sf.cut.length) { next = { ...next, text: sf.text, audit: arr(next.audit).concat(sf.cut.map(c => ({ wrong: one(c.sent, 40), right: '（删去）', why: c.kind === 'gain' ? '没有凭据的官爵功名' : '此人这一年还在世' }))) }; noteErr('正文里没凭据的大事已删', sf.cut.map(c => c.kind + ':' + c.who).join(' / '), { said: cut(said, 60) }); } }

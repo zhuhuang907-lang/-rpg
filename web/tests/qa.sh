@@ -153,6 +153,7 @@ start ai.js && {
   run "操作板块要真（R-287）：点了出结果卡、此月之事有代价成算并结算进年谱和正文、皇帝不挑别人处境的事、请客请家里人、乡勇不能劫掠传檄、米麦价核正、家室表不铺由头" 200 env PLAY="$ROOT/web/play.html" node r287.js
   run "剧情跟时代主线（R-288）：史书记忆剔将来、死人、戏里的人；写戏材料排此刻的时局；节令世事只在当月；删开头半截时刻；照抄前文、两种写法、替主角拿主意打回" 200 env PLAY="$ROOT/web/play.html" node r288.js
   run "全面整顿（R-289）：时代错词写前交、平常事写满、省略号收拢、妻正室不算改官、本行题材不禁、私钱上限、兵数不乱跳、拓跋宏与刘渊称号、正文卖货借债落账、私债滚息" 200 env PLAY="$ROOT/web/play.html" node r289.js
+  run "把剩下的做完（R-291）：名册推断名照正文改、早卒亲属开局已故、当年天灾没记的不进史书记忆、物价表九区有差单位统一" 120 env PLAY="$ROOT/web/play.html" node r291.js
   run "开局物价照底账：纺织月收入不丢、别区的价不当本地载值、底账另折本位不把 AI 给的再除一千（R-256 补、R-273）" 120 env PLAY="$ROOT/web/play.html" node r256.js
   run "临阵出的主意算进仗里、据城守门不再回回大败、正文胜负跟程序对不上打回重写（R-257）" 120 env PLAY="$ROOT/web/play.html" node r257.js
   run "看到的就是做好的：真人照史死、别名认真人、志向固定、军务页兵种内置（R-258）" 120 env PLAY="$ROOT/web/play.html" node r258.js

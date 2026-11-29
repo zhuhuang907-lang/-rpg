@@ -15,7 +15,8 @@ const { chromium } = require('playwright');
   await turn('上城守城');
   x = await lastExtra();
   if (!x.battle || !x.battle.virtual || !/战报/.test(x.html)) bad('守城（不用自家兵马）没有战报：' + JSON.stringify(x.battle));
-  if (!(await p.evaluate(() => N0(S.forces.find(f => f.name === '乡勇').troops) === 400))) bad('守城的伤亡扣到了自家乡勇头上');
+  /* 这个月军中突发之事（疫病、逃亡）照年谱扣的人不算守城伤亡（2026-11-29 完整测试撞上一回：守城那月逃亡三十一人） */
+  if (!(await p.evaluate(() => { const h = arr(S.chronicle).filter(c => c.who === '军中' && /^乡勇/.test(c.what || '')).reduce((a, c) => a + (Number(((c.what.match(/约([\d,]+)人/) || [])[1] || '0').replace(/,/g, '')) || 0), 0); return N0(S.forces.find(f => f.name === '乡勇').troops) === 400 - h; }))) bad('守城的伤亡扣到了自家乡勇头上：' + JSON.stringify(await p.evaluate(() => [S.forces.find(f => f.name === '乡勇').troops, arr(S.chronicle).filter(c => c.who === '军中').map(c => c.what)])));
   await turn('带乡勇去打仪征的盐枭');
   x = await lastExtra();
   const left = await p.evaluate(() => N0(S.forces.find(f => f.name === '乡勇').troops));
