@@ -30,7 +30,8 @@ const { chromium } = require('playwright');
   }
   { const r = await p.evaluate(() => ({ sal: !!(S.chat[S.chat.length - 1].extra || {}).salvaged, t: (S.forces.find(f => f.name === '亲军') || {}).troops, unb: arr(S.unbooked).map(x => x.text), rt: [...document.querySelectorAll('.receipt')].map(e => e.innerText).join('|') }));
     if (/其实没成|没认|没落账/.test(r.rt)) bad('没认的账摆给玩家看了（R-236：纠错记账在后台，玩家看不到）：' + r.rt);
-    if (r.sal) console.log('这一回假 AI 的账没记上（故意出错的那一成），兵数照旧 ' + r.t); else if (String(r.t) !== '3000' || !r.unb.some(t => /亲军/.test(t)) ) bad('没有募兵的令，正文里多出的兵也落了账：' + JSON.stringify(r).slice(0, 300)); }
+    if (r.sal) console.log('这一回假 AI 的账没记上（故意出错的那一成），兵数照旧 ' + r.t); else if (Number(r.t) > 3000 || !r.unb.some(t => /亲军/.test(t)) ) bad(   /* 2026-11-29：月结时补给、欠饷由程序扣的人（3000→2866）不算落了正文的账；要查的是正文的 99999 没进账 */
+      '没有募兵的令，正文里多出的兵也落了账：' + JSON.stringify(r).slice(0, 300)); }
   // 三回没下文：明写「没有下文」，不悄悄删
   await p.evaluate(() => { actNew(S, { type: '请', what: '测试：递上去的公文', to: '上司' }).turn = S.turn - 3; });
   if (!(await send('在家歇着'))) bad('第三回卡住');

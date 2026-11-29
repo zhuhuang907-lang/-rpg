@@ -10,6 +10,8 @@ const { chromium } = require('playwright'); const fs = require('fs');
   if (!(await idle()) || !(await p.$('#said'))) { bad('开局没出来'); console.log('ERRS', JSON.stringify(errs)); await b.close(); process.exit(1); }
   { const [n0, t0] = await p.evaluate(() => [S.chat.length, S.turn || 0]); await p.fill('#said', '在家看看账'); await p.click('#bSend'); await p.waitForFunction(([n, t]) => (S.turn || 0) > t || S.chat.slice(n).some(c => c.role === 'gm' && (c.extra || {}).salvaged), [n0, t0], { timeout: 300000, polling: 300 }).catch(() => bad('发出去这一回没记上账')); await idle(); }
   await p.waitForFunction(() => arr(S.hooks).length >= 2, null, { timeout: 120000 }).catch(() => bad('没备剧情扩展'));
+  /* 有史事调度的那一回照设计不另添钩子（plotDir 有结果就不 pickHook）；调度有没有结果看消息到没到，跟测的不相干——这里关掉调度，只测钩子（2026-11-29 完整测试两回撞上） */
+  await p.evaluate(() => { plotDir = () => ''; });
   { const [n0, t0] = await p.evaluate(() => [S.chat.length, S.turn || 0]); await p.fill('#said', '在家歇着'); await p.click('#bSend'); await p.waitForFunction(([n, t]) => (S.turn || 0) > t || S.chat.slice(n).some(c => c.role === 'gm' && (c.extra || {}).salvaged), [n0, t0], { timeout: 300000, polling: 300 }).catch(() => bad('发出去这一回没记上账')); await idle(); }
   const r = await p.evaluate(() => { const g = S.chat.filter(c => c.role === 'gm').slice(-1)[0]; return { hook: g.extra && g.extra.hook, hints: g.hints, used: arr(S.hooks).filter(h => h.used).length, now: S.hookNow, txt: document.body.innerText }; });
   const prompt = fs.existsSync('last_story_prompt.txt') ? fs.readFileSync('last_story_prompt.txt', 'utf8') : '';
