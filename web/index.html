@@ -1798,7 +1798,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261201075550';
+const BUILD = '20261201080207';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -2096,6 +2096,32 @@ let SAVED = '', SAVED_BAD = false;
 const SDB = (() => { let P = null; const db = () => P || (P = new Promise((res, rej) => { try { const r = indexedDB.open('hrpg-saves', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }));
   const tx = (mode, f) => db().then(d => new Promise((res, rej) => { const t = d.transaction('kv', mode), st = t.objectStore('kv'), q = f(st); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
   return { get: k => tx('readonly', st => st.get(k)).catch(() => null), put: (k, v) => tx('readwrite', st => st.put(v, k)).then(() => true).catch(() => false), del: k => tx('readwrite', st => st.delete(k)).catch(() => null), keys: () => tx('readonly', st => st.getAllKeys()).catch(() => []) }; })();
+/* ========== R-298 年谱不瞎编（2026-12-01 项目主人：「年谱还是喜欢瞎编」）==========
+ *  年谱有上百处在写，统一在存档前过一道：
+ *  一、「市面」是天下行情，不许替主角编事（真玩：「陈阿四以三分利息向镇上大户借了五钱银」「孙二替灯棚杂役送竹木」——玩家都没做过）：带主角名字、「主角」「你」的那几句删掉，删空了整条不要；
+ *  二、写成「主角」的换成主角的名字；
+ *  三、同一回同一句话重复的只留一条 ========== */
+function chronClean(s) {
+  const p = s.protagonist || {}, nm = String(p.name || ''), L = arr(s.chronicle); if (!L.length) return;
+  const seen = new Set(), out = [];
+  for (const x of L) {
+    if (!x || x.ck) { if (x) out.push(x); continue; }
+    let w = String(x.what || '');
+    if (x.who === '市面') {
+      w = w.split(/[。；]/).map(seg => { const cs = seg.split('，'), i = cs.findIndex(c => (nm.length >= 2 && c.includes(nm)) || /主角|你/.test(c)); return i < 0 ? seg : cs.slice(0, i).join('，'); }).filter(seg => seg.trim()).join('；').replace(/；?$/, w.endsWith('。') ? '。' : '');   /* 提到主角的那一截连同后面的半句一起删（「主角替……，多得了几文」整句是编的） */
+      if (!w.replace(/[，。；\s]/g, '')) continue; }
+    if (nm.length >= 2) w = w.replace(/主角/g, nm);
+    const k = (x.turn || 0) + '|' + (x.who || '') + '|' + w; if (seen.has(k)) continue; seen.add(k);
+    out.push({ ...x, what: w, ck: 1 });
+  }
+  s.chronicle = out;
+}
+/** 家里同一个人记了两回（「妻沈巧娘」「正室沈氏巧娘」）：名字去掉「氏」一样、名分同类的并成一条 */
+function hhDedupe(s) {
+  const H = arr(s.household); if (H.length < 2) return; const cls = r => /妻|正室|继室|夫人|娘子/.test(r || '') && !/妾|侧室/.test(r || '') ? '妻' : String(r || ''), key = n => String(n || '').replace(/氏/g, '');
+  const out = []; for (const m of H) { if (!m || !m.name) { out.push(m); continue; } const o = out.find(z => z && z.name && key(z.name) === key(m.name) && cls(z.relation) === cls(m.relation)); if (o) { for (const k of Object.keys(m)) if (o[k] == null) o[k] = m[k]; continue; } out.push(m); }
+  s.household = out;
+}
 const store = {
   async list() {
     const m = new Map();
@@ -2127,6 +2153,7 @@ const store = {
     return m;
   },
   async save(s) {
+    try { chronClean(s); hhDedupe(s); } catch (_) { /* 年谱清不了不耽误存档 */ }
     try { lifeTidy(s); lifeScan(s); } catch (_) { /* 人生纪事记不上不耽误存档 */ }
     try { econRefresh(s); } catch (_) { /* 行情重定不了不耽误存档 */ }
     try { if (HC_SEEN[s.id] !== s.turn) { HC_SEEN[s.id] = s.turn; const h = healthCheck(s); if (h.length) noteErr('体检', h.join(' / ')); } } catch (_) { /* 体检出错不耽误存档 */ }
@@ -2569,7 +2596,7 @@ function lifeScan(s) {
   if (num(s.lifeCash0) == null && t >= 3 && now.cash > 0 && (old.unit || '') === (now.unit || '')) { s.lifeCash0 = now.cash; s.lifeCashU = now.unit; }
   if (old.cash != null && now.cash != null && num(s.lifeCash0) > 0 && (old.unit || '') === (now.unit || '') && now.unit === s.lifeCashU) { const base = num(s.lifeCash0);
     if (now.cash >= base * 10) mk('人生', 'rich', '攒下了十倍于当初的家当');
-    if (!s.lifePoor && old.cash > base * 0.3 && now.cash <= base * 0.1) { s.lifePoor = true; mk('人生', 'poor' + t, '家底败落，手头只剩当初的一成'); }
+    if (!s.lifePoor && old.cash > base * 0.3 && now.cash <= base * 0.1 && (() => { try { const E = econOf(s); return !(E && num(E.wage) > 0) || base >= num(E.wage) * 60; } catch (_) { return true; } })()) {   /* R-298 挑夫两百文打点光了不算「家底败落」：底子要够两个月工钱才算家底 */ s.lifePoor = true; mk('人生', 'poor' + t, '家底败落，手头只剩当初的一成'); }
     if (s.lifePoor && now.cash >= base * 0.5) s.lifePoor = false; }
   const oh = new Map(arr(old.hh).map(x => [x[0], x]));
   for (const [n, rel, dead, gen, age, , pre] of now.hh) { const o = oh.get(n);
@@ -5424,7 +5451,8 @@ function familyNeeds(s) {
   const role = String(p.role || '') + String((s.career || {}).office || '');
   if (/僧|和尚|道士|尼姑|出家|太监|宦官|内侍|宫女/.test(role)) return [];
   const H = arr(s.household).filter(m => m && !m.dead), male = !/女/.test(p.gender || '');
-  const elite = ['emperor', 'noble', 'official', 'warlord'].includes(s.idm) || /皇|王|公|侯|伯|贵|宗室|勋|官|绅|富|盐商|地主|员外|举人|进士|将|帅|督|抚|知府|知县|大臣/.test(role);
+  const role0 = role.split(/[，,；;（(]/)[0];   /* R-298 真玩：「佃农，租种本县缙绅水田」的「绅」把佃户认成了士绅，补了妾、管家、丫鬟——只看身份本身那一截，穷苦行当一律不算 */
+  const elite = ['emperor', 'noble', 'official', 'warlord'].includes(s.idm) || (!POOR_RE.test(role0) && /皇|王|公|侯|伯|贵|宗室|勋|官|绅|富|盐商|地主|员外|举人|进士|将|帅|督|抚|知府|知县|大臣/.test(role0));
   const out = [], marry = male ? (elite ? 18 : 22) : 17, F = Object.assign({}, s.famOk || {});
   // 正文、玩家的话里写明主角没娶（没嫁）：不替他补配偶和孩子，要成亲照玩法来（R-257：二十岁答书吏「未娶」，后台补了个成婚两年的正室和嫡子）
   if (arr(s.chat).slice(-40).some(c => /未娶|没娶|尚未娶|没有娶亲|未曾娶|未成家|没成家|没成亲|未婚|尚未婚配|未许人家|未出阁|家中只有(你|自己|他)一人|孤身一人|孑然一身|光棍|独自过活|一个人过活|无妻无子/.test(String(c && c.text || '')))) { s.famOk = Object.assign(s.famOk || {}, { spouse: true, kids: true, conc: true }); F.spouse = true; F.kids = true; F.conc = true; }   // 记死：四十条以后翻篇了也不再补（以前十几回后又补了个正室）
@@ -13540,7 +13568,7 @@ ${s.fisc && s.fisc.pol ? `赋税钱法：赋税${s.fisc.pol.tax || '常'}、盐�
 ${war.length ? '在打的仗：' + war.join('、') + '\n' : ''}${foes.length ? '逼近的敌军：' + foes.join('；') + '\n' : ''}${myT ? '你养的兵约' + fmtN(myT, '人') + '\n' : ''}${ev.length ? '这几个月的史事：' + ev.join('；') + '\n' : ''}上一季：${M.last ? `年成${M.last.harvest}、米价${M.last.rice}、流民${M.last.refugee}` : '没有'}
 ${IL.length ? '要评的制度国策（name 只能从这里照抄）：' + IL.map(x => x.name).join('、') : ''}${off ? '\n经手的官员（who 只能从这里照抄，没有就空）：' + off : ''}
 ${libM ? libM + '\n（这是史书里这个年号、这个地方的水旱饥荒记载：本局没改动的照史书的灾年写年成）\n' : ''}各项只能从给定的几档里挑一个：harvest ${MS_LV.harvest.join('/')}；rice ${MS_LV.rice.join('/')}；wage、cloth、land ${MS_LV.wage.join('/')}；coin ${MS_LV.coin.join('/')}；trade ${MS_LV.trade.join('/')}；refugee ${MS_LV.refugee.join('/')}；制度的 exec ${MS_EXEC.join('/')}。
-每项的 why 一句，写这一季的实在缘由（哪里水旱、哪路兵过境、钱法怎么坏、胥吏怎么加派），不写空话。events 写这一季本地市面民间的一两件事（一句一件）。数目由程序照档算，你不写数。
+每项的 why 一句，写这一季的实在缘由（哪里水旱、哪路兵过境、钱法怎么坏、胥吏怎么加派），不写空话。events 写这一季本地市面民间的一两件事——只写市面上的人和事，不写主角做了什么、得了什么（主角的事由玩家自己写）（一句一件）。数目由程序照档算，你不写数。
 newTech：这一季有没有哪样新技术、新作物、新技艺传进此地（必须符合这个年代，常见如占城稻、秧马、曲辕犁、复厢纺车、活字印刷、火铳、红夷炮、玉米番薯等；没有就留空对象）。area 只能是：农、工、医、军、天文。why 写它是怎么传进来的（商旅、流民、工匠、官府推广……）。已经传开的不重复报。
 只输出一个 JSON 对象：{"harvest":"","harvestWhy":"","rice":"","riceWhy":"","wage":"","cloth":"","land":"","coin":"","coinWhy":"","trade":"","tradeWhy":"","refugee":"","refugeeWhy":"","inst":[{"name":"","exec":"","who":"","why":""}],"events":[""],"newTech":{"name":"","area":"","why":""}}`, null, { maxTokens: 1500, temperature: 0.4, kind: '推演', detached: true });
   const d = parseJSON(text); if (!d) { s.msFail = s.turn; throw { code: 'bad_json' }; }
