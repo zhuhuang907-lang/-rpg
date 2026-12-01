@@ -71,12 +71,10 @@ const path = require('path');
     return bad;
   });
   errs.push(...r);
-  /* 此月之事里门路找上门，真点 */
-  await p.evaluate(() => { S.turn = 10; S.money.cash = 5; S.ck = { used: [] }; S.clock.m = 3; S.rise.prog = 10; eventsNow = () => []; VIEW = 'game'; TAB = 'board'; SIDE_FOLD = false; render(); });
-  const C = await p.evaluate(() => { const c = ckNow(S); return c && c.rise ? c.t : JSON.stringify(c); });
-  if (!/缺/.test(C)) errs.push('此月之事没有出路上的门路：' + C);
-  const ckb = await p.$('button[data-ck="2"]');
-  if (!ckb) errs.push('门路那件事的按钮没摆出来'); else { await ckb.click(); await p.waitForTimeout(200); const pg = await p.evaluate(() => S.rise.prog); if (!(pg > 10)) errs.push('点了「先把眼下的活干好」出路进度没涨：' + pg); }
+  /* R-295 改（玩家「绝对不准有选项」）：门路不再摆成此月之事的几条路；出路卡在关口时上提醒条，点开看是什么 */
+  await p.evaluate(() => { S.turn = 10; S.money.cash = 5; S.rise.prog = 96; VIEW = 'game'; TAB = 'board'; SIDE_FOLD = false; render(); });
+  if (await p.$('[data-ck]')) errs.push('此月之事还摆着门路的几条路');
+  const al = await p.$$eval('.alerts .alert', els => els.map(e => e.innerText).join('|')); if (!/出路/.test(al)) errs.push('出路卡在关口没上提醒条：' + al);
   /* 仕途页挑路，真点 */
   await p.evaluate(() => { TAB = 'career'; render(); });
   const pick = await p.$('button[data-rise="shang"]');

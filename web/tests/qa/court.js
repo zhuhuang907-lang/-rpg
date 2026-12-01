@@ -23,9 +23,9 @@ const { chromium } = require('playwright');
   if (!/court/.test(tabs.ruler) || !/army/.test(tabs.ruler)) bad('皇帝的面板不全：' + tabs.ruler);
   if (await p.$('[data-tab="court"]')) bad('盐商的侧栏上有朝局');
   // 眼下的事：每个月理一回，合常情，摆在输入框上面，点了写进框里（CLAUDE.md「剧情」）
-  { const ag = await p.evaluate(async () => { S.agenda = null; await buildAgenda(S); TAB = 'board'; render(); const g = document.querySelector('.agenda'); return { n: arr(S.agenda && S.agenda.items).length, ui: g ? g.innerText : '' }; });
+  { const ag = await p.evaluate(async () => { S.agenda = null; await buildAgenda(S); TAB = 'board'; render(); const g = { innerText: alertsList(S).map(x => x.k + '：' + x.t + ' ' + x.d).join('|') }; return { n: arr(S.agenda && S.agenda.items).length, ui: g.innerText };   /* R-295 眼下的事上提醒条 */ });
     if (ag.n < 3 || !/盐课/.test(ag.ui)) bad('这个月手头的事没理出来、或没摆在输入框上面：' + JSON.stringify(ag));
-    await p.evaluate(() => { const t = document.querySelector('#said'); if (t) t.value = ''; }); await p.click('.agenda .goal'); if (!/盐课/.test(await p.inputValue('#said'))) bad('点眼下的事没写进框里'); await p.evaluate(() => { document.querySelector('#said').value = ''; }); }
+    /* R-295：眼下的事不再摆成点了就写进框里的选项，改在提醒条上，点开看详情 */ { const al = await p.$('.alerts .alert'); if (!al) bad('眼下的事没上提醒条'); else { await p.evaluate(() => { const t = document.querySelector('#said'); if (t) t.value = ''; }); await al.click(); await p.waitForTimeout(150); if (await p.inputValue('#said')) bad('点提醒把字写进了输入框'); } } }
   // 势力着色：做个盐商，督标、商帮这些不占地盘的不画到图上（只有一方之主、割据的才画地盘）
   { const ow = await p.evaluate(() => { const k = S.powers; S.powers = [{ name: '两江督标', leader: '尹继善', seat: '江宁府', land: '苏州府' }]; const m = mapOwners(S); S.powers = k; return [...m.keys()]; });
     if (ow.length) bad('不占地盘的势力也画了地盘：' + ow.join()); }
@@ -225,7 +225,7 @@ const { chromium } = require('playwright');
     if (!f.a || f.b || f.nf) bad('阳奉阴违的人办的那一步没有更难、或没推出把握也推行了：' + JSON.stringify(f)); }
   // 临门的事：史书上这个月真发生的大事要实打实落到主角头上、身边的人照利害出手；正文必须写到；到期不应对照后果记账（CLAUDE.md「剧情」史事要临门、功能要有后果）
   { const r = await p.evaluate(async () => { S.press = []; delete S.pressAt; S.people = S.people || {}; S.people['高恒'] = { role: '两淮盐政', favor: 0, seen: S.turn }; const add = await buildPress(S); render(); await new Promise(r => setTimeout(r, 300));
-      const bar = (document.querySelector('.goalbar.press') || {}).innerText || '', blk = pressBlock(S), tip = [...document.querySelectorAll('.goalbar.press .goal')].map(b => b.title).join('|');
+      const bar = alertsList(S).map(x => x.k + '：' + x.t + ' ' + x.d).join('|'), blk = pressBlock(S), tip = [...document.querySelectorAll('.alerts .alert')].map(b => b.title + b.innerText).join('|');
       const hg = S.press.find(x => x.who === '高恒'), sb = S.press.find(x => x.kind === '史事'); const ym = Math.floor(ymOf(S.clock));
       const r1 = applyPress(S, { pressResults: [{ title: sb.title, result: '了结', why: '认了报效' }] }); hg.due = ym - 1; const r2 = applyPress(S, {});
       return { n: add.length, fake: S.press.some(x => /祥瑞/.test(x.title)), bar, blk, tip, st: [sb.state, hg.state], fav: S.people['高恒'].favor, r1, r2, ruling: rulingInput(S, '去盐政衙门').includes('临门的事') }; });
@@ -236,7 +236,7 @@ const { chromium } = require('playwright');
     if (r.st[0] !== '了结' || r.st[1] !== '误期' || r.fav !== -20) bad('临门的事了结、误期没照后果记账：' + JSON.stringify(r).slice(0, 300)); }
   // 后宅、贪墨、情分、生意每月推一回，落到家宅和睦、好感、现钱上；颁行的国策交给方略推演按月结算；没有辖区的人方略也能落到名声上（CLAUDE.md「剧情」细处都要合理模拟）
   { const r = await p.evaluate(async () => { const pn = S.protagonist.name; S.household = arr(S.household).concat([{ relation: '次子', name: '汪承禄', age: 15 }]); S.people['钱管家'] = { role: '管家', favor: 0, seen: S.turn }; S.money = S.money || {}; S.money.cash = 1000; S.press = []; delete S.homeAt;
-      await buildHome(S); const c1 = S.money.cash, ks = S.press.map(x => x.kind + ':' + x.who), fav = S.people['钱管家'].favor, hm = S.home && S.home.harmony; render(); await new Promise(r => setTimeout(r, 300)); const bar = (document.querySelector('.goalbar.press') || {}).innerText || '';
+      await buildHome(S); const c1 = S.money.cash, ks = S.press.map(x => x.kind + ':' + x.who), fav = S.people['钱管家'].favor, hm = S.home && S.home.harmony; render(); await new Promise(r => setTimeout(r, 300)); const bar = alertsList(S).map(x => x.k + '：' + x.t + ' ' + x.d).join('|');
       const g = S.press.find(x => x.kind === '破绽'); applyPress(S, { pressResults: [{ title: g.title, result: '了结', why: '查出来了' }] }); const c2 = S.money.cash;
       const t = JSON.parse(JSON.stringify(S)); t.gov = null; t.renown = 10; t.plans = [{ id: 'q', name: '刊刻家集', state: '推行', month: 0, feasible: 100, steps: [], effects: [{ key: '名声', delta: 6, inMonths: 1, why: '文名' }], cost: { months: 1 }, log: [], done: [], applied: [] }]; planMonthly(t, 1);
       const o = JSON.parse(JSON.stringify(S)); o.polBook = [{ id: 'p9', name: '清理积欠', desc: '', need: [], state: '' }]; o.org = o.org || { nodes: [], log: [] }; o.polQueue = []; try { applyOrgResults(o, { orgResults: [], policyResults: [{ name: '清理积欠', result: '颁行' }] }); } catch (e) { return { err: String(e) }; }

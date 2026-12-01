@@ -26,8 +26,8 @@ const { chromium } = require('playwright'); const path = require('path');
   }
  }
  const errs = []; for (const [k, v] of Object.entries(report)) for (const e of v.err) errs.push(k + ' ' + e);
- // 每个身份输入框上有一排能办的事，真点一下写进框里
- for (const [k, role, y, pl, pol, extra] of roles) { const r = await p.evaluate(async ([role, y, pl, pol, extra]) => { const s = Object.assign(newSave({ name: '甲乙丙', gender: '男', age: 30, role, gregorianYear: y, month: 5, day: 1, place: pl, polity: pol }), extra); s.chat = [{ role: 'gm', text: '开场。' }]; S = s; VIEW = 'game'; TAB = 'board'; render0(); const L = roleActions(s); const bt = document.querySelector('.goalbar.acts .goal'); if (!bt) return { n: L.length, ok: false }; bt.click(); await new Promise(r => setTimeout(r, 200)); return { n: L.length, ok: !!(document.querySelector('#said') || {}).value }; }, [role, y, pl, pol, extra]);
-   if (!r.n) errs.push(k + '：输入框上没有能办的事'); else if (!r.ok) errs.push(k + '：点了能办的事，没写进框里'); }
+ // R-295（2026-12-01 玩家：「绝对不准有选项」）：输入框上不再摆「这个身份能办的事」，各身份都查一遍没有点了就写进框里的选项
+ for (const [k, role, y, pl, pol, extra] of roles) { const n = await p.evaluate(async ([role, y, pl, pol, extra]) => { const s = Object.assign(newSave({ name: '甲乙丙', gender: '男', age: 30, role, gregorianYear: y, month: 5, day: 1, place: pl, polity: pol }), extra); s.chat = [{ role: 'gm', text: '开场。' }]; S = s; VIEW = 'game'; TAB = 'board'; render0(); return document.querySelectorAll('.goalbar .goal, .hints .chip, [data-pick]').length; }, [role, y, pl, pol, extra]);
+   if (n) errs.push(k + '：正文下面还摆着替玩家拟好的选项 ' + n + ' 个'); }
  if (pe.length) errs.push(...pe);
  console.log('ERRS', JSON.stringify(errs)); await b.close(); })();

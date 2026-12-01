@@ -13,6 +13,7 @@ const path = require('path');
     VIEW = 'game'; TAB = 'board'; SIDE_FOLD = false; render(); });
   // 加赋：新党拥护、旧党反对记怨；要过些时日才落地
   await p.click('button[data-fisc="tax"][data-v="重"]');
+  await p.waitForFunction(() => document.body.innerText.includes('新令在推行'), null, { timeout: 5000 }).catch(() => {});   /* 点了以后页面重画要一会儿（2026-12-01 完整测试撞上：点完立刻查，重画还没完） */
   const r1 = await p.evaluate(() => ({ pol: S.fisc.pol.tax, pend: S.fisc.polPend && S.fisc.polPend.tax, g: S.factions.map(f => f.grudge), log: arr(S.facLog).map(x => x.text), note: arr(S.lifeLog || S.life || []).slice(-1), now: polNow(S.fisc, Math.floor(ymOf(S.clock))).tax, html: document.body.innerText.includes('新令在推行') }));
   if (r1.pol !== '重') errs.push('点了加赋，政令没改');
   if (!r1.pend || r1.now !== '常') errs.push('加赋当月就照行了，没有推行的时日：' + JSON.stringify(r1));

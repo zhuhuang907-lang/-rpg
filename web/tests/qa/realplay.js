@@ -20,15 +20,15 @@ const fs = require('fs');
       press: arr(S.press).filter(x => x.state === '临门').map(x => x.kind + ':' + x.title).slice(0, 8), pressAt: S.pressAt === ym, homeAt: S.homeAt === ym, prFail: S.prFail, hmFail: S.hmFail,
       agenda: S.agenda && S.agenda.ym === ym ? arr(S.agenda.items).length : 0, fam: S.famRec, hh: arr(S.household).filter(m => !m.dead).length, people: Object.keys(S.people || {}).length,
       world: S.world && S.world.tickAt ? S.world.tickAt.label : '', gaz: !!S.gazetteer, org: !!S.org, plans: arr(S.plans).map(x => x.name + '·' + x.state), home: S.home ? S.home.harmony : null,
-      ui: { pressBar: q('.goalbar.press .goal'), agendaBar: q('.goalbar.agenda .goal'), planCard: q('.plan') }, perf: arr(S.perf).slice(-1)[0] || null,
+      ui: { pressBar: [...document.querySelectorAll('.alerts .alert')].filter(e => !/^手头/.test(e.innerText)).length, agendaBar: [...document.querySelectorAll('.alerts .alert')].filter(e => /^手头/.test(e.innerText)).length, planCard: q('.plan') }   /* R-295 临门的事、手头的事上提醒条 */, perf: arr(S.perf).slice(-1)[0] || null,
       lastErr: (JSON.parse(localStorage.getItem('hrpg:errlog') || '[]').slice(-3)).map(e => (e.kind || '') + ':' + String(e.msg || '').slice(0, 60)) };
   }, label);
   console.log('SNAP', JSON.stringify(await snap('开局后')));
   for (let i = 0; i < N; i++) {
     await p.waitForTimeout(Number(process.env.RP_READ || 8000));   // 玩家读正文的工夫
-    const pb = await p.$('.goalbar.press .goal');
+    const pb = await p.$('.alerts .alert');
     let said = acts[i % acts.length];
-    if (pb && i % 2 === 1) { await p.click('.goalbar.press .goal').catch(() => {}); await p.waitForTimeout(200); said = (await p.inputValue('#said')) + '先照规矩应下来，再看情形'; }
+    if (pb && i % 2 === 1) { await pb.click().catch(() => {}); await p.waitForTimeout(200); const d = await p.evaluate(() => ((document.querySelector('.alertd') || {}).innerText || '').split('　')[0]); said = '应对' + d.slice(0, 20) + '：先照规矩应下来，再看情形'; }   /* R-295 提醒只给看，玩家自己写 */
     await p.fill('#said', said); const ts = Date.now(); await p.click('#bSend');
     const ok = await turnDone();
     console.log('TURN', i + 1, ok ? 'ok' : 'STUCK', Math.round((Date.now() - ts) / 1000) + 's', said.slice(0, 30));

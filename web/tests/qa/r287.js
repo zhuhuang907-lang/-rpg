@@ -27,17 +27,10 @@ const path = require('path');
   // 二、富商的乡勇队：没有纵兵劫掠、传檄
   const btns = await p.evaluate(() => [...document.querySelectorAll('aside.side button')].map(x => x.innerText.trim()));
   if (btns.some(t => /纵兵劫掠|传檄/.test(t))) bad.push('富商的乡勇队也能纵兵劫掠、传檄邻近州县');
-  // 三、此月之事：有选项、写明成算和代价；真点结算、进年谱和写戏材料
-  const ck = await p.evaluate(() => { const C = ckNow(S); return C && !C.none ? { t: C.t, n: C.opts.length, txt: (document.querySelector('.ckev') || {}).innerText || '' } : null; });
-  if (!ck) bad.push('靖康开封富商这个月没有「此月之事」'); else {
-    if (!/成算/.test(ck.txt) || !/代价|成则|败则/.test(ck.txt)) bad.push('此月之事没写成算、代价、成败得失：' + ck.txt.slice(0, 120));
-    const before = await p.evaluate(() => JSON.stringify(effSnap(S)));
-    await p.click('[data-ck="0"]'); await p.waitForTimeout(200);
-    const r = await p.evaluate(b0 => ({ diff: effDiff(JSON.parse(b0), effSnap(S)).map(x => x.t), chron: arr(S.chronicle).slice(-1)[0], done: ckNow(S).done, msg: (() => { const m = storyInput(S, '去街上走走', '', '', false, null); return m[m.length - 1].content; })() }), before);
-    if (!r.done) bad.push('点了此月之事的选项没结算');
-    if (!r.diff.length) bad.push('此月之事结算了账上却没变化：' + r.done);
-    if (!r.chron || !String(r.chron.what).includes(ck.t)) bad.push('此月之事没进年谱');
-    if (!/面板上亲手办了的事[\s\S]*此月|面板上亲手办了的事[\s\S]*选了/.test(r.msg)) bad.push('此月之事选的路没进下一回写戏材料'); }
+  // 三、此月之事（R-295 改：玩家「绝对不准有选项」）：不再摆几条路；这年代常有的事照旧进剧情底本，由正文写出来
+  { const ck = await p.evaluate(() => ({ ui: document.querySelectorAll('[data-ck], .ckev').length, basis: basisSheet(S).some(x => x.kind === '世事') }));
+    if (ck.ui) bad.push('此月之事还摆着几条路');
+    if (!ck.basis) bad.push('这年代常有的事没进剧情底本'); }
   // 四、一国之主不挑别人处境的事（致仕、驸马不得预政、冒籍应举）
   const emp = await p.evaluate(() => { const T = new Set(); const s = newSave({ name: '赵祯', gender: '男', age: 33, role: '皇帝', gregorianYear: 1043, month: 3, day: 2, place: '东京开封府开封县', polity: '北宋', real: true }); for (let i = 1; i < 60; i++) { s.turn = i; for (const e of eventsNow(s, 6)) T.add(e.t); } return [...T]; });
   if (emp.some(t => /致仕|驸马|冒籍|应举/.test(t))) bad.push('皇帝挑到了别人处境的事：' + emp.filter(t => /致仕|驸马|冒籍|应举/.test(t)).join('、'));
