@@ -382,8 +382,12 @@ const ACCOUNTS_ON = false;
 const STORY_T = 0.7;
 const WHO = (() => { try { return localStorage.getItem('hrpg:who') || ''; } catch (_) { return ''; } })();
 const LK = k => WHO && /^hrpg:/.test(k) && !/^hrpg:(accounts|who|tscale)$/.test(k) && !/^hrpg:u:/.test(k) ? 'hrpg:u:' + WHO + ':' + k.slice(5) : k;
-const lsGet = k => { try { return localStorage.getItem(LK(k)); } catch (_) { return null; } };
-const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(LK(k)); else localStorage.setItem(LK(k), v); } catch (_) { /* 无存储 */ } };
+/* R-296 Key 别放在共享域名的长期存储里：raw.githack.com、jsdelivr 这类托管站上，别人托管的网页和这里同一个源，读得到 localStorage。
+   这些站上 Key 只存在这个标签页（sessionStorage，关了就没、别的标签页读不到），旧的存法顺手挪过来删掉；自家电脑、桌面版照旧长期存 */
+const SHARED_HOST = (() => { try { return /(^|\.)(githack\.com|jsdelivr\.net|statically\.io|githubusercontent\.com|github\.io|netlify\.app|vercel\.app|pages\.dev)$/.test(location.hostname); } catch (_) { return false; } })();
+const SECRET_K = /^hrpg:(dskey|bochakey|glmkey)$/;
+const lsGet = k => { try { if (SHARED_HOST && SECRET_K.test(k)) { const v = sessionStorage.getItem(LK(k)); if (v != null) return v; const old = localStorage.getItem(LK(k)); if (old != null) { sessionStorage.setItem(LK(k), old); localStorage.removeItem(LK(k)); } return old; } return localStorage.getItem(LK(k)); } catch (_) { return null; } };
+const lsSet = (k, v) => { try { const st = SHARED_HOST && SECRET_K.test(k) ? sessionStorage : localStorage; if (v == null) { st.removeItem(LK(k)); if (st !== localStorage) localStorage.removeItem(LK(k)); } else st.setItem(LK(k), v); } catch (_) { /* 无存储 */ } };
 /** 给模型看的现钱：照文记的大数另写合多少贯（R-280：账上十五万文，正文写成「现钱一千五百贯」，差了十倍） */
 const cashTxt = (n, u) => fmtN(n, u) + (u === '文' && Number.isFinite(Number(n)) && Math.abs(Number(n)) >= 1000 ? `（合${fmtN(Math.round(Number(n) / 10) / 100, '贯')}，一贯一千文）` : '');
 const fmtN = (n, u) => (n == null || !Number.isFinite(Number(n)) ? '未定' : Number(n).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + (u || ''));
@@ -2019,7 +2023,7 @@ function shituMonthly(s) {
   const T = s.shitu, out = []; if (!T || !T.ask) return out; const ym = Math.floor(ymOf(s.clock)); if (ym <= T.ask.ym) return out;
   /* 清议（R-165）：士林的口碑影响保举成色——贪名、结党、案底都会被清流翻出来 */
   const qy = (s.qingyi = s.qingyi == null ? 0 : s.qingyi), O = s.off, qyAdj = Math.round(qy * 0.2), guanAdj = Math.round(((repOf(s).guan || 50) - 50) / 8);
-  if (qyAdj || guanAdj) { T.ask.p = Math.max(2, Math.min(98, T.ask.p - qyAdj + guanAdj)); if (qyAdj <= -8) out.push(`清议对你不利（口碑${Math.round(qy)}）：保举的路上有人拿这个作梗`); else if (qyAdj >= 8) out.push(`清议推重你（口碑${Math.round(qy)}）：保举的路上顺了些`); if (guanAdj) out.push(`官场口碑${guanAdj > 0 ? '好，有人愿意抬手' : '不好，没人替你说话'}`); }
+  if (qyAdj || guanAdj) { T.ask.p = Math.max(2, Math.min(98, T.ask.p + qyAdj + guanAdj));   /* R-296 原来减号写反：口碑好反倒降保举成算 */ if (qyAdj <= -8) out.push(`清议对你不利（口碑${Math.round(qy)}）：保举的路上有人拿这个作梗`); else if (qyAdj >= 8) out.push(`清议推重你（口碑${Math.round(qy)}）：保举的路上顺了些`); if (guanAdj) out.push(`官场口碑${guanAdj > 0 ? '好，有人愿意抬手' : '不好，没人替你说话'}`); }
   const A = T.ask, roll = seeded((s.turn || 0) * 53 + A.ym % 997 + String(A.to).length * 7), c = s.career = s.career || {};
   if (roll * 100 < A.p) { const old = c.office; c.office = A.to; if (A.rank) c.rank = A.rank; c.sinceY = s.clock.y; T.favor = Math.round(T.favor / 2); orgSyncMe(s, '保举升迁'); if (s.off) s.off.kc = 50; s.duties = []; s.protagonist.role = String(s.protagonist.role || '').includes(old) ? String(s.protagonist.role).replace(old, A.to) : A.to;
     s.careerLog = arr(s.careerLog).concat([{ when: timeText(s.clock), what: `由${old}迁${A.to}`, after: A.rank || '' }]);
@@ -3020,7 +3024,9 @@ const ID_KIN = /第[一二三四五六七八九十]+(子|女)|(长|次|三|四|�
 const ID_REL = /之(子|女|妻|妾|弟|兄|侄|孙|婿|媳|母|父)|的(儿子|女儿|妻|夫人|妾|幕|师爷|家|仆|丫鬟|随从|亲兵|门生|学生)|夫人|幕友|幕宾|师爷|家丁|家仆|长随|门生|候补|候选|前任|已故|曾任|革职|罢官|致仕|退伍|落第/;
 const ID_LOCAL = /知县|知州|知府|县令|县长|太守|刺史|巡抚|总督|布政|按察|道台|节度|观察|府尹|县尹|郡守|县宰|州牧|牧守/;
 const ID_MIL = /总兵|参将|游击|守备|千总|把总|都司|提督|将军|都督|指挥|卫所|统领|都统|参领|佐领|节度|镇守|兵备|校尉|都尉|司马|军侯|百户|千户|偏将|裨将|副将|部将|牙将|统制|都头|十将|宣抚使|宣抚副使|宣抚处置使|招讨使|招讨副使|制置使|都总管|兵马总管|行营总管|钤辖|兵马都监|都巡检使|镇抚使|招抚使|元帅|宣慰使|万户/;   // 长考卷（R-279）：岳飞「湖北京西宣抚使」原来不算统兵的，身份成了「不管兵」，自己的中军从不上账
-const ID_CIVIL = /(?<!新郎|新郎倌|不是|非|做不成)官(?!人|家|府|兵|军|差|道|窑)|(?<!胥)吏(?!人)|胥吏|仆射|平章|同平章事|枢密|三司使|转运|发运|提举|提点|提刑|安抚使|经略|宣徽|侍中|中书令|左丞|右丞|知制诰|舍人|拾遗|补阙|起居|长史|参军|录事|判官|推官|掌书记|(?<!茶|酒)博士|祭酒|[太少]?卿$|少卿|太常|光禄|鸿胪|大理|太仆|宗正|司农|少府|将作|国子|秘书|知县|知府|县令|主簿|刺史|同知|通判|御史|学士|尚书|侍郎|郎中|员外郎|宰相|太守|县丞|参知政事|丞|令$|监察|给事中|翰林|编修|主事|典史|巡检|教谕|训导/;
+const ID_CIVIL0 = /官(?!人|家|府|兵|军|差|道|窑)|吏(?!人)|胥吏|仆射|平章|同平章事|枢密|三司使|转运|发运|提举|提点|提刑|安抚使|经略|宣徽|侍中|中书令|左丞|右丞|知制诰|舍人|拾遗|补阙|起居|长史|参军|录事|判官|推官|掌书记|博士|祭酒|[太少]?卿$|少卿|太常|光禄|鸿胪|大理|太仆|宗正|司农|少府|将作|国子|秘书|知县|知府|县令|主簿|刺史|同知|通判|御史|学士|尚书|侍郎|郎中|员外郎|宰相|太守|县丞|参知政事|丞|令$|监察|给事中|翰林|编修|主事|典史|巡检|教谕|训导/;
+/* R-296 旧 Safari（16.4 以前）不认往回看的正则，整页白屏：先把「新郎官」「不是官」「茶博士」这类拿掉再认 */
+const ID_CIVIL = { test: x => ID_CIVIL0.test(String(x == null ? '' : x).replace(/新郎倌?官|不是官|非官|做不成官/g, '').replace(/[茶酒]博士/g, '')) };
 const ID_IDLE = /^(无|没有|未任|罢|革|致仕|去职|解职|候补|候选|闲居|在籍)/;
 const ID_TAGS = [['贵', /(王|帝)[一-鿿]{0,4}(第[一二三四五六七八九十]+|长|次|幼|庶|嫡)子|皇帝|天子|君主|宗室|亲王|郡王|王爷|王子|世子|贝勒|贝子|国公|公主|郡主|皇后|太后|贵妃|妃|嫔|驸马|贵族|勋贵|侯爵|伯爵/], ['兵', /士兵|兵卒|军士|军卒|戍卒|府兵|营兵|绿营|旗兵|亲兵|乡勇|团练|武官|军中|从军|投军|行伍/], ['商', /商|贾|盐|行商|铺|掌柜|东家|船主|镖|牙行|票号|钱庄|当铺|货郎|小贩|贩/], ['士', /士子|士人|生员|举人|秀才|书生|读书|太学|监生|进士|贡生|童生|儒|学子|塾师|教书/], ['匪', ID_BANDIT], ['僧', /僧|尼|和尚|方丈|住持|道士|道长|道姑|喇嘛|出家|修行|居士/], ['工', /工匠|匠人|木匠|铁匠|石匠|瓦匠|织工|窑工|船工|手艺/], ['地主', /地主|田主|庄主|乡绅|绅士|员外|富户|财主|大户/], ['宦', /宦官|太监|内侍|宦者|中官|内官|黄门|中常侍|小黄门|掌印|秉笔|阉/], ['农', /农|佃|耕|流民|难民|饥民|百姓|村民|庄户|樵|渔|猎户|牧|雇工|长工|短工|乞|奴|婢|仆|丫鬟|家丁/]];
 /** 自家势力的几类：山寨、绿林、地方武装、商号、商队、宗族、乡勇、亲随、别的；带兵的几类才有兵权 */
@@ -4151,7 +4157,7 @@ async function tacEval(s, name, desc) {
 /** 临阵出的主意（R-257：玩家在正文里说的打法——门后二道障、两排轮射、浇沸汤——以前算仗时一条不认）：推演照年代条件评出把握和效果，程序照战法簿的上限夹住，这一仗当自创战法用；预先布好、整场管用的每天都算 */
 function battlePlan(d) {
   if (!d || typeof d !== 'object') return null; const name = one(d.name, 40); if (!name || num(d.p) == null) return null;
-  return { name, desc: name, ok: true, temp: true, why: one(d.why, 60), whole: /是|有|真/.test(String(d.whole || '')), terrain: [], season: [], cav: 0, rng: 0, mou: '',
+  return { name, desc: name, ok: true, temp: true, why: one(d.why, 60), whole: yesVal(d.whole) || /^(是|有|真)/.test(String(d.whole || '')) && !/不|否|没|无/.test(String(d.whole || '')), terrain: [], season: [], cav: 0, rng: 0, mou: '',
     p: clampN(d.p, 5, 85, 40), fx: { atk: clampN(d.atk, 0.8, 1.4, 1), def: clampN(d.def, 0.8, 1.4, 1), orgHit: clampN(d.orgHit, 0, 40, 0), moraleHit: 0, casualty: clampN(d.casualty, 1, 1.6, 1) }, fail: { atk: 0.9, def: 0.95 } };
 }
 /** 自创战法这一仗用不用得上：地形、季节、兵种、统帅谋略 */
@@ -4577,7 +4583,7 @@ function applyLogicFixes(s, fixes) {
     const t = String(x.target), nm = one(x.name, 16), f = String(x.field || ''), v = x.value, why = one(x.why, 60);
     const N = num(v), str = one(v, 30);
     let ok = false;
-    if (/household/.test(t)) { const m = arr(s.household).find(z => z.name === nm); if (m) { if (f === 'age' && N != null && N >= 0 && N < 110) { m.age = N; ok = true; } else if (f === 'relation' && str) { m.relation = str; ok = true; } else if (f === 'dead') { m.dead = v === true || /是|true|1/.test(String(v)); ok = true; } else if (f === 'away') { m.away = v === true || /是|true|1/.test(String(v)); ok = true; } } }
+    if (/household/.test(t)) { const m = arr(s.household).find(z => z.name === nm); if (m) { if (f === 'age' && N != null && N >= 0 && N < 110) { m.age = N; ok = true; } else if (f === 'relation' && str) { m.relation = str; ok = true; } else if (f === 'dead') { m.dead = yesVal(v); ok = true; } else if (f === 'away') { m.away = yesVal(v); ok = true; } } }
     else if (/people/.test(t)) { const m = (s.people || {})[nm]; if (m && /^(age|role|tie|where|status)$/.test(f)) { m[f] = f === 'age' ? (N != null && N >= 0 && N < 110 ? N : m.age) : str; ok = true; } }
     else if (/protagonist/.test(t)) { if (f === 'age' && N != null && N > 0 && N < 110) { p.age = N; ok = true; introDirty = true; } else if (f === 'role' && str && !(/皇帝|天子|^帝$|称帝|即位|登基|国主/.test(str) && identityOf(s).power !== 'sovereign')) { p.role = str; ok = true; introDirty = true; } }   // 对账改正不许把没即位的主角改成皇帝（考卷一：秦王抬头变「皇帝」，下一回又改回）：即位只走正文、推演那条路
     else if (/career/.test(t)) { if (/^(office|rank|post)$/.test(f)) { s.career = s.career || {}; s.career[f] = str; ok = true; } }
@@ -5701,7 +5707,7 @@ const POL_ALIAS = { 蜀汉: ['蜀', '汉', '季汉'], 吴: ['孙吴', '东吴', 
 let POLLIST = []; try { POLLIST = JSON.parse((document.getElementById('pollist') || {}).textContent || '[]'); if (!Array.isArray(POLLIST)) POLLIST = []; } catch (_) { POLLIST = []; }
 for (const P of POLLIST) { if (!P || !P.name) continue; const k = String(P.name).replace(/（.*$/, ''); const al = arr(P.alias).map(String).filter(x => x && x !== k); if (!al.length) continue; POL_ALIAS[k] = [...new Set(arr(POL_ALIAS[k]).concat(al))]; }
 POL_ALIAS['北宋'] = [...new Set(arr(POL_ALIAS['北宋']).concat(['宋']))];
-const polNorm = x => String(x || '').trim().replace(/^大(?=..)/, '').replace(/(?<=.)[国朝]$/, '');
+const polNorm = x => String(x || '').trim().replace(/^大(?=..)/, '').replace(/(.)[国朝]$/, '$1');
 /** 这一年这个政权该用的任职表：整份标了政权的照政权；按人分政权的（通鉴、五代十国），先照本名对，对不上再照别称对，别称同时对上两国（东西魏都叫魏）就不认 */
 /* ========== 五代十国朝廷数据（任务七，R-227）：开在有朝廷数据的政权，人事树照数据搭（位子照该国官制、小国照小国的规模）；
  *  史书明载、照履历推定的人先坐；史书没留名的位子照该国用人来路补人——种子＝政权＋位子＋起年，同一位子谁开局都补出同一个人，补了记进存档永不再变，不与真人重名，标虚构 ========== */
@@ -6922,7 +6928,7 @@ async function getRuling(s, said) {
       if (sc.offstage && !known.some(n => sc.offstage.includes(n))) sc.offstage = '';
     }
     if (sc) { const t = s.turn + 1; s.shapes = arr(s.shapes).filter(x => x.turn !== t).concat([{ turn: t, type: sc.type, where: one(sc.where, 30), cast: sc.cast.map(x => x.name).join('、') || '无', end: one(sc.end, 40) }]).slice(-6); }
-    const bt = d.battle && typeof d.battle === 'object' && /是|有|真/.test(String(d.battle.fight || '')) ? { enemy: one(d.battle.enemy, 20), enemyTroops: N0(d.battle.enemyTroops), enemyQuality: one(d.battle.enemyQuality, 2), enemySupply: one(d.battle.enemySupply, 2), place: one(d.battle.place, 16), terrain: one(d.battle.terrain, 6), attacker: /敌/.test(d.battle.attacker || '') ? '敌' : '我', surprise: /有|是/.test(d.battle.surprise || ''), ourForces: arr(d.battle.ourForces).map(x => one(x, 20)).filter(Boolean), ourTroops: N0(d.battle.ourTroops), allyTroops: N0(d.battle.allyTroops), ourSide: one(d.battle.ourSide, 20), ourQuality: one(d.battle.ourQuality, 2), basis: one(d.battle.basis, 60), plan: battlePlan(d.battle.plan), tactic: /围而不攻|围困|断其粮|断粮|围城/.test(String((d.battle.plan || {}).name || '') + String(d.battle.tactic || '')) ? '围城' : '' } : null;   // 主角的打法是围困断粮：照真围城走（R-261）
+    const bt = d.battle && typeof d.battle === 'object' && (yesVal(d.battle.fight) || /^(是|有|真|要)/.test(String(d.battle.fight || '')) && !/不|否|没|无/.test(String(d.battle.fight || ''))) ? { enemy: one(d.battle.enemy, 20), enemyTroops: N0(d.battle.enemyTroops), enemyQuality: one(d.battle.enemyQuality, 2), enemySupply: one(d.battle.enemySupply, 2), place: one(d.battle.place, 16), terrain: one(d.battle.terrain, 6), attacker: /敌/.test(d.battle.attacker || '') ? '敌' : '我', surprise: /有|是/.test(d.battle.surprise || ''), ourForces: arr(d.battle.ourForces).map(x => one(x, 20)).filter(Boolean), ourTroops: N0(d.battle.ourTroops), allyTroops: N0(d.battle.allyTroops), ourSide: one(d.battle.ourSide, 20), ourQuality: one(d.battle.ourQuality, 2), basis: one(d.battle.basis, 60), plan: battlePlan(d.battle.plan), tactic: /围而不攻|围困|断其粮|断粮|围城/.test(String((d.battle.plan || {}).name || '') + String(d.battle.tactic || '')) ? '围城' : '' } : null;   // 主角的打法是围困断粮：照真围城走（R-261）
     const acts = arr(d.acts).filter(x => x && x.what).slice(0, 6).map((x, i) => { const t = /问/.test(x.type || '') ? '问' : /计|谋|盘算/.test(x.type || '') ? '计' : /请|申/.test(x.type || '') ? '请' : /试|越|冒/.test(x.type || '') || /越权/.test(x.ok || '') ? '试' : '令'; const o = { tmp: one(x.tmp, 4) || 't' + (i + 1), type: t, what: one(x.what, 80), who: one(x.who, 16), to: one(x.to, 16), perm: one(x.perm, 40), ok: one(x.ok, 8) };
       /* 越权不再一律办不成（R-242「不要有太多限制」）：写之前由程序掷一回——名望、手里有兵、一方之主、乱世都让越权更容易成；成了照办成记，事后多半有人参你擅权；不成照走漏风声、被底下人顶回去写 */
       if (/越权/.test(o.ok)) o.over = overRoll(s, o.what, i);
@@ -8023,7 +8029,8 @@ function applyActs(s, d) {
   for (const r of arr(d && d.actResults).slice(0, 12)) {
     if (!r || !r.id) continue; const x = arr(s.acts).find(z => z.id === idOf(one(r.id, 8))); if (!x) continue;
     if (x.type === '问') { x.state = '答了'; continue; }   /* R-293：打听、询问不会「受阻」——问了就算答了，答成什么在正文里 */
-    let st = /办成|成了|完成/.test(r.state || '') && !/部分/.test(r.state || '') ? '办成' : /部分/.test(r.state || '') ? '部分办成' : /驳/.test(r.state || '') ? '驳回' : /受阻|失败|没成|办砸/.test(r.state || '') ? '受阻' : /搁/.test(r.state || '') ? '搁下' : '拖着';
+    const neg = /没|未|不|无法|办不/.test(r.state || '');   /* R-296「没办成」「未完成」「办不成」原来照「办成」二字记成办成 */
+    let st = /办成|成了|完成/.test(r.state || '') && !/部分/.test(r.state || '') && !neg ? '办成' : neg && /办成|成了|完成/.test(r.state || '') ? '受阻' : /部分/.test(r.state || '') ? '部分办成' : /驳/.test(r.state || '') ? '驳回' : /受阻|失败|没成|办砸/.test(r.state || '') ? '受阻' : /搁/.test(r.state || '') ? '搁下' : '拖着';
     // 裁定在写之前定的成败压过正文（任务十六第四步）：这一回新开的单子，裁定说办不到、越权的，记账报「办成」也只记受阻
     { const an = arr(s.actsNow).find(z => z.realId === x.id); if (an && /办成/.test(st)) { const rs = arr(CUR_RULING && CUR_RULING.steps).find(t => t && simText(t.what || '', x.what) >= 0.3); if (an.over === 'ok' && /越权/.test(String(an.ok || '')) && !(rs && /办不到|办不成/.test(String(rs.ok || '')))) { overPress(s, an); } else if (rs && /办不到|办不成/.test(String(rs.ok || '')) || /越权/.test(String(an.ok || ''))) { st = '受阻'; r.why = one((rs && rs.why) || '越了权限，办不下去', 60); r.changed = '没改'; s.unbooked = arr(s.unbooked).concat([{ turn: s.turn, text: `正文写「${one(x.what, 20)}」办成了，可照你的身份和手里的东西这一步办不到，账上记受阻` }]).slice(-30); } } }
     const last = arr(x.log).slice(-1)[0], again = last && last.turn < s.turn && last.state === st && x.state === st;   // 考卷一（2026-11-22）：记账每回照抄同一条「拖着」，回执连八回一个样——状态没变的不再进回执、不再记一笔
@@ -12937,6 +12944,8 @@ const ARMY_LADDER = y => y >= 1644 ? { L: ['马步战兵', '额外外委', '外�
   : y >= 589 ? { L: ['卫士', '火长', '队正', '旅帅', '校尉', '别将', '果毅都尉', '折冲都尉', '中郎将', '将军', '大将军'], cut: 4, sys: '府兵' }
   : { L: ['士卒', '伍长', '什长', '屯长', '军候', '军司马', '校尉', '中郎将', '将军'], cut: 4, sys: '部曲' };
 const isMerchant = s => !isRuler(s) && (arr(s.business).length > 0 || /商|贾|掌柜|东家|行商|坐贾|牙人|牙行|票号|钱庄|当铺/.test(String((s.protagonist || {}).role || '')));
+/** R-296 记账给的「是否」：「不是」「否」「没有」「false」都算否（原来 /是/ 把「不是」认成是，活人记成死了） */
+const yesVal = v => v === true || (v !== false && /^\s*(是|对|已|有|真|true|1|yes)\s*$|^\s*(已故|已死|去世|死了|在外|出门)/i.test(String(v == null ? '' : v)) && !/不|否|没|未|无|假|false|^0$|no/i.test(String(v)));
 const lifeYM = s => Math.floor(ymOf(s.clock));
 const lifeRoll = (s, k) => seeded((s.turn || 0) * 53 + lifeYM(s) % 97 + String(k).length * 11 + String(k).charCodeAt(0));
 /** 兵的月饷、武官的俸饷：照行情表里 DeepSeek 推的本朝饷例（兵丁一月、低级武官一月），往上一级照品秩加；推出来以前不发、写明 */
@@ -13126,7 +13135,7 @@ ${blk.map((n, i) => `${i + 1}. ${n}`).join('\n')}
   const map = { ...pre }; res.forEach((d, bi) => { for (const r of arr(d && d.rows)) { const n = B[bi][(num(r && r.i) || 0) - 1], nm = one(r && r.name, 10); if (!n || !nm || nm.length < 2 || /某|不详|待查|不知道|佚名/.test(nm)) continue; map[n] = { title: one(r.title, 12) || '长官', name: nm, real: r.real !== false, basis: one(r.basis, 60) }; } });
   if (!Object.keys(map).length) { s.poFail = s.turn; throw { code: 'bad_json' }; }
   s.prefOff = { y, pol, map };
-  mergeOffices(s, Object.entries(map).map(([n, o]) => ({ post: o.title, place: n, name: o.name, since: String(y), src: o.real ? '史料' : '拟', basis: o.basis })));
+  mergeOffices(s, Object.entries(map).map(([n, o]) => ({ post: o.title, place: n, name: o.name, since: String(y), src: o.real ? '史料' : '拟', trust: !!o.real, basis: o.basis })));
   return s.prefOff;
 }
 const prefOffOf = (s, n) => { const P = s && s.prefOff && s.prefOff.map; if (!P) return null; if (P[n]) return P[n]; const k = Object.keys(P).find(x => geoStem(x) === geoStem(n)); return k ? P[k] : null; };
@@ -13190,7 +13199,7 @@ async function risingDS(s) {
     if (used.has(name)) continue; const m = matchPost(s, (place && !now.includes(place) ? place : '') + now);
     if (m && !m[1].byPlayer && (!m[1].holder || /拟/.test(m[1].src || '')) && seatPut(s, m[0], m[1], name, '史书·后进', { force: true })) { used.add(name); r.inTree = true; tree++; continue; }
     if (m && (m[1].quota || 1) > 1 && arr(m[1].others).length < 4 && !arr(m[1].others).includes(name)) { m[1].others = arr(m[1].others).concat([name]); used.add(name); r.inTree = true; tree++; continue; }
-    offs.push({ post: now.replace(place, '') || now, place: place || geoCenter(s), name, since: String(y), src: '史料', basis: r.src }); }
+    offs.push({ post: now.replace(place, '') || now, place: place || geoCenter(s), name, since: String(y), src: '史料', trust: true, basis: r.src }); }
   if (offs.length) mergeOffices(s, offs);
   for (const r of list) { s.dossiers = s.dossiers || {}; s.dossiers[r.name] = Object.assign(s.dossiers[r.name] || {}, { real: true, later: r.later }); }
   s.rising = { y, list, tree };
@@ -14185,8 +14194,10 @@ async function warlordAct(s, k, arg) {
   if (k === 'surrender') {   // 招降纳叛：把俘虏与降卒编进队伍
     if (!P) { ORGMSG = '先拉起队伍'; return null; }
     if (!P.pris) { ORGMSG = '手里没有俘虏降卒'; return null; }
-    const n = P.pris; P.pris = 0; P.men = (num(P.men) || 0) + n; ptSync(s, F);
-    ORGMSG = `愿降的${n}人编进了队伍（都是败军之卒，手生，算弱兵）——俘将另有收编的门路`;
+    /* R-296 原来记进没人读的 P.men，月结一同步就没了，提示却说已编入：照「收编」的路子进乡勇这一档、兵数也加上，超出带兵上限的留作俘虏 */
+    const room = Math.max(0, ptCap(s, P) - ptMen(P)), n = Math.min(P.pris, room); if (!n) { ORGMSG = '队伍已到带兵上限，降卒编不进来（名望、头领够了上限才涨）'; return null; }
+    P.pris -= n; P.tiers = P.tiers || {}; P.tiers['乡勇'] = (P.tiers['乡勇'] || 0) + n; F.troops = (N0(F.troops) || 0) + n; F.morale = Math.max(0, (num(F.morale) ?? 60) - 3); ptSync(s, F);
+    ORGMSG = `愿降的${n}人编进了队伍（都是败军之卒，手生，算乡勇）${P.pris ? '；还有' + P.pris + '人带不下，仍看押着' : ''}——俘将另有收编的门路`;
     return ORGMSG;
   }
   return null;
@@ -15571,13 +15582,15 @@ function officialsBlock(s) {
 /** 要不要（重）查：此地没有名册、名册里有人任期已满、或隔了一年没核过 */
 const officialsDue = s => s && s.clock && !(s.offFail != null && s.turn - s.offFail < 4) && (!officialsHere(s).length || officialsHere(s).some(o => o.src === '拟' && s.turn - (o.at || 0) === 1 && !(num(s.offRanAt) > (o.at || 0))) || s.offAt !== geoCenter(s) + '|' + s.clock.y || arr(s.offices).some(o => ofHere(s, o) && ofEnd(o) != null && ofEnd(o) < ymOf(s.clock) && !s.offices.some(e => e !== o && e.post === o.post && geoStem(e.place) === geoStem(o.place) && ofNow(s, e))));   // 有人任满、还没定接任的
 /** 把新定的人并进名册：同一地方同一职位任期重叠的，名次高的（史料>推断>拟）且旧的还没在正文里出过场才替换；一个人不同时在两处任职 */
+/** R-296 模型自称「史料」的名字要核：名臣表里有、或档案已核实是真人，才盖「史料」章；不然只算推断（原来照模型一句话就盖章，往后再也不改，越传越真） */
+const offVerified = (s, name) => { try { const y = s.clock.y; if (figByName(name, y)) return true; const D = (s.dossiers || {})[name]; return !!(D && D.real === true && !D.doubt); } catch (_) { return false; } };
 function mergeOffices(s, list, src0) {
   s.offices = arr(s.offices);
   const said = arr(s.chat).map(c => c.text).join('\n');
   for (const x of arr(list)) {
     if (!x || !x.post || !x.place) continue;
     const name = one(x.name, 10).replace(/某|佚名|不详|无考|失考|^\?+$/g, '').trim(); if (name.length < 2) continue;
-    const o = { post: one(x.post, 16), rank: one(x.rank, 24), superior: one(x.superior, 24), place: one(x.place, 16), name, since: one(x.since, 10), until: one(x.until, 10), src: /史料|史书|确/.test(x.src || '') ? '史料' : /推/.test(x.src || '') ? '推断' : src0 || '拟', basis: one(x.basis, 60), note: one(x.note, 40), at: s.turn };
+    const o = { post: one(x.post, 16), rank: one(x.rank, 24), superior: one(x.superior, 24), place: one(x.place, 16), name, since: one(x.since, 10), until: one(x.until, 10), src: /史料|史书|确/.test(x.src || '') ? (x.trust === true || offVerified(s, name) ? '史料' : '推断') : /推/.test(x.src || '') ? '推断' : src0 || '拟', basis: one(x.basis, 60), note: one(x.note, 40), at: s.turn };
     const same = s.offices.filter(e => geoStem(e.place) === geoStem(o.place) && e.post === o.post && ofNow(s, e));
     if (same.some(e => e.name === o.name)) { same.filter(e => e.name === o.name).forEach(e => { if ((OF_RANK[o.src] || 0) > (OF_RANK[e.src] || 0)) Object.assign(e, o); }); continue; }
     // 拟的名字（史料暂缺时起的）查到真人就换，哪怕已经出过场：以真人为准，往后照真名写
@@ -18103,7 +18116,8 @@ function queueNameSearch(s, post) {
 }
 /** 把一段字（或一整份账）里的「严某」「王某人」全换成起好的名字 */
 const PUB_MONEY = /库银|库存|官库|县库|州库|府库|国库|内帑|公帑|官帑|公费|公使钱|赈济|赈粮|放赈|起运|存留|解京|解送|漕粮|漕折|夏税|秋粮|条鞭|税银|钱粮|赋税|田赋|军饷|粮饷|军需|仓粮|库藏|追比|旧欠|地丁|解府|解司|解藩|藩库|解库|批解|平粜|粜价|粜谷|仓谷|劝捐|摊捐|摊解|协济|兵饷|耗羡|采买|买补|公项|官项|充公/;   // 长考卷（R-279）：知县「解府地丁银二千七百两」「平粜粜价」「劝捐银买补仓谷」都记进了私账，现钱成了 -2632
-const PRIV_MONEY = /(?<!非)私|自掏|自家|自己|垫|(?<!劝|摊|派|按亩摊)捐|俸|养廉|薪|贿|赏|赠|礼金|束脩|分红|家用/;   // 「（官库钱，非私财）」「劝捐」「摊捐」不算私
+const PRIV_MONEY0 = /私|自掏|自家|自己|垫|捐|俸|养廉|薪|贿|赏|赠|礼金|束脩|分红|家用/;   // 「（官库钱，非私财）」「劝捐」「摊捐」不算私
+const PRIV_MONEY = { test: x => PRIV_MONEY0.test(String(x == null ? '' : x).replace(/非私/g, '').replace(/(劝|按亩摊|摊|派)捐/g, '')) };   /* R-296 去掉往回看的正则（旧 Safari 白屏） */
 /** 身份一句和官职账对齐（考卷三：抬头「罢官在籍（原吴县典史）」，账上官职仍是吴县知县、正文还在等考语）：
  *  账上有官的，身份不许写成罢官在籍；身份写着现任某官、账上官职空着的不动（那是别处管） */
 function roleSync(s) { const c = s && s.career, p = s && s.protagonist; if (!c || !p) return; const off = String(c.office || '').trim(), role = String(p.role || '');
@@ -18588,7 +18602,7 @@ async function idFollow(s, said, txt) {
 【正文】${cut(String(txt || ''), 2500)}
 只看正文里主角本人：这一回他的身份、职位、所在的营伍或衙门有没有真的变了（补进了、授了、升了、调了、罢了）？只是有人许诺、举荐、还在等批的不算。
 只输出一个 JSON 对象：{"changed":"是/否","role":"变了以后的身份，照当时的叫法写全（哪一军哪一营什么职；没变就空）","why":"正文哪一句为凭"}`, null, { maxTokens: 300, temperature: 0.1, kind: '研读', thinking: false });
-    const d = parseJSON(r && r.text); if (!d || !/是/.test(String(d.changed || '')) || String(d.role || '').trim().length < 2 || String(d.role).trim() === old) return null;
+    const d = parseJSON(r && r.text); if (!d || !(yesVal(d.changed) || /^(是|有|变|改)/.test(String(d.changed || '')) && !/不|否|没|无|未/.test(String(d.changed || ''))) || String(d.role || '').trim().length < 2 || String(d.role).trim() === old) return null;
     return { role: one(d.role, 30), why: one(d.why, 40) };
   } catch (e) { if (e && e.code === 'cancelled') throw e; return null; }
 }
@@ -18924,7 +18938,7 @@ function applyReply(s, d, said) {
     const moveOk = /去|往|赴|到|迁|搬|投奔|回|上京|进京|启程|动身|出发|赶往|逃|走一趟|上路|离开|出城|回乡|赶考|赴任|应募|从军|随军|跟着|亲率|亲征(?!行营|使)|亲自(率|领|带)|进驻|移驻|移营|进兵|进军|北上|南下|西进|东进|出征|御驾(?!前)/.test(String(said || '')) || /押解|发配|充军|流放|被掳|掳走|被抓|拿去|押往|押送|征发|签发|调往|改任|移镇|贬|谪/.test(String(d.reply || ''));
     if (d.moveTo && !moveOk) { noteErr('账房擅自给主角搬了家，没认', one(d.moveTo, 30)); d.moveTo = ''; d.moveToPolity = ''; }
     /* R-280 长考卷：岳飞「亲率背嵬军进驻郾城」，正文写到了郾城、在城里召诸将，抬头还是鄂州——玩家说了亲自去哪、正文（不算对白）写到了那里，账房没报搬家的，程序照搬 */
-    if (moveOk && !d.moveTo) { const m = [...String(said || '').matchAll(/(?:进驻|移驻|亲征|亲赴|亲往|赶往|前往|进兵|进军|(?<![进移])(?:赴|往|到|驻|取|攻))([\u4e00-\u9fa5]{2,4}?)(?:城|府|州|县|镇)?(?=[，。！!、]|$)/g)].pop(), X = m && m[1];
+    if (moveOk && !d.moveTo) { const m = [...String(said || '').matchAll(/(?:进驻|移驻|亲征|亲赴|亲往|赶往|前往|进兵|进军|(?:^|[^进移])(?:赴|往|到|驻|取|攻))([\u4e00-\u9fa5]{2,4}?)(?:城|府|州|县|镇)?(?=[，。！!、]|$)/g)].pop(), X = m && m[1];
       if (X && X.length >= 2 && !/朝廷|前线|北边|南边|那里|这里|敌营|[零〇一二两三四五六七八九十百千万\d]|人|兵|骑|名|个|成|倍/.test(X) && (() => { try { const xy = placeXY(s, X, s.clock.y); return !!(xy && xy.lat != null); } catch (_) { return false; } })()) {   /* R-280：「把本部扩到三百人」被当成去「三百人」，抬头成了「三百人」——只认地图上查得到的地名 */ const nar = String(d.reply || '').replace(/「[^」]*」/g, ''); if (new RegExp('(抵|到了|到|进了|入|至|进)' + X + '|' + X + '(城下|城中|城里|城外)').test(nar) && !String(s.place.full || '').includes(X)) { d.moveTo = X; noteErr('照正文搬了家', `玩家说亲自去${X}，正文写到了，账房没报，程序照搬`); } } }
     if (d.moveTo) { s.place.full = one(d.moveTo, 30); extra.moved = s.place.full; }
     // 主角此刻人在哪（出门在外也算）：地图跟着人走；回到家就清掉
@@ -19375,7 +19389,7 @@ function keyBox() {
     ${KEY.has && !KEY_OPEN ? `<div class="row" style="margin-top:0">${KEY.bad ? `<span class="err" style="margin:0">✗ Key 尾号 ${esc(KEY.tail)} 试连没通：${esc(plainWhy(KEY.bad))}</span>` : `<span class="savest">✓ 已接上 DeepSeek（Key 尾号 ${esc(KEY.tail)}，型号 ${esc(KEY.model)}）</span>`}${open ? '' : '<button class="link" id="bKeyOpen">换 Key</button><button class="link" id="bNet">检查网络</button><button class="link" id="bSelfTest2">联网自检</button>'}</div>${KEY.poor ? '<div class="err">DeepSeek 说这个账户余额不足：到 platform.deepseek.com 充值后直接接着玩，Key 不用换。</div>' : ''}${SELFTEST && !open ? `<div id="selfBox2">${SELFTEST}</div>` : ''}` : ''}
     ${open ? `<div class="howto" style="grid-template-columns:1fr"><div>
       <b>${KEY.has ? '换一个 Key' : '第一次玩：先粘贴 DeepSeek 的 Key'}</b>
-      <div class="row" style="flex-wrap:wrap"><input id="kIn" type="password" autocomplete="off" placeholder="sk-……" style="flex:2 1 14em;min-width:0"><input id="kModel" placeholder="型号，留空用 deepseek-v4-pro" style="flex:1 1 12em;min-width:0"><button class="main" id="bKeySave" ${KEYSAVING ? 'disabled' : ''}>${KEYSAVING === 'ds' ? '保存中，正在试连（最多一分钟）…' : '保存'}</button></div>
+      ${SHARED_HOST ? '<div class="muted" style="font-size:12px">网页版在公共托管站上：为了别的网页读不到你的 Key，Key 只存在这个标签页，关了要重新粘贴；想长期存，用桌面版。</div>' : ''}<div class="row" style="flex-wrap:wrap"><input id="kIn" type="password" autocomplete="off" placeholder="sk-……" style="flex:2 1 14em;min-width:0"><input id="kModel" placeholder="型号，留空用 deepseek-v4-pro" style="flex:1 1 12em;min-width:0"><button class="main" id="bKeySave" ${KEYSAVING ? 'disabled' : ''}>${KEYSAVING === 'ds' ? '保存中，正在试连（最多一分钟）…' : '保存'}</button></div>
       <div class="muted" style="margin-top:6px">没有 Key？去 platform.deepseek.com 注册，在「API keys」里生成一个，充几块钱就能玩很久。</div>
       <div class="row"><button id="bNet">检查网络</button><button id="bSelfTest2">联网自检（真实试一遍）</button>${KEY.has && !KEY.bad ? '<button class="link" id="bKeyClose">不换了</button>' : ''}</div>${SELFTEST ? `<div id="selfBox2">${SELFTEST}</div>` : ''}
     </div></div>` : ''}
@@ -19393,7 +19407,7 @@ function webKeyBox() {
     ${KEY.has && !KEY_OPEN ? `<div class="row" style="margin-top:0">${KEY.bad ? `<span class="err" style="margin:0">✗ Key 尾号 ${esc(KEY.tail)} 试连没通：${esc(KEY.bad)}</span>` : `<span class="savest">✓ Key 已存好（尾号 ${esc(KEY.tail)}，型号 ${esc(KEY.model)}），不用再填</span>`}${open ? '' : '<button class="link" id="bKeyOpen">换 Key</button>'}</div>${KEY.poor ? '<div class="err">DeepSeek 说这个账户余额不足：到 platform.deepseek.com 充值后直接接着玩，Key 不用换。</div>' : ''}` : ''}
     ${open ? `<div class="howto" style="grid-template-columns:1fr"><div>
       <b>${KEY.has ? '换一个 Key' : '第一次玩：粘贴 DeepSeek 的 Key，点保存就能开始'}</b>
-      <div class="row" style="flex-wrap:wrap"><input id="kIn" type="password" autocomplete="off" placeholder="sk-……" style="flex:2 1 14em;min-width:0"><input id="kModel" placeholder="型号，留空用 deepseek-v4-pro" style="flex:1 1 12em;min-width:0"><button class="main" id="bKeySave" ${KEYSAVING ? 'disabled' : ''}>${KEYSAVING === 'ds' ? '保存中，正在试连…' : '保存'}</button></div>
+      ${SHARED_HOST ? '<div class="muted" style="font-size:12px">网页版在公共托管站上：为了别的网页读不到你的 Key，Key 只存在这个标签页，关了要重新粘贴；想长期存，用桌面版。</div>' : ''}<div class="row" style="flex-wrap:wrap"><input id="kIn" type="password" autocomplete="off" placeholder="sk-……" style="flex:2 1 14em;min-width:0"><input id="kModel" placeholder="型号，留空用 deepseek-v4-pro" style="flex:1 1 12em;min-width:0"><button class="main" id="bKeySave" ${KEYSAVING ? 'disabled' : ''}>${KEYSAVING === 'ds' ? '保存中，正在试连…' : '保存'}</button></div>
       <div class="muted" style="margin-top:6px">没有 Key？去 platform.deepseek.com 注册，在「API keys」里生成一个；新账户要先充值（几块钱就能玩很久）。${KEY.has && !KEY.bad ? ' <button class="link" id="bKeyClose">不换了</button>' : ''}</div>
     </div></div>` : ''}
     <div class="howto" style="grid-template-columns:1fr;margin-top:8px"><div>

@@ -158,6 +158,7 @@ start ai.js && {
   run "界面清楚不摆假（R-293）：正文下只摆等批和没下文、月结不进行动单、没写到的事不成按钮、现钱一个数、吃穿不重扣、各页收起用不上的、清朝不摆清源军" 120 env PLAY="$ROOT/web/play.html" node r293.js
   run "高强度提升（R-294）：本回必写放末尾交稿逐条核对、主线两回没露面必写、日工钱岁数照账、建议标牵动、手机顶上一行页签按钮一指宽" 120 env PLAY="$ROOT/web/play.html" node r294.js
   run "不准有选项、十字军之王式（R-295）：正文下面不摆选项、结尾是还是打回、人物交往逐条来由真点、提醒条点开看详情" 120 env PLAY="$ROOT/web/play.html" node r295.js
+  run "扫描报告核实后修（R-296）：没办成不记办成、不是不记死、模型自称史料的官名要核、去掉往回看的正则、保举口碑正负号、招降真编入、共享站Key只存本标签页" 120 env PLAY="$ROOT/web/play.html" node r296.js
   run "开局物价照底账：纺织月收入不丢、别区的价不当本地载值、底账另折本位不把 AI 给的再除一千（R-256 补、R-273）" 120 env PLAY="$ROOT/web/play.html" node r256.js
   run "临阵出的主意算进仗里、据城守门不再回回大败、正文胜负跟程序对不上打回重写（R-257）" 120 env PLAY="$ROOT/web/play.html" node r257.js
   run "看到的就是做好的：真人照史死、别名认真人、志向固定、军务页兵种内置（R-258）" 120 env PLAY="$ROOT/web/play.html" node r258.js
