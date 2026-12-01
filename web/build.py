@@ -231,6 +231,24 @@ for f in sorted((here / 'arcs').glob('*.json')):
 arcs_js = json.dumps(arcs, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
 geo_p = here / 'geo.json'
 geo_js = geo_p.read_text(encoding='utf8').replace('</', '<\\/') if geo_p.exists() else '{"rows":[],"types":[],"pn":[]}'
+# R-297 地理库修订表（zcode 任务七十四）：同名几段并成一段的，照修订表拆回真有的年份；spans 为空的删掉
+fix_p = here / 'atlas' / 'geo_fix.json'
+if geo_p.exists() and fix_p.exists():
+    try:
+        _g = json.loads(geo_p.read_text(encoding='utf8')); _fx = json.loads(fix_p.read_text(encoding='utf8')); _rows = _g['rows']; _n = 0
+        for f in _fx if isinstance(_fx, list) else []:
+            nm, lon, lat, spans = f.get('name'), f.get('lon'), f.get('lat'), f.get('spans')
+            if not nm or spans is None: continue
+            hit = [r for r in _rows if r[0] == nm and (lon is None or abs(r[5] / 1e4 - lon) < 0.1) and (lat is None or abs(r[6] / 1e4 - lat) < 0.1)]
+            if not hit: continue
+            for r in hit: _rows.remove(r)
+            for a0, b0 in spans:
+                r2 = list(hit[0]); r2[3], r2[4] = int(a0), int(b0); _rows.append(r2)
+            _n += 1
+        geo_js = json.dumps(_g, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+        print('geo_fix', _n)
+    except Exception as e:
+        print('skip geo_fix', e)
 terr_p = here / 'terrain.json'
 terr_js = terr_p.read_text(encoding='utf8').replace('</', '<\\/') if terr_p.exists() else '{}'
 # 地图引擎：路网、行军步调、CHGIS V4 1820/1911 省—府—县层、1820 年海岸（web/atlas/）

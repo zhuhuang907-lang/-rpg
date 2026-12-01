@@ -7481,9 +7481,23 @@ function instPoints(s, said, extra, max) {
 /* ========== 县级地理：CHGIS 时空地名辞典（复旦/哈佛）查此时此地的县、州府、郡的位置与隶属，程序算里程方向与沿途县城 ========== */
 /* 内置历史地名库（CHGIS，复旦/哈佛）：州府县治所的坐标与存续年代；网页版、桌面版断网都能用 */
 let GEO = null, GEOIX = null;
+/* ========== R-297 政区类型照朝代制度截年份（2026-12-01 项目主人：「地图出错的不少，在唐朝看到了郡」）：
+ *  地理库里同名的几段被并成一段（太原郡记成公元前 247 到 1217 年），唐朝、宋朝的图上就冒出郡来。
+ *  载入时照各类政区真有的年代把每条的年份截开：郡只在 583 年以前、隋大业 607—618、唐天宝 742—758（南诏、大理的郡在云南一带照留）；
+ *  路在宋金元；直隶州、卫、布政司在明以后；厅在清；土司各司在元以后；府州一级的军、监在五代以后；道在唐和元以后 ========== */
+const GEO_ERA = { 郡: [[-9999, 583], [607, 618], [742, 758]], 路: [[960, 1371]], 直隶州: [[1368, 9999]], 直隶厅: [[1644, 9999]], 厅: [[1644, 9999]], 卫: [[1368, 9999]], 布政司: [[1368, 1661]],
+  行省: [[1260, 1370]], 长官司: [[1253, 9999]], 土司: [[1253, 9999]], 宣抚司: [[1253, 9999]], 宣尉司: [[1253, 9999]], 招讨司: [[1253, 9999]], 军民府: [[1253, 9999]], 土府: [[1253, 9999]], 土州: [[1253, 9999]], 土县: [[1253, 9999]],
+  军: [[900, 1300]], 监: [[900, 1300]], 道: [[627, 959], [1260, 9999]] };
+const geoYun = u => u.lon >= 97 && u.lon <= 106.5 && u.lat >= 21 && u.lat <= 29.5;   // 南诏、大理的郡、府在云南一带
+function geoClip(u) {
+  let A = GEO_ERA[u.type]; if (!A) return [u];
+  if (u.type === '郡' && geoYun(u)) A = A.concat([[738, 1253]]);
+  const out = []; for (const [a, b] of A) { const f = Math.max(u.from, a), t = Math.min(u.to, b); if (f <= t) out.push(out.length ? { ...u, id: u.id + '_' + out.length, from: f, to: t } : { ...u, from: f, to: t }); }
+  return out;
+}
 function geoData() {
   if (GEO) return GEO;
-  try { const el = document.getElementById('geo'); const d = el ? JSON.parse(el.textContent) : null; GEO = d && Array.isArray(d.rows) ? d.rows.map((r, i) => ({ id: 'g' + i, name: r[0], type: d.types[r[1]] || '', parent: r[2] >= 0 ? d.pn[r[2]] || '' : '', from: r[3], to: r[4], lon: r[5] / 1e4, lat: r[6] / 1e4 })) : []; } catch (_) { GEO = []; }
+  try { const el = document.getElementById('geo'); const d = el ? JSON.parse(el.textContent) : null; GEO = d && Array.isArray(d.rows) ? d.rows.flatMap((r, i) => geoClip({ id: 'g' + i, name: r[0], type: d.types[r[1]] || '', parent: r[2] >= 0 ? d.pn[r[2]] || '' : '', from: r[3], to: r[4], lon: r[5] / 1e4, lat: r[6] / 1e4 })) : []; } catch (_) { GEO = []; }
   return GEO;
 }
 // 史书、史料里的俗称、京城别名 → 当时的正式地名（按年代）
