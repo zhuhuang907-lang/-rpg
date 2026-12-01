@@ -6118,6 +6118,93 @@ function alertsHtml(s) {
 function optionFaults(text) { const tail = String(text || '').slice(-140);
   return /是[^。！？\n]{1,16}还是[^。！？\n]{1,16}[？?]|要么[^。\n]{1,20}要么|你(打算|准备|想)怎么办|何去何从|一是[^。\n]{1,20}二是|你选哪|任你选|摆在你面前的(只有)?(两|几)条路/.test(tail) ? ['结尾替主角摆了选项（「是……还是……」「你打算怎么办」）：不许给玩家拟选项——停在一个具体的场面上（谁说了什么、做了什么），怎么办由玩家自己写'] : []; }
 
+/* ========== R-299 戏线（2026-12-01 项目主人：「你的剧情还是太无聊了，几乎没有兴趣」）==========
+ *  真玩看下来，文字不差，差在没有劲：回回是一件家常小事，没有人跟你作对、没有人提携你、没有人等着你。
+ *  照十字军之王的对头、谋划、家事，程序常年挂着两条戏线，每条一个真人、四折：起 → 承 → 转 → 合，隔两回推一折；
+ *  这一折写进「本回必写」，写戏照这一折写成一场戏（不替主角拿主意，停在压力最紧处）；正文写到了才算这一折演过，没写到下一回再写。
+ *  到「合」那一折程序先掷结局（看他对你的好感、你的本事、这条戏线上你做了什么），正文照结局写，交稿后照结局记账：钱、名声、出路进度、好感。 ========== */
+const THREAD_T = {
+  对头: { pick: s => { const P = thPeople(s); return P.filter(([, v]) => (num(v.favor) ?? 0) <= -5 && !/友|恩|师|心腹|门下/.test(v.tie || '')).sort((a, b) => (num(a[1].favor) || 0) - (num(b[1].favor) || 0))[0]; },   /* 真玩：没人跟你有过节时随手拿了好友陈有福当对头，正文里真对头是克扣你的周大顺——只认对你好感为负的人，没有就等正文里冒出来 */
+    beats: [['较劲', (n, v) => `${n}（${v.role || ''}）跟主角争同一样东西——眼下这条路上的缺、活计、东家或上头的信任、一笔买卖——这一回露出敌意：当面冷言冷语，或背后抢先一步`],
+      ['使绊子', n => `${n}暗地里下手：在管事的人面前说主角坏话、抢走主角的活、散流言、设局让主角出错——写清他做了什么、主角吃了什么亏（具体到钱数、差事、脸面）`],
+      ['摊牌', n => `${n}和主角的事闹到明处：当着管事的人、街坊或东家的面对质，输赢关系到实在的东西（缺位、活计、钱、名声）`],
+      ['了局', null]] },
+  贵人: { pick: s => { const P = thPeople(s).filter(([, v]) => rankOf(v.role) > myRank(s)); return P.filter(([, v]) => (num(v.favor) ?? 0) >= 5).sort((a, b) => (num(b[1].favor) || 0) - (num(a[1].favor) || 0))[0] || P[0]; },
+    beats: [['看中', (n, v) => `${n}（${v.role || ''}）注意到了主角：一句话、一件小事让他留了心，露出几分赏识，问了主角的来历`],
+      ['托付', n => `${n}交给主角一件要紧又难办的事（送一样东西、看一批货、查一笔账、替他跑一趟腿），说明白办好了有什么前程、办砸了怎样`],
+      ['出岔子', n => `${n}托的那件事中途出了岔子：东西出了问题、人不见了、有人截胡或作梗——主角得想法补救，时辰紧`],
+      ['了局', null]] },
+  财路: { pick: s => { const P = thPeople(s); return P.filter(([, v]) => /商|牙|掌柜|行|贩|船|盐|赌|放债|东家|老板|帮|头/.test(v.role || '')).sort(() => 0)[0] || P[P.length - 1]; },
+    beats: [['递门路', (n, v) => `${n}（${v.role || ''}）递来一条来钱快的路子（私货、放债、倒卖、包揽差事），说得天花乱坠，也露出一点不对劲的地方`],
+      ['尝甜头', n => `${n}那条路子上的人真拿出了一笔看得见的好处或许诺（数目照本地行情，不超过三个月工钱），拉主角入伙——主角接不接、怎么接照玩家写的，程序不替主角进账`],
+      ['东窗', n => `${n}那条路子的底细露出来：犯了禁、有人盯上、货有问题或账对不上——风声紧了`],
+      ['了局', null]] },
+  家事: { pick: s => { const H = arr(s.household).filter(m => m && m.name && !m.dead && m.name !== s.protagonist.name); if (!H.length) return null; const m = H[(s.turn || 0) % H.length]; s.people = s.people || {}; s.people[m.name] = Object.assign(s.people[m.name] || {}, { relation: m.relation, role: m.relation }); return [m.name, s.people[m.name]]; },
+    beats: [['起因', (n, v) => `家里的${v.relation || ''}${n}出了事端：病了、要婚嫁、跟人起了口角、欠了账、或孩子闯了祸——写清是什么事、要花什么`],
+      ['加重', n => `${n}的事加重了：拖下去要花更多钱、更丢脸面、或牵连到别人`],
+      ['关头', n => `${n}的事到了关头：今天就得拿出钱、人情或一个说法`],
+      ['了局', null]] },
+};
+const thPeople = s => Object.entries(s.people || {}).filter(([n, v]) => v && !v.dead && !v.faded && n !== s.protagonist.name && !arr(s.household).some(m => m && m.name === n) && n.length >= 2).sort((a, b) => (b[1].seen || 0) - (a[1].seen || 0)).slice(0, 14);
+const thOf = s => (s.threads = arr(s.threads));
+/** 每回开头：不满两条就照处境开一条；挑一条到了日子的推一折，写进 s.threadNow */
+function threadTick(s) {
+  if (!s || !s.clock || (s.turn || 0) < 2 || isRuler(s)) { s.threadNow = null; return null; }
+  if (s.threadNow && s.threadNow.turn === s.turn) return s.threadNow;
+  const T = thOf(s), live = T.filter(t => !t.done);
+  if (live.length < 2) for (const k of ['对头', '贵人', '家事', '财路'].sort((a, b) => ((s.turn || 0) + a.length) % 3 - ((s.turn || 0) + b.length) % 3)) {
+    if (live.some(t => t.k === k) || T.some(t => t.k === k && t.done && (s.turn || 0) - t.doneTurn < 6)) continue;
+    const hit = THREAD_T[k].pick(s); if (!hit || live.some(t => t.who === hit[0])) continue;
+    const t = { id: 'th' + (s.turn || 0) + k, k, who: hit[0], stage: 0, at: (s.turn || 0) - 2, log: [], born: s.turn || 0 }; T.push(t); live.push(t); if (live.length >= 2) break; }
+  const due = live.filter(t => (s.turn || 0) - t.at >= 2).sort((a, b) => a.at - b.at)[0]; if (!due) { s.threadNow = null; return null; }
+  const v = (s.people || {})[due.who] || {}, B = THREAD_T[due.k].beats[due.stage];
+  let text = B[1] ? B[1](due.who, v) : '';
+  if (!B[1]) { if (!due.out) due.out = threadEnd(s, due); text = due.out.text; }
+  s.threadNow = { turn: s.turn, id: due.id, k: due.k, who: due.who, stage: due.stage, beat: B[0], text };
+  return s.threadNow;
+}
+/** 了局：照好感、本事、这条戏线上主角做过什么掷结局（先定，正文照写，交稿后记账） */
+function threadEnd(s, t) {
+  const v = (s.people || {})[t.who] || {}, fav = num(v.favor) ?? 0, E = econOf(s), w = E && num(E.wage) > 0 ? num(E.wage) : 0, u = (s.money || {}).unit || '';
+  const sk = { 对头: '察言', 贵人: '交际', 财路: '经商', 家事: '交际' }[t.k], act = arr(t.log).filter(x => x.saidHit).length;
+  let pct = 50 + Math.round(skLv(s, sk) / 3) + act * 10 + (t.k === '对头' ? -Math.round(fav / 4) * 0 : Math.round(fav / 4)); pct = Math.max(10, Math.min(90, pct));
+  const win = lifeRoll(s, 'th' + t.id) * 100 < pct, eff = {}, n = t.who;
+  let text = '';
+  if (t.k === '对头') { if (win) { eff.renown = 3; eff.rise = 15; eff.favor = -10; text = `这一回是了局（程序已定：主角占了上风）：${n}的手段被揭穿或落了空，当众折了面子，主角在管事的人眼里反倒长了分量；${n}嘴上服软，心里记下了这笔账`; }
+    else { eff.rise = -15; if (w) eff.cash = -Math.round(w * 3); eff.favor = -5; text = `这一回是了局（程序已定：主角吃了亏）：${n}这一手得逞了，主角丢了${w ? '约' + fmtN(Math.round(w * 3), u) + '、' : ''}一截前程或脸面；写清主角失去了什么，${n}得意的样子`; } }
+  if (t.k === '贵人') { if (win) { eff.favor = 20; eff.rise = 25; if (w) eff.cash = Math.round(w * 6); eff.tie = '恩主'; text = `这一回是了局（程序已定：办成了）：那件事补救了回来，${n}当面认了主角的功，给了${w ? '约' + fmtN(Math.round(w * 6), u) + '的赏、' : ''}一句往后提携的话；从此主角算${n}的人`; }
+    else { eff.favor = -15; text = `这一回是了局（程序已定：没办好）：那件事终究没补救回来，${n}没发作，却冷了下来，往后不再托主角办事`; } }
+  if (t.k === '财路') { const took = arr(t.log).some(x => x.saidHit);
+    if (!took) { text = `这一回是了局：${n}那条路子出了事（查禁、翻船、赖账），沾手的人吃了官司或赔了本；主角没沾手，只是听说——写清那些沾了手的人怎样了`; }
+    else if (win) { if (w) eff.cash = Math.round(w * 12); eff.renown = -1; text = `这一回是了局（程序已定：赶在出事前脱了身）：主角跟着${n}那条路子赚到了约${w ? fmtN(Math.round(w * 12), u) : '一笔钱'}，抽身得早，没被牵连，只是街面上有了些闲话`; }
+    else { if (w) eff.cash = -Math.round(w * 8); eff.renown = -4; text = `这一回是了局（程序已定：栽了）：${n}那条路子出了事，主角被牵连——赔了约${w ? fmtN(Math.round(w * 8), u) : '一笔钱'}，名声也坏了一截`; } }
+  if (t.k === '家事') { if (win) { eff.favor = 15; eff.heal = true; if (w) eff.cash = -Math.round(w * 2); text = `这一回是了局（程序已定：过去了）：${n}的事总算有了着落，花了约${w ? fmtN(Math.round(w * 2), u) : '一点钱'}，家里松了口气`; }
+    else { if (w) eff.cash = -Math.round(w * 6); eff.favor = -10; text = `这一回是了局（程序已定：没处置好）：${n}的事落下了病根或怨气，家里多花了约${w ? fmtN(Math.round(w * 6), u) : '一笔钱'}，${n}对主角也有了怨言`; } }
+  return { win, pct, eff, text };
+}
+/** 交稿后：正文写到了这一折（人名出现）才算演过；到了局照结局记账 */
+function threadAdvance(s, said, text) {
+  const N = s.threadNow; if (!N || N.turn !== s.turn) return;
+  const t = thOf(s).find(x => x.id === N.id); if (!t || t.done) return;
+  const sh = String(said || '').includes(t.who);
+  if (t.log.length) { const last = t.log[t.log.length - 1]; if (sh) last.saidHit = true; }
+  if (!String(text || '').includes(t.who)) return;
+  t.log.push({ turn: s.turn, beat: N.beat, saidHit: sh }); t.at = s.turn;
+  if (N.beat === '了局' && t.out) {
+    const e = t.out.eff, v = (s.people || {})[t.who];
+    if (e.cash) cashAdd(s, e.cash); if (e.renown) s.renown = Math.max(0, (num(s.renown) || 0) + e.renown); if (e.rise) try { riseAdd(s, e.rise); } catch (_) { /* 无 */ }
+    if (v && e.favor) { const f0 = num(v.favor) ?? 0; v.favor = Math.max(-100, Math.min(100, f0 + e.favor)); noteFavor(s, t.who, f0, v.favor, `${t.k}这条戏线了结`); }
+    if (v && e.tie) v.tie = e.tie; if (e.heal) { const m = arr(s.household).find(z => z && z.name === t.who); if (m) m.sick = false; }
+    t.done = true; t.doneTurn = s.turn;
+    s.chronicle = arr(s.chronicle).concat([{ turn: s.turn, when: timeText(s.clock), who: s.protagonist.name, what: `${t.k}·${t.who}：${t.out.win ? '了结得好' : '了结得不好'}` }]);
+  } else t.stage = Math.min(3, t.stage + 1);
+}
+function threadBlock(s) { const N = s.threadNow; if (!N || N.turn !== s.turn) return '';
+  const t = thOf(s).find(x => x.id === N.id), prev = t ? arr(t.log).map(x => x.beat).join('→') : '';
+  return `【戏线（程序排的，几回一折；这一回演「${N.k}·${N.who}」的第${N.stage + 1}折「${N.beat}」${prev ? '，前面已演：' + prev : ''}）】${N.text}。照这一折写成一场戏：${N.who}要亲自出场或被人当面说起，有具体的话、具体的事；接在玩家这一步之后发生或从这一步里引出来，不挤掉玩家这一步；不替主角拿主意，停在压力最紧的那一刻。`; }
+function threadsHtml(s) { const L = thOf(s).filter(t => !t.done); if (!L.length) return '';
+  return `<div class="h"><span class="seal">线</span>戏线<span class="note">程序常年挂着的两条：对头、贵人、财路、家事，几回推一折，到了局见分晓；怎么应对你自己写</span></div><div class="list">${L.map(t => `<div><b>${esc(t.k)}</b>　${esc(t.who)}　<span class="muted">第${t.stage + 1}/4折${t.log.length ? '（已演：' + esc(t.log.map(x => x.beat).join('→')) + '）' : '（还没开场）'}</span></div>`).join('')}</div>`; }
+
 /** R-292 此月之事照家里实情挑（真玩：二十五岁、儿子三岁、没有兄弟的佃农摊上「诸子均分，立阄析产」） */
 function ckFits(s, e) {
   const t = String((e && e.t) || '') + String((e && e.need) || ''), H = arr(s.household).filter(m => m && !m.dead), age = num((s.protagonist || {}).age) || 30;
@@ -6432,6 +6519,7 @@ function mustList(s, said) {
   try { const n = s.riseNow; if (n && n.turn === s.turn && (n.step !== '守' || n.up)) { const X = riseNext(s);
     const keys = [...(n.up ? [riseBare(n.up)] : []), ...(X && X.nx ? riseBare(X.nx.gate).split(/[、，]/) : []), ...(X && X.nx ? [riseBare(X.nx.n)] : []), ...(X && X.cur ? [riseBare(X.cur.n)] : [])].map(k => k.trim()).filter(k => k.length >= 2);
     if (keys.length) L.push({ k: 'rise', text: n.up ? `主角今天起是「${riseBare(n.up)}」：写知会、交接或头一件差事` : `出路上这一回${n.step === '进' ? '进了一步' : '碰了钉子'}：出场的要有管这事的人（${X && X.nx ? X.nx.gate : ''}）或写明「${X && X.nx ? riseBare(X.nx.n) : ''}」这个缺`, keys }); } } catch (_) { /* 无 */ }
+  try { const N = s.threadNow; if (N && N.turn === s.turn && N.who) L.push({ k: 'thread', text: `戏线「${N.k}·${N.who}」这一折「${N.beat}」：${N.who}要在戏里出场或被当面说起`, keys: [N.who] }); } catch (_) { /* 无 */ }
   try { const gap = num(s.mainGap) || 0, B = basisSheet(s).find(x => /大势主线|史事/.test(x.kind) && arr(x.keys).length);
     if (B && gap >= 2) L.push({ k: 'main', b: B, text: `主线已经${gap}回没露面，这一回要让它露一面（${B.kind}）：${cut(B.text, 70)}——${B.use}`, keys: arr(B.keys) }); } catch (_) { /* 无 */ }
   return L;
@@ -6939,6 +7027,7 @@ const recallBlock = r => r && arr(r.recall).length ? '【史书记忆（推演�
 async function getRuling(s, said) {
   try {
     try { riseTouch(s, said); } catch (_) { /* 无 */ }
+    try { threadTick(s); } catch (_) { /* 无 */ }   /* R-299 戏线 */
     let d = null;
     // 读不出来（括号对不上之类）就再要一次：推演、人物底、场景简报全靠这一步，不能白白丢掉
     for (let k = 0; k < 2 && !(d && Array.isArray(d.steps)); k++) {
@@ -17794,7 +17883,7 @@ function storyInput(s, said, span, note, sys, ruling, fix) {
   const lookNote = EXTRA_LOOK ? `\n【你要查的账（照这个写，不要再写「查账」）】\n${EXTRA_LOOK}` : '\n【缺数先查账】材料里找不到你这一回要用的确数（兵马、军务、家宅、钱粮、国势、行动单、势力、某个人、某个地方）时，不要估、不要编：整篇只回一行「【查账：要查的几样，用顿号隔开；人写「人物:姓名」，地方写「地图:地名」】」，程序把账给你再写。材料够就直接写。';
   const noGain = !gainSanction(s, said, ruling) ? '\n【这一回账上不会有的】玩家这一步没有求官应举，行动单上也没有在办的升迁：不写主角得官、封爵、登科、得称号（写了程序会删，也不记账）；史书上此时在世的人，主角没碰他就不写他死。' : '';
   const acctNote = acctLiteOk(s, said, span, ruling) && !fix ? '\n' + acctRules(s) : '';
-  return pushUser(turns, capAll('【这一局的账册（此刻）】\n' + ledgerNow + '\n\n' + IRON_HEAD + what + noGain + unbNote + lookNote + modernNote(said) + '\n' + modulesBlock(said, ruling) + (bb ? '\n' + bb : '') + (dir ? '\n' + dir : '') + (dos ? '\n' + dos : '') + (ab ? '\n' + ab : '') + (ruling ? '\n' + rulingText(ruling) : '') + '\n' + ((ruling && ruling.lookTxt) || ledgerLookup(s, [], said)) + scene + rcl + brief + (ip ? '\n' + ip : '') + spanText + (note ? `\n【玩家对你上一版的意见，这次照此重写】${note}` : '') + (fix ? `\n\n【你的上一稿】\n${fix.draft}\n\n【编辑的审读意见（照此改这一稿：有毛病的地方改掉，好的地方保留，不要从头另写一个故事）】\n${fix.why}` : '') + ((vh => vh ? '\n\n' + vh : '')(vocabHint(s))) + ((nb => nb ? '\n\n' + nb : '')(nowBlock(s))) + ((bsb => bsb ? '\n\n' + bsb : '')(basisBlock(s))) + ((rb => rb ? '\n\n' + rb : '')(riseStoryBlock(s))) + ((ib => ib ? '\n\n' + ib : '')(iaBlock(s))) + '\n\n【不拟选项】结尾停在一个具体的场面上（谁说了什么、做了什么、眼前摆着什么），不替主角列出几条路，不问「是……还是……」「你打算怎么办」；怎么办由玩家自己写。' + mustBlock(s) + IRON_TAIL + recapTail(s, said, span) + '\n\n照规则写正文' + (acctNote ? '；正文和【幕后】写完后，最后一定另起一行写【本回事实】交账（照下面的格式，这几行玩家看不到）。' + acctNote : '。')));   // 交账的要求放最末：放在中间真模型会漏（2026-11-16 实测六回一回都没交）
+  return pushUser(turns, capAll('【这一局的账册（此刻）】\n' + ledgerNow + '\n\n' + IRON_HEAD + what + noGain + unbNote + lookNote + modernNote(said) + '\n' + modulesBlock(said, ruling) + (bb ? '\n' + bb : '') + (dir ? '\n' + dir : '') + (dos ? '\n' + dos : '') + (ab ? '\n' + ab : '') + (ruling ? '\n' + rulingText(ruling) : '') + '\n' + ((ruling && ruling.lookTxt) || ledgerLookup(s, [], said)) + scene + rcl + brief + (ip ? '\n' + ip : '') + spanText + (note ? `\n【玩家对你上一版的意见，这次照此重写】${note}` : '') + (fix ? `\n\n【你的上一稿】\n${fix.draft}\n\n【编辑的审读意见（照此改这一稿：有毛病的地方改掉，好的地方保留，不要从头另写一个故事）】\n${fix.why}` : '') + ((vh => vh ? '\n\n' + vh : '')(vocabHint(s))) + ((nb => nb ? '\n\n' + nb : '')(nowBlock(s))) + ((bsb => bsb ? '\n\n' + bsb : '')(basisBlock(s))) + ((rb => rb ? '\n\n' + rb : '')(riseStoryBlock(s))) + ((ib => ib ? '\n\n' + ib : '')(iaBlock(s))) + ((tb => tb ? '\n\n' + tb : '')(threadBlock(s))) + '\n\n【不拟选项】结尾停在一个具体的场面上（谁说了什么、做了什么、眼前摆着什么），不替主角列出几条路，不问「是……还是……」「你打算怎么办」；怎么办由玩家自己写。' + mustBlock(s) + IRON_TAIL + recapTail(s, said, span) + '\n\n照规则写正文' + (acctNote ? '；正文和【幕后】写完后，最后一定另起一行写【本回事实】交账（照下面的格式，这几行玩家看不到）。' + acctNote : '。')));   // 交账的要求放最末：放在中间真模型会漏（2026-11-16 实测六回一回都没交）
 }
 /* ========== 写戏顺手交账、程序自己记（R-243 第二步）：平常的一步不再另请模型记账——写正文的那一次在末尾交几行固定格式的事实，
  *  程序照格式落账（钱的进出、过了多久、人在哪、见了谁、行动单进展、摘要）；格式不对、缺要紧的行，照旧请模型全套记账。大事、长跨度照旧全套 ========== */
@@ -19682,7 +19771,7 @@ function pane(tab) {
     const jailH = s.jail ? `<div class="err" style="margin:6px 0"><b>在押</b>：${esc(s.jail.where)}，罪名 ${esc(s.jail.charge || '未定')}，自${esc(s.jail.since)}${N0(s.jail.cost) ? `；每月打点饭食约 ${esc(fmtN(N0(s.jail.cost), (s.money || {}).unit || '两'))}` : ''}</div>` : '';
     const caseH = arr(s.cases).length ? `<div class="h"><span class="seal">案</span>牵涉的案子</div><div class="list">${s.cases.map(c => `<div><span class="badge ${/结案/.test(c.stage) ? 'b-done' : /悬/.test(c.stage) ? 'b-bad' : 'b-doing'}">${esc(c.stage || '？')}</span> <b>${esc(c.name)}</b>（${esc(c.kind || '')}，你是${esc(c.role || '？')}）${c.facts ? `<div class="muted">已知：${esc(c.facts)}</div>` : ''}${c.suspects ? `<div class="muted">疑点：${esc(c.suspects)}</div>` : ''}${c.deadline ? `<div class="muted">限期：${esc(c.deadline)}</div>` : ''}</div>`).join('')}</div>` : '';
     const howto = (s.turn || 0) <= 2 && !s.howtoOff ? `<div class="effcard" style="border-left-color:#5a7d9a"><div class="effh"><b>怎么玩</b><button class="link" data-howto="x">知道了</button></div><div style="font-size:13px;line-height:1.7">一、在左下的输入框写你要做的事、要说的话，像跟人说话一样，点「发出」，世界照那个年代的样子回应你。<br>二、右边各页的按钮是现成的办法：点了当场办，顶上会出一张卡写清这一下改了什么（钱、名声、交情……）。<br>三、局面页的「此月之事」是这个月落到你头上的真事，选一条路，程序照成算结算。<br>四、地理页的「出行」看路程、日子、路费；人物页看身边的人和好感；史册页看年谱、史线。<br>五、想过日子就写「这个月照常过」或在「这一回过多久」里选一个月、一季。</div></div>` : '';   /* 新手引导（R-289：旧清单「第一局怎么玩没人教」） */
-    return `${howto}${jailH}${gl}${(() => { try { return ckHtml(s); } catch (_) { return ''; } })()}${SH(() => riseBoard(s), 'riseBoard')}${caseH}${ACTS}
+    return `${howto}${jailH}${gl}${(() => { try { return ckHtml(s); } catch (_) { return ''; } })()}${SH(() => riseBoard(s), 'riseBoard')}${SH(() => threadsHtml(s), 'threadsHtml')}${caseH}${ACTS}
       ${whoHtml(s)}
       ${threatHtml(s)}${soldierHtml(s)}${campHtml(s)}${SH(() => royalHtml(s), 'royalHtml')}${SH(() => femLifeHtml(s), 'femLifeHtml')}${riseNext(s) && !partyF(s) ? `<details class="fold"><summary>别的路子：拉队伍、闯江湖（不走眼下这条路时再看）</summary>${SH(() => partyHtml(s), 'partyHtml')}${SH(() => jhHtml(s), 'jhHtml')}</details>` : `${SH(() => partyHtml(s), 'partyHtml')}${SH(() => jhHtml(s), 'jhHtml')}`}${isOfficer(s) ? `<div class="route">做官的事（公务、考成、送上门的钱、参你的本、上疏、派系、打点保举）都在「仕途」页</div>` : ''}${SH(() => hhHtml(s), 'hhHtml')}${SH(() => msHtml(s), 'msHtml')}
       ${domainPanel(s)}${fiscHtml(s)}${mercHtml(s)}${privHtml(s)}${newsHtml(s)}
@@ -20338,7 +20427,7 @@ async function send(said, span, note, resume) {
           }
         } catch (e) { if (e && e.code === 'cancelled') throw e; }
       }
-      if (!next.talk) try { rosterAdopt(S, next.text); mainTrack(S, next.text); } catch (e) {}
+      if (!next.talk) try { rosterAdopt(S, next.text); mainTrack(S, next.text); threadAdvance(S, said, next.text); } catch (e) {}
       if (!next.talk) { const t0 = next.text, t1 = stripDecide(said, t0); if (t1 !== t0) next = { ...next, text: t1, audit: arr(next.audit).concat([{ wrong: '（替主角定的数）', right: '（删去）', why: '替主角拿了主意' }]) }; }   /* R-289：重写一次后还留着「你说了数目」的，成稿里直接删这一句 */
       if (!next.talk) { const t0 = next.text, t1 = stripOwnLines(said, t0); if (t1 !== t0 && t1.length > t0.length * 0.6) { next = { ...next, text: t1, audit: arr(next.audit).concat([{ wrong: '（主角台词）', right: '（删去）', why: '替主角说了玩家没说的话' }]) }; } }
       if (!next.talk) { const sf = stripFacts(S, said, next.text, ruling); if (sf.cut.length) { next = { ...next, text: sf.text, audit: arr(next.audit).concat(sf.cut.map(c => ({ wrong: one(c.sent, 40), right: '（删去）', why: c.kind === 'gain' ? '没有凭据的官爵功名' : '此人这一年还在世' }))) }; noteErr('正文里没凭据的大事已删', sf.cut.map(c => c.kind + ':' + c.who).join(' / '), { said: cut(said, 60) }); } }

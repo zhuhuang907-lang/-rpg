@@ -161,6 +161,7 @@ start ai.js && {
   run "扫描报告核实后修（R-296）：没办成不记办成、不是不记死、模型自称史料的官名要核、去掉往回看的正则、保举口碑正负号、招降真编入、共享站Key只存本标签页" 120 env PLAY="$ROOT/web/play.html" node r296.js
   run "地图政区照朝代制度（R-297）：唐宋不见郡（天宝、南诏大理除外）、明无路、宋无直隶州卫、太原郡截成真年份、构建接修订表" 120 env PLAY="$ROOT/web/play.html" node r297.js
   run "年谱不瞎编（R-298）：市面不替主角编事、主角换名字、同句不重、佃农不补妾管家、同一妻子不记两回" 120 env PLAY="$ROOT/web/play.html" node r298.js
+  run "戏线（R-299）：常年两条戏线、四折推进进本回必写、写到人才算、了局先掷后记账、局面页看得见" 120 env PLAY="$ROOT/web/play.html" node r299.js
   run "开局物价照底账：纺织月收入不丢、别区的价不当本地载值、底账另折本位不把 AI 给的再除一千（R-256 补、R-273）" 120 env PLAY="$ROOT/web/play.html" node r256.js
   run "临阵出的主意算进仗里、据城守门不再回回大败、正文胜负跟程序对不上打回重写（R-257）" 120 env PLAY="$ROOT/web/play.html" node r257.js
   run "看到的就是做好的：真人照史死、别名认真人、志向固定、军务页兵种内置（R-258）" 120 env PLAY="$ROOT/web/play.html" node r258.js
