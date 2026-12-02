@@ -37,11 +37,11 @@ const path = require('path'); const fs = require('fs');
   });
   errs.push(...r);
   const src = fs.readFileSync(path.join(path.dirname(play), 'game.src.html'), 'utf8');
-  if (!/钱、人、脸面三样之中至少一样要有人争/.test(src)) errs.push('写戏规矩里没有「平常年景也要有人争」');
-  if (!/结尾停在一件还没落地的事上/.test(src)) errs.push('写戏规矩里没有收尾钩子');
-  if (!/平常日子也要有张力/.test(src)) errs.push('平常年景的烈度里没有张力一句');
-  if (!/有一件具体的事找到主角面前/.test(src)) errs.push('家里的事没有找上门');
-  if (!/12 收尾有钩子/.test(src)) errs.push('审稿没有收尾钩子一条');
+  if (!/平常年景也要有劲：出场的人各有自己的利害/.test(src)) errs.push('写戏规矩里没有「平常年景从人的利害里来劲」');
+  /* R-302 玩家：「我不需要你强制一定要留个故事……不希望他太固定」：不强制收尾钩子、不强制回回有人争 */
+  if (/结尾停在一件还没落地的事上|结尾留一件还没了结的|至少一样要有人争|收尾有钩子/.test(src)) errs.push('还在强制结尾留钩子或回回有人争');
+  if (!/不固定一个收法/.test(src)) errs.push('写戏规矩没说收尾不固定');
+  if (!/家里人（\$\{[^]*?看这一回顺什么写，不固定/.test(src)) errs.push('家里的事写法还是固定的');
   if (!/拿不准的往具体处推/.test(src)) errs.push('推演还是往平常处推');
   console.log('ERRS', JSON.stringify(errs)); await b.close(); process.exit(errs.length ? 1 : 0);
 })();

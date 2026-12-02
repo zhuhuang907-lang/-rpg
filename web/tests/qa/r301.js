@@ -36,7 +36,7 @@ const path = require('path'); const fs = require('fs');
   const bg = await p.evaluate(() => { document.documentElement.setAttribute('data-theme', 'dark'); const d = document.createElement('span'); d.className = 'ck-tag'; document.body.appendChild(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; });
   if (/255, 255, 255/.test(bg)) errs.push('深色主题下小标签还是白底');
   const src = fs.readFileSync(path.join(path.dirname(play), 'game.src.html'), 'utf8');
-  if (!/整回没有一个人要什么、争什么、等什么/.test(src)) errs.push('综合审稿里没有「整回没人要什么、收拾干净」');
+  if (!/整回局面一步没往前走，写成流水账/.test(src) || /整回没有一个人要什么/.test(src)) errs.push('综合审稿该查流水账、不该强制留钩子');
   if ((src.match(/起兵反了（对你怨深/g) || []).length !== 1) errs.push('叛乱消息还播两遍');
   if (!/钱不够，这个月停了`\); break; \}/.test(src)) errs.push('研究钱不够还空转');
   console.log('ERRS', JSON.stringify(errs)); await b.close(); process.exit(errs.length ? 1 : 0);
