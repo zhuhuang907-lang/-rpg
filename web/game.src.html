@@ -12918,24 +12918,25 @@ function rebelThreat(s) {
 function threatAct(s, act) {
   const T = rebelThreat(s); if (!T) { ORGMSG = '眼下没有义军逼近'; return null; }
   const D = myDomain(s), u = (s.money || {}).unit || '', E = econOf(s), when = timeText(s.clock), ym = Math.floor(ymOf(s.clock));
-  s.threatDone = s.threatDone || {}; if (s.threatDone[T.name] === ym) { ORGMSG = '这个月已经定了主意'; return null; } s.threatDone[T.name] = ym;
+  s.threatDone = s.threatDone || {}; if (s.threatDone[T.name] === ym) { ORGMSG = '这个月已经定了主意'; return null; }   /* 办成了才记当月已定（局面页核验：失败路径不扣这个月的机会） */
+  const done = r => { if (r !== null && r !== undefined) s.threatDone[T.name] = ym; return r; };
   if (act === 'hold') { if (D.kind !== 'local' && D.kind !== 'realm' && D.kind !== 'army') { ORGMSG = '你手里没有城、没有兵，守不了城'; return null; }
     const mine = arr(s.forces).filter(f => myForce(s, f)), ours = mine.reduce((a, f) => a + (forceStats(s, f).men || N0(f.troops) || 0), 0);
     const wpre = String(T.men).replace(/万.*$/, '').replace(/[余号称约近]/g, ''), nMen = /万/.test(T.men) ? (parseInt(T.men, 10) || ({ 数: 3, 数十: 30, 十数: 12 }[wpre]) || zhNum(wpre) || 5) * 10000 : /千/.test(T.men) ? 3000 : 2000;
     const att = Math.round(Math.min(nMen, 30000) * 0.3);   // 号称的人马多是裹挟的饥民，真来攻城的是前锋精锐，照号称的三成上下、至多一万
     const r = resolveBattle(s, { enemy: T.name + '军', enemyTroops: att, enemyQuality: '弱', place: geoCenter(s), terrain: '城池', attacker: '敌', ourForces: mine.map(f => f.name), ourTroops: mine.length ? null : Math.max(300, Math.round(((cityOf(s, geoCenter(s)) || {}).pop || 0) * 0.005)) || null, ourSide: geoCenter(s) + '守军' });
     if (!r) { ORGMSG = '城里的守军不详，守不住'; return null; } applyBattle(s, { ...r, lose: /败/.test(r.outcome) ? geoCenter(s) : '' });
-    return lifeNote(s, '御寇', `闭城固守，${T.name}军约${fmtN(att, '人')}来攻：${r.outcome}，守军折${fmtN(r.deadUs, '人')}${/败/.test(r.outcome) ? '，城破' : '，城保住了'}`); }
+    return done(lifeNote(s, '御寇', `闭城固守，${T.name}军约${fmtN(att, '人')}来攻：${r.outcome}，守军折${fmtN(r.deadUs, '人')}${/败/.test(r.outcome) ? '，城破' : '，城保住了'}`)); }
   if (act === 'flee') { const c = Math.round((N0(s.money && s.money.cash) || 0) * 0.3); if (c) cashAdd(s, -c); s.renown = Math.max(0, (num(s.renown) || 0) - (D.kind === 'local' ? 10 : 0));
     const box = typeof document !== 'undefined' && document.querySelector('#said'); if (box) box.value = (box.value ? box.value.trim() + '\n' : '') + `${T.name}军逼近，带着家小细软往${T.dir === '北' ? '南' : T.dir === '南' ? '北' : T.dir === '东' ? '西' : '东'}边逃难。`;
-    return lifeNote(s, '御寇', `举家逃难，路上花费、丢失约${fmtN(c, u)}${D.kind === 'local' ? '；弃城而走，按律是重罪' : ''}`); }
+    return done(lifeNote(s, '御寇', `举家逃难，路上花费、丢失约${fmtN(c, u)}${D.kind === 'local' ? '；弃城而走，按律是重罪' : ''}`)); }
   if (act === 'join') { const old = s.protagonist.role; s.protagonist.role = `${T.name}义军营中的小兵`; s.career = { office: '', rank: '' }; s.rank = { lv: 0, merit: 0, side: 'rebel', army: T.name }; s.place.polity = T.pol;
-    return lifeNote(s, '御寇', `由${old}投了${T.name}的义军，编进营里当兵`); }
+    return done(lifeNote(s, '御寇', `由${old}投了${T.name}的义军，编进营里当兵`)); }
   if (act === 'yield') { if (D.kind !== 'local' && D.kind !== 'army') { ORGMSG = '你不是守土的官，谈不上开城'; return null; } const old = s.career && s.career.office || s.protagonist.role; s.protagonist.role = `降了${T.name}的${old}`; s.place.polity = T.pol; s.renown = Math.max(0, (num(s.renown) || 0) - 20);
-    return lifeNote(s, '御寇', `开城迎降，${T.name}留你照旧管事；在朝廷那边你成了降贼的叛臣`); }
+    return done(lifeNote(s, '御寇', `开城迎降，${T.name}留你照旧管事；在朝廷那边你成了降贼的叛臣`)); }
   if (act === 'fort') { if (!E || !E.wage) return needEcon(); const cash = N0(s.money && s.money.cash) || 0, per = E.wage * 30, n = Math.min(500, Math.floor(cash * 0.5 / Math.max(0.01, per))); if (n < 10) { ORGMSG = '钱不够，募不起乡勇'; return null; }
     cashAdd(s, -Math.round(n * per * 100) / 100); s.forces = arr(s.forces).concat([{ name: (s.protagonist.name || '').slice(0, 1) + '家乡勇', leader: s.protagonist.name, owner: '你', troops: n, at: geoCenter(s), status: '结寨自保', train: 20, morale: 55, orgNow: 40, src: '程序结算', why: '散财募勇' }]);
-    return lifeNote(s, '御寇', `散财募了${n}个乡勇，筑寨自保`); }
+    return done(lifeNote(s, '御寇', `散财募了${n}个乡勇，筑寨自保`)); }
   return null;
 }
 function threatHtml(s) {
@@ -14729,6 +14730,7 @@ function impeachAct(s, way) { const I = s.impeach, O = offOf(s), E = econOf(s), 
   if (way === '诏狱') { const heavy = /贪|墨|亏|失|陷|通|逆|败/.test(String(I.charge || ''));
     if (!heavy) { ORGMSG = '案情不重，够不上诏狱'; return null; }
     try { shedIdentity(s, '下狱', { land: 'keep', biz: 'keep' }); } catch (_) { /* 无 */ }   // 下诏狱：革职、兵权收回（R-263）
+    s.career = { ...(s.career || {}), rank: '' }; s.protagonist.role = '诏狱待罪';   // 局面页核验：官阶与官身词不清，在押就不再以官视事（identityOf 不再认出地方官）
     s.jail = { where: '诏狱', charge: I.charge, since: timeText(s.clock) }; s.impeach = null;
     s.press = arr(s.press).concat([{ id: 'pr' + Date.now().toString(36) + 'j', kind: '出手', who: I.by, title: '下诏狱', demand: `${I.charge}的案子下到诏狱，要熬审、要申辩、要人捞`, due: Math.floor(ymOf(s.clock)) + 4, state: '临门', choices: [{ text: '倾家打点内外', effects: [{ key: '现钱', delta: -3000 }] }, { text: '只喊冤，等审', effects: [], risk: '熬刑不过，胡乱画押' }], at: s.turn }]);
     return offNote(s, `「${I.charge}」的案子下到诏狱：人进了诏狱，官印交了，往后的路要看审得如何（申辩、说情、大赦都可能出去，也可能就此完了）`); }
@@ -19069,7 +19071,8 @@ function applyReply(s, d, said) {
     if (Array.isArray(d.business) && d.business.length) { const old2 = new Map(arr(s.business).map(z => [z.name, z])); s.business = mergeBy(s.business, d.business, ['kind', 'stock', 'credit', 'partners', 'note'], 10); for (const z of s.business) { const o2 = old2.get(z.name) || {}; const x = arr(d.business).find(y => y && one(y.name, 20) === z.name) || {}; for (const f of ['capital', 'revenue', 'cost']) z[f] = o2.prog ? (N0(o2[f]) ?? 0) : (N0(x[f]) ?? N0(o2[f]) ?? 0); if (o2.prog) for (const k of ['prog', 'place', 'lo', 'hi', 'risk', 'basis', 'since', 'log', 'last']) if (o2[k] !== undefined) z[k] = o2[k]; } }   // 自家铺子的本钱、盈亏由程序结算，记账改不了
     if (Array.isArray(d.business) && d.business.length) for (const z of arr(s.business)) { if (z.prog || (N0(z.capital) || 0) > 0) continue; const L = arr(d.ledger).filter(x => x && (N0(x.amount) || 0) < 0 && /本钱|开张|盘下|铺面|置办|开铺|开店|开坊|入股|合伙|租下/.test(String(x.item || '') + String(x.note || ''))); if (L.length) z.capital = Math.round(L.reduce((a, x) => a - N0(x.amount), 0) * 100) / 100; }   /* 正文里开的铺子本钱记成 0（R-289 考卷卷四）：照这一回花在开铺上的钱补上 */
     if (Array.isArray(d.circles) && d.circles.length) s.circles = mergeBy(s.circles, d.circles, ['kind', 'leader', 'stance', 'tie'], 12);
-    if (d.jail && typeof d.jail === 'object') { if (d.jail.out === true || d.jail.in === false && s.jail && /获释|开释|释放|放了出来|放出来|出了监|出狱|出监|保释|赎了出来|大赦/.test(String(d.reply || ''))) { if (s.jail) extra.freed = `出了${s.jail.where || '监'}`; s.jail = null; } else if (d.jail.in === true) { s.jail = { where: one(d.jail.where, 20) || (s.jail && s.jail.where) || '监', charge: one(d.jail.charge, 30) || (s.jail && s.jail.charge) || '', since: (s.jail && s.jail.since) || timeText(s.clock), cost: N0(d.jail.cost) ?? (s.jail && s.jail.cost) ?? 0 }; } }
+    if (d.jail && typeof d.jail === 'object') { if (d.jail.out === true || d.jail.in === false && s.jail && /获释|开释|释放|放了出来|放出来|出了监|出狱|出监|保释|赎了出来|大赦/.test(String(d.reply || ''))) { if (s.jail) extra.freed = `出了${s.jail.where || '监'}`; s.jail = null; } else if (d.jail.in === true) { const wasIn = !!s.jail; s.jail = { where: one(d.jail.where, 20) || (s.jail && s.jail.where) || '监', charge: one(d.jail.charge, 30) || (s.jail && s.jail.charge) || '', since: (s.jail && s.jail.since) || timeText(s.clock), cost: N0(d.jail.cost) ?? (s.jail && s.jail.cost) ?? 0 };
+      if (!wasIn) { try { shedIdentity(s, '下狱', { land: 'keep', biz: 'keep' }); } catch (_) { /* 无 */ } s.career = { ...(s.career || {}), rank: '' }; s.protagonist.role = '监中待罪'; } } }   /* 局面页核验：记账入口入监走同一套收权，官阶官身一并清 */
     // 过了几个月就按每月进项开销结几次
     const months = Math.max(0, CAL.monthsBetween(beforeYM, s.clock));
     const inc = arr(s.estate.income).reduce((a, x) => a + (N0(x.amount) || 0), 0), exp = arr(s.estate.expense).reduce((a, x) => a + (N0(x.amount) || 0), 0);
@@ -20670,6 +20673,7 @@ document.addEventListener('click', async e => {
   if (S && !BUSY && t.id === 'bTiao') { examTiao(S); try { await store.save(S); } catch (_) {} render(); return; }   // 举人大挑、拣选（R-261）
   if (S && !BUSY && (t.id === 'bExam' || t.id === 'bXiao' || t.id === 'bStudy')) { if (t.id === 'bExam') examApply(S); else if (t.id === 'bXiao') examRecommend(S); else { const E = examOf(S); if (E.studyFrom != null) { E.studyFrom = null; S.focus = ''; ORGMSG = '不再闭门读书'; } else { E.studyFrom = Math.floor(ymOf(S.clock)); S.focus = '读书'; ORGMSG = '开始闭门读书：每过一个月文墨长一些，应考把握大一些'; } } try { await store.save(S); } catch (_) {} render(); return; }
   if (S && !BUSY && t.id === 'bReform' && !REFORM_P) { ORGMSG = '正在拟定章程……'; REFORM_P = 1; render(); try { await reformStart(S, ($('#refName') || {}).value || '', ($('#refBody') || {}).value || ''); } catch (er) { ORGMSG = '没推行成：' + errText(er); } REFORM_P = null; try { await store.save(S); } catch (_) {} render(); return; }
+  if (S && S.jail && (t.dataset.threat || t.dataset.fisc || t.dataset.work || t.dataset.camp || t.dataset.merc || t.dataset.priv || t.dataset.soldier || t.dataset.land || t.dataset.wl || t.dataset.city)) { ORGMSG = '你还被关着，先想法出去'; render(); return; }   /* 在押不得执政（局面页核验：御寇、赋税工程、营务走货、军阶、置田、政治组在押全拦） */
   if (S && !BUSY && t.dataset.threat) { threatAct(S, t.dataset.threat); try { await store.save(S); } catch (_) {} render(); return; }
   if (S && !BUSY && t.dataset.rebel) { rebelAct(S, t.dataset.rebel); try { await store.save(S); } catch (_) {} render(); return; }
   if (S && !BUSY && t.dataset.parley && !PARLEY_P) {   // 当面说（R-148）
