@@ -47,12 +47,27 @@ except Exception as e: print('skip wudai-houses', e); houses_js = '{"houses":[]}
 # 任职年表：web/tenure/*.json（开发时从哈佛库、原文库整理；游戏排朝堂、名册时照表先坐位子，任务六）
 tenure = []
 for f in sorted((here / 'tenure').glob('*.json')):
-    if f.name.endswith('-ties.json'): continue   # 人物关系单独嵌（下面 ties）
+    if f.name.endswith('-ties.json') or f.name.startswith('county-'): continue   # 人物关系单独嵌（下面 ties）
     try:
         h = json.load(open(f, encoding='utf8'))
         tenure.append({k: h.get(k) for k in ('id', 'title', 'range', 'polity', 'source', 'figures')})
     except Exception as e:
         print('skip', f.name, e)
+# R-304 开局时主角自己的难处（zcode 任务七十九）：web/hooks/opening.json
+try:
+    ohooks_js = json.dumps([h for h in json.load(open(here / 'hooks' / 'opening.json', encoding='utf8')).get('hooks', []) if h.get('what') and h.get('range')], ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/') if (here / 'hooks' / 'opening.json').exists() else '[]'
+except Exception as e:
+    print('skip opening hooks', e); ohooks_js = '[]'
+# R-304 州县官任期表（zcode 任务七十五）：web/tenure/county-*.json 是一条条任次，不是年表包，单独嵌；年表包循环里跳过
+county = []
+for f in sorted((here / 'tenure').glob('county-*.json')):
+    try:
+        for x in json.load(open(f, encoding='utf8')):
+            if x.get('name') and x.get('post') and x.get('place') and isinstance(x.get('from'), int):
+                county.append({k: x.get(k) for k in ('name', 'post', 'place', 'from', 'to', 'exam')})
+    except Exception as e:
+        print('skip county', f.name, e)
+county_js = json.dumps(county, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
 tenure_js = json.dumps(tenure, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
 # 朝廷数据：web/court/*.json（五代十国起，位子照官制、人分两档、用人来路；任务六、七，R-227）
 court = []
@@ -170,7 +185,7 @@ for f in sorted((here / 'events').glob('*.json')):
     try:
         h = json.load(open(f, encoding='utf8'))
         evlib.append({'id': h.get('period') or f.stem, 'range': h.get('range'), 'events': [{'k': e.get('kind'), 't': e.get('title'), 'who': (e.get('when') or {}).get('who') or [], 'where': (e.get('when') or {}).get('where') or '',
-            'p': [[x.get('name'), x.get('cost'), '、'.join(str(z) for z in (x.get('effect') or []))[:40]] for x in e.get('paths') or []][:3], 'id': e.get('id'), 'src': e.get('src'), **({'dy': dd} if (dd := ev_dy(e)) and (h.get('range') or [0, 0])[1] >= 916 and (h.get('range') or [0, 0])[0] <= 1368 else {}), **({'y': e['years']} if isinstance(e.get('years'), list) else ({'y': yy} if (yy := ev_years(e, h.get('range'))) else {}))} for e in h.get('events') or [] if e.get('title')]})
+            'p': [[x.get('name'), x.get('cost'), '、'.join(str(z) for z in (x.get('effect') or []))[:40]] for x in e.get('paths') or []][:3], 'id': e.get('id'), 'src': e.get('src'), **({'f': [[x.get('in'), x.get('what'), x.get('who') or ''] for x in e.get('follow') if isinstance(x, dict) and x.get('what') and isinstance(x.get('in'), int)][:3]} if isinstance(e.get('follow'), list) and e.get('follow') else {}), **({'bs': '推'} if e.get('basis') == '推' else {}), **({'dy': dd} if (dd := ev_dy(e)) and (h.get('range') or [0, 0])[1] >= 916 and (h.get('range') or [0, 0])[0] <= 1368 else {}), **({'y': e['years']} if isinstance(e.get('years'), list) else ({'y': yy} if (yy := ev_years(e, h.get('range'))) else {}))} for e in h.get('events') or [] if e.get('title')]})
     except Exception as e: print('skip events', f.name, e)
 evlib_js = json.dumps(evlib, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
 # 名臣预制包：web/figures/<段>.json（R-244，任务三十六至四十；重要真人带标签、出没地点年表，游戏照年表判断主角够不够得着；officials-*.json 是地方长官表，另读）
@@ -182,7 +197,7 @@ for f in sorted((here / 'figures').glob('*.json')) if (here / 'figures').exists(
         figlib.append({'era': h.get('era') or f.stem, 'range': h.get('range'), 'people': [{'n': p.get('name'), 'tag': p.get('tag') or '', 't': p.get('tier') or 3, 'b': p.get('born'), 'd': p.get('died'),
             'w': [[x.get('from'), x.get('to'), x.get('place') or '', x.get('why') or ''] for x in p.get('where') or [] if x.get('place')],
             'po': [[x.get('office') or '', x.get('from'), x.get('to'), x.get('polity') or ''] for x in p.get('posts') or []][:12],
-            'st': p.get('stats') or {}, 'tr': (p.get('traits') or [])[:3], 'f': p.get('faction') or '', 'br': p.get('brief') or '', 'src': p.get('src') or '', 'al': [a for a in (p.get('alias') or []) if a][:4], 'fa': p.get('fate') or '', **({'dm': p['diedM']} if p.get('diedM') else {}), **({'dd': p['diedD']} if p.get('diedD') else {})} for p in h.get('people') or [] if p.get('name')]})
+            'st': p.get('stats') or {}, 'tr': (p.get('traits') or [])[:3], 'f': p.get('faction') or '', 'br': p.get('brief') or '', 'src': p.get('src') or '', 'al': [a for a in (p.get('alias') or []) if a][:4], 'fa': p.get('fate') or '', **({'wa': p['want']} if p.get('want') else {}), **({'se': p['secret']} if p.get('secret') else {}), **({'lv': p['leverage']} if p.get('leverage') else {}), **({'dm': p['diedM']} if p.get('diedM') else {}), **({'dd': p['diedD']} if p.get('diedD') else {})} for p in h.get('people') or [] if p.get('name')]})
     except Exception as e: print('skip figures', f.name, e)
 offlib = []   # 地方长官表 web/figures/officials-*.json（任务四十一、四十七）：地图上点一处看这年谁在任
 for f in sorted((here / 'figures').glob('officials-*.json')) if (here / 'figures').exists() else []:
@@ -281,7 +296,7 @@ import base64, shutil
 _vd = here / 'vendor'
 glcss = (_vd / 'maplibre-gl.min.css').read_text(encoding='utf8').replace('</', '<\\/') if (_vd / 'maplibre-gl.min.css').exists() else ''
 glglyph = json.dumps({f.stem: base64.b64encode(f.read_bytes()).decode() for f in sorted((_vd / 'glyphs').glob('*.pbf'))}) if (_vd / 'glyphs').exists() else '{}'
-body = (here / 'game.src.html').read_text(encoding='utf8').replace('__BUILD__', build).replace('__CAL__', compact).replace('__HIST__', hist_js).replace('__TENURE__', tenure_js).replace('__COURT__', court_js).replace('__ERAVOCAB__', eravocab_js).replace('__ROLESLIB__', roles_js).replace('__POLLIST__', pollist_js).replace('__ACTS__', acts_js).replace('__HOUSES__', houses_js).replace('__EVLIB__', evlib_js).replace('__FIGLIB__', figlib_js).replace('__OFFLIB__', offlib_js).replace('__PRESETLIB__', presetlib_js).replace('__PLACENAMES__', placenames_js).replace('__TIES__', ties_js).replace('__VOCAB__', vocab.replace('</', '<\\/')).replace('__INSTLIB__', inst_js).replace('__ARCS__', arcs_js).replace('__SCENES__', scenes_js).replace('__GEO__', geo_js).replace('__TERRAIN__', terr_js).replace('__ATLAS_CORE__', atlas_core).replace('__ATLAS_E1820__', atlas_e1820).replace('__ATLAS_E1911__', atlas_e1911).replace('__ATLAS_COAST__', atlas_coast).replace('__ATLAS_JS__', atlas_js).replace('/*__FACE__*/', face_js).replace('/*__GLCSS__*/', glcss).replace('__GLGLYPH__', glglyph)
+body = (here / 'game.src.html').read_text(encoding='utf8').replace('__BUILD__', build).replace('__CAL__', compact).replace('__HIST__', hist_js).replace('__TENURE__', tenure_js).replace('__COURT__', court_js).replace('__ERAVOCAB__', eravocab_js).replace('__ROLESLIB__', roles_js).replace('__POLLIST__', pollist_js).replace('__ACTS__', acts_js).replace('__HOUSES__', houses_js).replace('__EVLIB__', evlib_js).replace('__FIGLIB__', figlib_js).replace('__OFFLIB__', offlib_js).replace('__PRESETLIB__', presetlib_js).replace('__PLACENAMES__', placenames_js).replace('__TIES__', ties_js).replace('__VOCAB__', vocab.replace('</', '<\\/')).replace('__INSTLIB__', inst_js).replace('__ARCS__', arcs_js).replace('__SCENES__', scenes_js).replace('__COUNTY__', county_js).replace('__OHOOKS__', ohooks_js).replace('__GEO__', geo_js).replace('__TERRAIN__', terr_js).replace('__ATLAS_CORE__', atlas_core).replace('__ATLAS_E1820__', atlas_e1820).replace('__ATLAS_E1911__', atlas_e1911).replace('__ATLAS_COAST__', atlas_coast).replace('__ATLAS_JS__', atlas_js).replace('/*__FACE__*/', face_js).replace('/*__GLCSS__*/', glcss).replace('__GLGLYPH__', glglyph)
 (here / 'index.html').write_text(body, encoding='utf8', newline='\n')
 # 桌面版由本机服务直接发出，需要自己的文档外壳
 page = ('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="renderer" content="webkit"><meta name="force-rendering" content="webkit">'

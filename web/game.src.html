@@ -356,6 +356,8 @@ textarea{resize:vertical}
 <script type="application/json" id="instlib">__INSTLIB__</script>
 <script type="application/json" id="arcs">__ARCS__</script>
 <script type="application/json" id="scenes">__SCENES__</script>
+<script type="application/json" id="county">__COUNTY__</script>
+<script type="application/json" id="ohooks">__OHOOKS__</script>
 <script type="application/json" id="geo">__GEO__</script>
 <script type="application/json" id="terrain">__TERRAIN__</script>
 <script type="application/json" id="atlas-core">__ATLAS_CORE__</script>
@@ -6417,7 +6419,7 @@ function figuresNow(s) {
 }
 function figBlock(s) {
   const L = figuresNow(s); if (!L.length) return ''; const y = s.clock.y;
-  const line = ({ f, r }) => `${f.n}（${f.tag || '名人'}${figPost(f, y) ? '，' + figPost(f, y) : ''}${r.at ? '，此刻在' + r.at.place + (r.at.why ? '（' + r.at.why + '）' : '') : ''}${f.tr && f.tr.length ? '；' + f.tr.join('、') : ''}${f.br ? '；' + one(f.br, 40) : ''}）`;
+  const line = ({ f, r }) => `${f.n}（${f.tag || '名人'}${figPost(f, y) ? '，' + figPost(f, y) : ''}${r.at ? '，此刻在' + r.at.place + (r.at.why ? '（' + r.at.why + '）' : '') : ''}${f.tr && f.tr.length ? '；' + f.tr.join('、') : ''}${f.br ? '；' + one(f.br, 40) : ''}${f.wa ? '；眼下想要：' + one(f.wa, 50) : ''}${f.se ? '；不为人知的（书中人多半不知道，主角查到、撞见才写出来）：' + one(f.se, 50) : ''}${f.lv ? '；拿得住他的地方（主角自己去打听、拿捏时才用）：' + one(f.lv, 40) : ''}）`;   // R-304 zcode 任务七十八
   const rk = f => { const po = figPost(f, y); return /皇帝|君主|^帝|王$|平章事|宰相|丞相|枢密使|尚书令|中书令|侍中|节度使|留守/.test(po) || f.tag === '君主' ? 0 : po ? 1 : 2; }, near = L.filter(x => /同地|可求见|可致书/.test(x.r.lv)).sort((a, b) => rk(a.f) - rk(b.f) || a.f.t - b.f.t).slice(0, 12)   /* 这一年身居要职的先列（冯道 930 年为相），再是有官的，再是只记了出没的 */, far = L.filter(x => x.r.lv === '远' && x.f.t === 1).slice(0, 6);
   return (near.length ? '【这一带够得着的名臣（史书真人，出场照这里写的官职、所在和为人；「可求见」的要主角派人去请、对方肯不肯来照身份定；在京里的只能写信托人）】\n' + near.map(x => '· ' + line(x) + (x.r.lv === '可求见' ? '〔可求见〕' : x.r.lv === '可致书' ? '〔人在京里，只能写信、托人〕' : '')).join('\n') : '')
     + (far.length ? (near.length ? '\n' : '') + '【远处的名臣（只是听说，主角见不着，除非赶去或托人；不许让他们凭空出现在主角身边）】\n' + far.map(x => '· ' + line(x)).join('\n') : '');
@@ -6566,7 +6568,15 @@ function basisLog(s, hidden) {
   const L = arr(s && s.basisNow && s.basisNow.turn === s.turn ? s.basisNow.items : []); if (!L.length) return;
   const cite = (/据[:：]\s*([^\n]{1,20})/.exec(String(hidden || '')) || [])[1] || '', keys = L.filter(x => cite.includes(x.tag)).map(x => x.k);
   s.basisUsed = arr(s.basisUsed).concat([{ turn: s.turn, keys }]).slice(-20);
+  try { followArm(s, keys); } catch (_) { /* 无 */ }
 }
+/** R-304 世事的后续（zcode 任务七十七，events 的 follow：几个月后这件事的下文）：正文用上了这件世事，后续排进日程；到月由调度带出来 */
+function followArm(s, keys) { const ym = Math.floor(ymOf(s.clock));
+  for (const k of arr(keys).filter(k => /^ev:/.test(k))) { const t = k.slice(3); const e = arr(EVLIB).flatMap(R => arr(R.events)).find(x => x && x.t === t && arr(x.f).length); if (!e) continue;
+    if (arr(s.followups).some(f => f.ev === t)) continue;
+    s.followups = arr(s.followups).concat(e.f.map(([n, what, who]) => ({ ev: t, due: ym + Math.max(1, num(n) || 1), what, who, bs: e.bs || '' }))).slice(-12); } }
+function followDue(s) { const ym = Math.floor(ymOf(s.clock)); const L = arr(s.followups); const i = L.findIndex(f => f.due <= ym); if (i < 0) return null;
+  const f = L[i]; s.followups = L.filter((_, j) => j !== i).filter(x => ym - x.due <= 6); return f; }
 let ERAVOCAB = []; try { ERAVOCAB = JSON.parse((document.getElementById('eravocab') || {}).textContent || '[]'); if (!Array.isArray(ERAVOCAB)) ERAVOCAB = []; } catch (_) { ERAVOCAB = []; }
 /** 写前先告诉模型这年代没有的口头说法（R-288 考卷：宋、三国、前秦人嘴里「老爷」「您」「掌柜」「客官」「小的」，每局打回好几次，一次重写多等一两分钟） */
 const VOC_COMMON = /会子|交子|乡试|会试|殿试|账房|咱家|抚台|抚巡|藩台|臬台|道台|制台|差役|童生|秀才|举人|进士|老爷|您|掌柜|客官|小的|伙计|师爷|大人|奴才|太太|少爷|小姐|东家|衙役|捕快|知府|知县|巡抚|总督|首辅|内阁|算盘|银票|鸦片|火车|警察|干部|同志|社会|经济|问题|时间|地址|政府|革命|科学|民主|主义|阶级/;
@@ -15726,12 +15736,23 @@ const officialsDue = s => s && s.clock && !(s.offFail != null && s.turn - s.offF
 /** 把新定的人并进名册：同一地方同一职位任期重叠的，名次高的（史料>推断>拟）且旧的还没在正文里出过场才替换；一个人不同时在两处任职 */
 /** R-296 模型自称「史料」的名字要核：名臣表里有、或档案已核实是真人，才盖「史料」章；不然只算推断（原来照模型一句话就盖章，往后再也不改，越传越真） */
 const offVerified = (s, name) => { try { const y = s.clock.y; if (figByName(name, y)) return true; const D = (s.dossiers || {})[name]; return !!(D && D.real === true && !D.doubt); } catch (_) { return false; } };
+/** R-304 州县官任期表（zcode 任务七十五，逐条带书卷出处）：本地本年在任的照表先坐上；表上有的真人，模型把他放到表上那个地方、却不在他任上的年份，不认 */
+const cyCounty = p => { const c = String(p || '').replace(/^.*?(府|州|路)/, ''); return c.length >= 3 ? c.replace(/[县縣]$/, '') : c; };   // 吴县、长洲、江都：一个字的县名带着「县」比
+const cyHere = (s, e) => { const c = cyCounty(e.place), full = String((s.place && s.place.full) || ''); return c.length >= 2 && full.includes(c); };
+function countyNow(s) { const y = s && s.clock && s.clock.y; if (!y) return []; return arr(COUNTY).filter(e => e.from <= y && y <= (e.to || e.from) && cyHere(s, e)); }
+function countyWrong(s, name, place) { const y = s && s.clock && s.clock.y; const L = arr(COUNTY).filter(e => e.name === name); if (!L.length || !y) return false;
+  const ex = Math.min(...L.map(e => num(e.exam) || 9999)); if (y < ex) return true;   // 还没考中就做了官
+  const P = L.filter(e => { const c = cyCounty(e.place); return c.length >= 2 && String(place || '').includes(c); }); return P.length > 0 && !P.some(e => e.from <= y && y <= (e.to || e.from)); }
+function countySeed(s) { const L = countyNow(s); if (!L.length) return; const seen = new Set(arr(s.offices).map(o => o.name + '|' + o.post));
+  const add = L.filter(e => !seen.has(e.name + '|' + e.post)).map(e => ({ post: e.post, place: e.place, name: e.name, since: String(e.from), until: '', src: '史料', trust: true }));
+  if (add.length) mergeOffices(s, add); }
 function mergeOffices(s, list, src0) {
   s.offices = arr(s.offices);
   const said = arr(s.chat).map(c => c.text).join('\n');
   for (const x of arr(list)) {
     if (!x || !x.post || !x.place) continue;
     const name = one(x.name, 10).replace(/某|佚名|不详|无考|失考|^\?+$/g, '').trim(); if (name.length < 2) continue;
+    if (!x.trust && countyWrong(s, name, x.place)) continue;   // R-304 任期表上的真人不在任上的年份，不认（江盈科万历二十年才中进士，十八年写成在吴县理政）
     const o = { post: one(x.post, 16), rank: one(x.rank, 24), superior: one(x.superior, 24), place: one(x.place, 16), name, since: one(x.since, 10), until: one(x.until, 10), src: /史料|史书|确/.test(x.src || '') ? (x.trust === true || offVerified(s, name) ? '史料' : '推断') : /推/.test(x.src || '') ? '推断' : src0 || '拟', basis: one(x.basis, 60), note: one(x.note, 40), at: s.turn };
     const same = s.offices.filter(e => geoStem(e.place) === geoStem(o.place) && e.post === o.post && ofNow(s, e));
     if (same.some(e => e.name === o.name)) { same.filter(e => e.name === o.name).forEach(e => { if ((OF_RANK[o.src] || 0) > (OF_RANK[e.src] || 0)) Object.assign(e, o); }); continue; }
@@ -15781,6 +15802,7 @@ ${R.length ? '【联网查到的资料】\n' + R.map(x => `· 查「${x.q}」：
   return changed;
 }
 async function ensureOfficials0(s) {
+  try { countySeed(s); } catch (_) { /* 无 */ }   // R-304
   s.offRanAt = s.turn;   // 查完留下的「拟」只在下一回再找一次真人，不在同一回里反复重查
   try { await verifyTenures(s); } catch (e) { if (e && e.code === 'cancelled') throw e; }
   const pl = String(geoCenter(s) || ''), y = s.clock.y, yl = s.clock.yearLabel || (y + '年'), pol = s.place.polity || '';
@@ -16654,9 +16676,11 @@ function pushUser(turns, content) {
 }
 /** 写戏：规则 + 账册当第一句，然后是最近的对话，最后是玩家这回说的话；只要正文 */
 /* ========== 大势主线：每个年代按年月铺满的真实历史主线（arcs），每条分几个阶段；主角始终身在其中一条里，每一回都扣着它此刻的阶段写 ========== */
-let ARCS = [], SCENES = [];
+let ARCS = [], SCENES = [], COUNTY = [], OHOOKS = [];
 try { ARCS = JSON.parse(document.getElementById('arcs').textContent || '[]'); } catch (_) { ARCS = []; }
 try { SCENES = JSON.parse(document.getElementById('scenes').textContent || '[]'); } catch (_) { SCENES = []; }   /* R-300 戏型库 */
+try { COUNTY = JSON.parse(document.getElementById('county').textContent || '[]'); } catch (_) { COUNTY = []; }   /* R-304 州县官任期表 */
+try { OHOOKS = JSON.parse(document.getElementById('ohooks').textContent || '[]'); } catch (_) { OHOOKS = []; }   /* R-304 开局难处 */
 const ymA = a => a[0] * 12 + (a[1] || 1);
 /** 主角这个身份看哪一栏：官、兵、商、农、士、贵 */
 function roleKey(s) {
@@ -16708,6 +16732,7 @@ function arcBlock(s, brief) {
     st.factions ? `各方：${st.factions}` : '',
     st.felt && st.felt[k] ? `落到主角这样的人身上：${st.felt[k]}` : '',
     st.pressure ? `眼下压在这地方人身上的事：${st.pressure}` : '',
+    top.here && arr(st.reach).length ? `这一段史书上落到小民头上的事（照身份挑合得上的，不必回回写）：${arr(st.reach).slice(0, 3).map(r => `${r.who}——${r.what}（${r.due}；误了：${r.miss}）`).join('；')}` : '',   // R-304 zcode 任务七十六
     nx ? `下一阶段（书中人不知道，只能写它的前兆）：${nx.name}（${fmt(nx.from)}起）` : ''];
   if (!brief) for (const o of L.slice(1, 3)) lines.push(`同时在进行：${o.a.title}——${(o.st && o.st.name) || ''}${o.here ? '（就在本地）' : ''}`);
   return lines.filter(Boolean).join('\n');
@@ -17274,9 +17299,15 @@ function plotDir(s) {
   if (!L.length) {   /* ② 刚传到、与主线不是同一件的消息：指明这一回它怎么露面 */
     const F = arr(s.newsFresh).filter(x => x && x.text && !(s.mainNow && simText(x.text, s.mainNow.text) >= 0.4));
     if (F.length) { const x = F[F.length - 1]; L.push(`消息露面（${x.st === 1 ? '风闻，市井传言，人数日子会传错、会夸大' : '确报，邸报或官府文书的说法'}：${cut(x.text, 70)}；出在${x.where || '外地'}）：这一回开场就让它露出来——${x.st === 1 ? '茶坊酒肆的闲谈、铺子里的议论、过路客商的话头' : '告示、里正传话、衙门文书、家人的书信'}之一带出来；跟主角相干才往场面里引，不相干就当背景一两句，不许拖过这一回还不露。`); } }
+  try {   /* ②½ R-304 世事的后续到了月份 */ if (!L.length) { const f = followDue(s); if (f) L.push(`前事的下文（上回「${cut(f.ev, 24)}」的后续${f.bs === '推' ? '，照常理推的，不写成史书大事' : ''}）：${f.what}${f.who ? '；出面的是' + f.who + '这一类人' : ''}。只写这件事走到了这一步，主角怎么应对照玩家写。`); } } catch (_) { /* 无 */ }
   try {   /* ③ 议程一掷 */
     const cand = Object.entries(s.people || {}).filter(([k, v]) => v && !v.dead && (v.goal || v.plan) && k && k.length >= 2).slice(0, 6);
     for (const [k, v] of cand) if (seeded(ym * 131 + [...k].reduce((h, c) => h + c.charCodeAt(0), 0) * 7 + (s.turn || 0) * 7) < ((s.turn || 0) - (num(P.lastHit) || 0) >= 3 ? 1 : 0.25)) {   /* R-300 原来一成二，几乎从不发；三回没动静就让第一个有盘算的人必走一步 */ L.push(`议程到了：${k}照自己的盘算（${cut(v.plan || v.goal || '', 26)}）主动走一步，由他起头；做的事合他的身份与权限，他只照他听得见的消息行事（【这几天传到此地的消息】之外的他不知道）。`); break; }
+  } catch (_) { /* 无 */ }
+  try {   /* ④ R-304 主线落到身边：两回没动静、主角就在这条主线的地面上，史书里这一段落到小民头上的事找一件来（zcode 任务七十六，逐条带出处） */
+    if (!L.length && (s.turn || 0) - (num(P.lastHit) || 0) >= 2) { const A = arcsNow(s)[0], R = A && A.here && A.st ? arr(A.st.reach) : [];
+      const fresh = R.filter(r => r && r.what && !arr(P.reachUsed).includes(r.what)); const r = fresh[(s.turn || 0) % Math.max(1, fresh.length)];
+      if (r) { P.reachUsed = arr(P.reachUsed).concat([r.what]).slice(-30); L.push(`主线落到身边（${A.a.title}·${A.st.name || ''}，史书有据：${cut(r.src, 40)}）：${r.who}这一类人眼下要面对的——${r.what}；期限：${r.due}；误了：${r.miss}。照主角此刻的身份和所在，让这件事以合情理的样子到他眼前（告示、差役、邻里、东家、行情），由真管这事的人带来，不另编名目；主角怎么应对照玩家写。`); } }
   } catch (_) { /* 无 */ }
   if (!L.length) return '';
   const sig = L.map(x => /^议程/.test(x) ? x.slice(0, 16) + '@' + ym : x.slice(0, 16)).join('|');   // 议程按月记：同一人下个月还能再走一步（审查改：原来走过一回就永远不再动）
@@ -17949,6 +17980,13 @@ function ledgerInput(s, said, story, hidden, span, ruling) {
   return ledgerRules(s, TOPIC_TXT) + '\n\n' + blocks(s) + (mf ? '\n\n' + mf : '') + (el ? `\n【按史料，本年年号纪年为「${el}」；若本局君主或年号已被改写，照本局】` : '') + (ruling ? '\n\n' + rulingText(ruling) : '') + '\n\n' + ((ruling && ruling.lookTxt) || ledgerLookup(s, [], said)) + `\n\n【玩家这回说】${String(said || '').trim() || '（没说话，照常过日子）'}${SPANS[span] ? '（这一回要过' + SPANS[span] + '）' : ''}\n\n【这一回的正文】\n${story}${hidden ? '\n\n【幕后】' + hidden : ''}\n\n照规则记账、核史实，只输出那一个 JSON 对象。`;
 }
 const customBlock = c => c ? `\n【玩家自己定的开局设定（照办，一处都不能改；没填的由你按史实补全；某项与史实对不上——比如那年那地没有这个官职——就取最接近的真实安排，并在开场里自然地交代）】\n${c}\n` : '';
+/** R-304 开局时主角身上本来就压着的一件难处（zcode 任务七十九，照年代与身份挑）：写成他处境的一部分，不派人上门、不替他定怎么办 */
+function openHook(sentence, y) { const t = String(sentence || ''), Y = num(y); if (!arr(OHOOKS).length || Y == null) return null;
+  const L = OHOOKS.filter(h => h.range && Y >= h.range[0] && Y <= h.range[1] && (!arr(h.roles).length || arr(h.roles).some(r => t.includes(r))));
+  return L.length ? L[Math.abs(strHash(t)) % L.length] : null; }
+function openHookLine(sentence) { let y = null; try { y = S && S.clock ? S.clock.y : null; } catch (_) { y = null; } if (y == null) { const m = /(\d{3,4})\s*年/.exec(String(sentence || '')); if (m) y = +m[1]; }
+  const h = openHook(sentence, y); if (!h) return '';
+  return `\n【主角眼下自己身上的难处（程序照年代与身份备的，写进他的处境；不另派人上门，不替他定怎么办）】${h.what}${h.deadline ? '（限' + h.deadline + '天）' : ''}${h.secret ? '；他还不知道的：' + h.secret : ''}`; }
 function openingStoryInput(sentence, sys, custom, mat) {
   return (sys ? '' : storyRules()) + (mat ? '\n\n' + mat : openingHist(sentence)) + `
 
@@ -17957,7 +17995,7 @@ function openingStoryInput(sentence, sys, custom, mat) {
 然后写开场，分两段来：
 一、先交代（一段，五到八句，平实的叙述，像历史小说的开篇，不是履历表）：何年何月何日（年号纪年与农历月日）；此刻的天下——谁在位、谁当权、眼下正在发生的大事（只写此刻已经发生、当时人知道的；不预告将来）（照上面的史料，写真名真事，让人一读就知道自己站在历史的哪个关口）；本地此时的光景；你是谁（姓名、年纪、出身、身份）、家里有谁、靠什么立身。
 二、再进场面：一个具体的时辰、一处具体的地方，身边的人在说话做事。烈度照【这一回的烈度】——平常年景就从平常日子里的一件正经事写起（公事、营生、学业、家事、此时的政局风气与制度落在这个人身上的样子），天下大事只是远远传来的消息、政令、物价；只有史料里此时此地真在战乱中，才写兵戈。不要拿家产清点、雇工民夫、算账讨债开场，也不要凭空塞进乱兵、盗匪、命案、急报这类祸事。
-停在主角平常日子里的一个场面上，让人看得出此刻的大势落在这个人身上是什么样子（物价、风声、人心、他自己的处境）。开场不加戏：出场的只有他身边本来就有的人（家人、邻里、同僚、东家、仆役），史书真人的事只写史料里有的，记载之间的空白照常理平平常常地补，不添史料没有的冲突、奇遇、名人往来，不给他一个比记载更显赫或更贴近大事的身份。开场不安排人来给主角派差事、托他办事、报急事，也不替他定下要去做什么——头一步做什么，由玩家自己决定。`;
+停在主角平常日子里的一个场面上，让人看得出此刻的大势落在这个人身上是什么样子（物价、风声、人心、他自己的处境）。开场不加戏：出场的只有他身边本来就有的人（家人、邻里、同僚、东家、仆役），史书真人的事只写史料里有的，记载之间的空白照常理平平常常地补，不添史料没有的冲突、奇遇、名人往来，不给他一个比记载更显赫或更贴近大事的身份。开场不安排人来给主角派差事、托他办事、报急事，也不替他定下要去做什么——头一步做什么，由玩家自己决定。${openHookLine(sentence)}`;
 }
 function openingLedgerInput(sentence, story, hidden, custom, setting) {
   return ledgerRules() + `
