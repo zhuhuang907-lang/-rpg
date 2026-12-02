@@ -164,6 +164,7 @@ start ai.js && {
   run "戏线（R-299）：常年两条戏线、四折推进进本回必写、写到人才算、了局先掷后记账、局面页看得见" 120 env PLAY="$ROOT/web/play.html" node r299.js
   run "剧情要有劲（R-300）：平常年景有人争、结尾留钩子、家里事找上门、破绽最多顺延两回、戏型库接进材料、戏线要真出场、君主也有对头家事、议程三回必走一步" 120 env PLAY="$ROOT/web/play.html" node r300.js
   run "叙事别僵直与错账（R-301）：没办成不记办成、成不了不算了结、想买不扣钱、删存档不误清、叛乱不播两遍、人物当面问不算摆选项、审稿查收拾干净、深色卡片" 120 env PLAY="$ROOT/web/play.html" node r301.js
+  run "问题总汇核实后修（R-303）：花钱在留底子之后扣、开局点停下真停、奏准的方略扣钱、提醒第九件起折起来看得到、战线去重不串名" 120 env PLAY="$ROOT/web/play.html" node r303.js
   run "开局物价照底账：纺织月收入不丢、别区的价不当本地载值、底账另折本位不把 AI 给的再除一千（R-256 补、R-273）" 120 env PLAY="$ROOT/web/play.html" node r256.js
   run "临阵出的主意算进仗里、据城守门不再回回大败、正文胜负跟程序对不上打回重写（R-257）" 120 env PLAY="$ROOT/web/play.html" node r257.js
   run "看到的就是做好的：真人照史死、别名认真人、志向固定、军务页兵种内置（R-258）" 120 env PLAY="$ROOT/web/play.html" node r258.js
