@@ -9,7 +9,7 @@ const path = require('path');
   await p.goto('file://' + play); await p.waitForFunction(() => typeof FIGLIB !== 'undefined' && Array.isArray(FIGLIB));
   const r = await p.evaluate(() => {
     const bad = [];
-    for (const era of ['wudai', 'ming', 'qing', 'song', 'jin16']) {
+    for (const era of ['wudai', 'ming', 'qing', 'song', 'jin16', 'sanguo', 'nanbei', 'suitang', 'tangmo']) {
       const E = FIGLIB.find(x => x.era === era || x.id === era); const P = E ? (E.people || E.p || []) : [];
       const n = P.filter(f => f.wa).length; if (n < 40) bad.push(era + ' 有所图的名臣只有 ' + n + ' 位');
       for (const f of P) for (const k of ['wa', 'se', 'lv']) if (f[k] && (/^推[:：]/.test(f[k]) || /某|待查/.test(f[k]))) bad.push(era + ' ' + f.n + ' 的' + k + ' 带了内部标记或含糊字：' + f[k]);
