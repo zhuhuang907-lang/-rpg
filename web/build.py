@@ -55,7 +55,7 @@ for f in sorted((here / 'tenure').glob('*.json')):
         print('skip', f.name, e)
 # R-304 开局时主角自己的难处（zcode 任务七十九）：web/hooks/opening.json
 try:
-    ohooks_js = json.dumps([h for h in json.load(open(here / 'hooks' / 'opening.json', encoding='utf8')).get('hooks', []) if h.get('what') and h.get('range')], ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/') if (here / 'hooks' / 'opening.json').exists() else '[]'
+    ohooks_js = json.dumps([h for h in (lambda h: h if isinstance(h, list) else h.get('hooks', []))(json.load(open(here / 'hooks' / 'opening.json', encoding='utf8'))) if h.get('what') and h.get('range')], ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/') if (here / 'hooks' / 'opening.json').exists() else '[]'
 except Exception as e:
     print('skip opening hooks', e); ohooks_js = '[]'
 # R-304 州县官任期表（zcode 任务七十五）：web/tenure/county-*.json 是一条条任次，不是年表包，单独嵌；年表包循环里跳过

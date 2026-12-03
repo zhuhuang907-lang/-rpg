@@ -8,6 +8,9 @@ const path = require('path');
   await p.goto('file://' + play); await p.waitForFunction(() => typeof eventsNow === 'function');
   const r = await p.evaluate(() => {
     const bad = [];
+    /* 整合 zcode 交活的把关（R-307）：开局难处库真进了页面；每个世事文件都有年份范围（没范围的整文件在哪个年代都挑不到） */
+    if (arr(OHOOKS).length < 50) bad.push('开局难处库没进页面：' + arr(OHOOKS).length);
+    const noRange = EVLIB.filter(R => !R || !Array.isArray(R.range)).map(R => R && R.id); if (noRange.length) bad.push('世事文件没有年份范围（整文件挑不到）：' + noRange.join('、'));
     S = newSave({ name: '孙二', gender: '男', age: 28, role: '佃户', gregorianYear: 1100, month: 4, day: 15, place: '开封府祥符县', polity: '宋', real: false });
     const all = eventsNow(JSON.parse(JSON.stringify(S)), 99); if (all.length < 4) return ['这个开局的世事太少，测不了：' + all.length];
     const seen = []; let rep = 0;
