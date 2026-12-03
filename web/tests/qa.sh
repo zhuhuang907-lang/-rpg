@@ -176,6 +176,7 @@ start ai.js && {
   run "Claude 接手的任务八十四（R-308）：数据文件坏了打包要停并报文件名、不认识的占位符也停、打印各段大小" 300 env ROOT="$ROOT" node r312.js
   run "Claude 接手的任务七十八（R-304、R-308）：五代、明、清、两宋、十六国各四十位以上名臣有所图，推字标记不进写戏材料" 90 env PLAY="$ROOT/web/play.html" node r313.js
   run "Claude 接手的任务八十五（R-305、R-308）：两宋明清唐大事各三十条落到小民身上，时局里带上" 90 env PLAY="$ROOT/web/play.html" node r314.js
+  run "兵制表接进皇帝立国势（R-282、R-308）：洪武三年兵马合计到百万、京营在南京、名目兵数照表、模型只填统兵官" 120 env PLAY="$ROOT/web/play.html" node r315.js
   run "成本闸（R-306）：开局以外平均每回压在 0.18 以内、超支下一回自动降快型号、高峰后台缓跑不丢、设置页有那句（任务八十六）" 120 env PLAY="$ROOT/web/play.html" node r306.js
   run "开局物价照底账：纺织月收入不丢、别区的价不当本地载值、底账另折本位不把 AI 给的再除一千（R-256 补、R-273）" 120 env PLAY="$ROOT/web/play.html" node r256.js
   run "临阵出的主意算进仗里、据城守门不再回回大败、正文胜负跟程序对不上打回重写（R-257）" 120 env PLAY="$ROOT/web/play.html" node r257.js

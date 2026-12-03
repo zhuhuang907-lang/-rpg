@@ -22,7 +22,7 @@ compact = json.dumps([[y, lens, leap] for y, _jd, lens, leap in cal], separators
 hist = []
 acts_pending = []
 for f in sorted((here / 'history').glob('*.json')):
-    if f.name in ('polities.json', 'acts-wudai.json', 'wudai-houses.json', 'milsys.json'): continue   # milsys.json 兵制表（任务六十三）页面还没接上，单独留着不当史事包   # 政权总表、史事执行条目、王室世系单独嵌（下面 pollist、acts、houses）
+    if f.name in ('polities.json', 'acts-wudai.json', 'wudai-houses.json', 'milsys.json'): continue   # milsys.json 兵制表单独嵌（下面 milsys_js），不当史事包   # 政权总表、史事执行条目、王室世系单独嵌（下面 pollist、acts、houses）
     try:
         h = json.load(open(f, encoding='utf8'))
         if isinstance(h, list):
@@ -245,6 +245,11 @@ for f in sorted((here / 'inst').glob('*.json')):
     except Exception as e:
         skip('skip inst', f.name, e)
 inst_js = json.dumps(inst, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+# 兵制表（任务六十三，R-282、R-308）：各朝各段的编成、驻地、实有兵数；皇帝立国势时程序照它定兵马，模型只填统兵官的名字
+try:
+    milsys_js = json.dumps([{k: x.get(k) for k in ('dyn', 'from', 'to', 'sys', 'total', 'units')} for x in json.load(open(here / 'history' / 'milsys.json', encoding='utf8'))], ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+except Exception as e:
+    skip('skip history/milsys.json', e); milsys_js = '[]'
 # 大势主线：web/arcs/*.json（每个年代按年月铺满的真实历史主线，分阶段）
 arcs = []
 for f in sorted((here / 'arcs').glob('*.json')):
@@ -296,7 +301,7 @@ atlas_core, atlas_e1820, atlas_e1911, atlas_coast = atlas_rd('core.json'), atlas
 import hashlib, re, datetime
 SRC = (here / 'game.src.html').read_text(encoding='utf8')   # 源文件只读一次
 face_js = (here / 'face.js').read_text(encoding='utf8') if (here / 'face.js').exists() else ''
-src_all = SRC + face_js + hist_js + tenure_js + court_js + eravocab_js + roles_js + pollist_js + acts_js + houses_js + evlib_js + figlib_js + offlib_js + presetlib_js + placenames_js + ties_js + inst_js + arcs_js + geo_js + terr_js + atlas_js + atlas_core + atlas_e1820 + atlas_e1911 + atlas_coast + vocab
+src_all = SRC + milsys_js + face_js + hist_js + tenure_js + court_js + eravocab_js + roles_js + pollist_js + acts_js + houses_js + evlib_js + figlib_js + offlib_js + presetlib_js + placenames_js + ties_js + inst_js + arcs_js + geo_js + terr_js + atlas_js + atlas_core + atlas_e1820 + atlas_e1911 + atlas_coast + vocab
 digest = hashlib.sha1(src_all.encode('utf8')).hexdigest()[:12]
 api = int(re.search(r'const API_VER = (\d+)', (here.parent / 'rpg-kernel/server.js').read_text(encoding='utf8')).group(1))
 vfile = here.parent / 'rpg-kernel/public/version.json'
@@ -311,7 +316,7 @@ import base64, shutil
 _vd = here / 'vendor'
 glcss = (_vd / 'maplibre-gl.min.css').read_text(encoding='utf8').replace('</', '<\\/') if (_vd / 'maplibre-gl.min.css').exists() else ''
 glglyph = json.dumps({f.stem: base64.b64encode(f.read_bytes()).decode() for f in sorted((_vd / 'glyphs').glob('*.pbf'))}) if (_vd / 'glyphs').exists() else '{}'
-body = SRC.replace('__BUILD__', build).replace('__CAL__', compact).replace('__HIST__', hist_js).replace('__TENURE__', tenure_js).replace('__COURT__', court_js).replace('__ERAVOCAB__', eravocab_js).replace('__ROLESLIB__', roles_js).replace('__POLLIST__', pollist_js).replace('__ACTS__', acts_js).replace('__HOUSES__', houses_js).replace('__EVLIB__', evlib_js).replace('__FIGLIB__', figlib_js).replace('__OFFLIB__', offlib_js).replace('__PRESETLIB__', presetlib_js).replace('__PLACENAMES__', placenames_js).replace('__TIES__', ties_js).replace('__VOCAB__', vocab.replace('</', '<\\/')).replace('__INSTLIB__', inst_js).replace('__ARCS__', arcs_js).replace('__SCENES__', scenes_js).replace('__COUNTY__', county_js).replace('__OHOOKS__', ohooks_js).replace('__GEO__', geo_js).replace('__TERRAIN__', terr_js).replace('__ATLAS_CORE__', atlas_core).replace('__ATLAS_E1820__', atlas_e1820).replace('__ATLAS_E1911__', atlas_e1911).replace('__ATLAS_COAST__', atlas_coast).replace('__ATLAS_JS__', atlas_js).replace('/*__FACE__*/', face_js).replace('/*__GLCSS__*/', glcss).replace('__GLGLYPH__', glglyph)
+body = SRC.replace('__BUILD__', build).replace('__CAL__', compact).replace('__HIST__', hist_js).replace('__TENURE__', tenure_js).replace('__COURT__', court_js).replace('__ERAVOCAB__', eravocab_js).replace('__ROLESLIB__', roles_js).replace('__POLLIST__', pollist_js).replace('__ACTS__', acts_js).replace('__HOUSES__', houses_js).replace('__EVLIB__', evlib_js).replace('__FIGLIB__', figlib_js).replace('__OFFLIB__', offlib_js).replace('__PRESETLIB__', presetlib_js).replace('__PLACENAMES__', placenames_js).replace('__TIES__', ties_js).replace('__VOCAB__', vocab.replace('</', '<\\/')).replace('__INSTLIB__', inst_js).replace('__ARCS__', arcs_js).replace('__MILSYS__', milsys_js).replace('__SCENES__', scenes_js).replace('__COUNTY__', county_js).replace('__OHOOKS__', ohooks_js).replace('__GEO__', geo_js).replace('__TERRAIN__', terr_js).replace('__ATLAS_CORE__', atlas_core).replace('__ATLAS_E1820__', atlas_e1820).replace('__ATLAS_E1911__', atlas_e1911).replace('__ATLAS_COAST__', atlas_coast).replace('__ATLAS_JS__', atlas_js).replace('/*__FACE__*/', face_js).replace('/*__GLCSS__*/', glcss).replace('__GLGLYPH__', glglyph)
 _toks = set(re.findall(r"replace\('(?:/\*)?(__[A-Z0-9_]+__)", pathlib.Path(__file__).read_text(encoding='utf8')))
 _left = sorted(t for t in _toks if t in body)   # 该替换的占位符还留着（数据没接上）
 _unk = sorted(set(re.findall(r'__[A-Z][A-Z0-9_]*__', SRC)) - _toks - {'__NOEDITSECTION__'})   # 源码里有、打包脚本不认识的占位符
