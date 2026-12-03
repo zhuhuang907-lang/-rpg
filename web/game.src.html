@@ -1285,6 +1285,7 @@ function migrate(s) {
     s.nmScrub = 1;
   }
   try { fixShiNames(s); } catch (_) { /* 起不成名就照旧 */ }
+  if (s && s.v == null && Array.isArray(s.chat) && s.chat.length && s.protagonist) s.v = 2;   /* R-308：版本号丢了、但有对话和主角的，是新版存档，不当旧档重建（重建会清空对话） */
   if (s.v >= 2) {
     for (const k of ['deeds', 'powers', 'territory', 'forces', 'chronicle', 'summaries', 'orders', 'gmNotes', 'history', 'statusLog', 'prices']) if (!Array.isArray(s[k])) s[k] = [];
     if (!s.money) s.money = { unit: '', cash: null, hist: [] };
@@ -15780,7 +15781,7 @@ function countyWrong(s, name, place) { const y = s && s.clock && s.clock.y; cons
   const ex = Math.min(...L.map(e => num(e.exam) || 9999)); if (y < ex) return true;   // 还没考中就做了官
   const P = L.filter(e => { const c = cyCounty(e.place); return c.length >= 2 && String(place || '').includes(c); }); return P.length > 0 && !P.some(e => e.from <= y && y <= (e.to || e.from)); }
 function countySeed(s) { const L = countyNow(s); if (!L.length) return; const seen = new Set(arr(s.offices).map(o => o.name + '|' + o.post));
-  const add = L.filter(e => !seen.has(e.name + '|' + e.post)).map(e => ({ post: e.post, place: e.place, name: e.name, since: String(e.from), until: '', src: '史料', trust: true }));
+  const add = L.filter(e => !seen.has(e.name + '|' + e.post)).map(e => ({ post: e.post, place: e.place, name: e.name, since: String(e.from), until: '', src: e.ap ? '推算' : '史料', trust: true }));   /* R-308：任期表上写「约」「待核」的不盖史料章（人照表坐上，标推算） */
   if (add.length) mergeOffices(s, add); }
 function mergeOffices(s, list, src0) {
   s.offices = arr(s.offices);
@@ -17336,14 +17337,14 @@ function plotDir(s) {
     const F = arr(s.newsFresh).filter(x => x && x.text && !(s.mainNow && simText(x.text, s.mainNow.text) >= 0.4));
     if (F.length) { const x = F[F.length - 1]; L.push(`消息露面（${x.st === 1 ? '风闻，市井传言，人数日子会传错、会夸大' : '确报，邸报或官府文书的说法'}：${cut(x.text, 70)}；出在${x.where || '外地'}）：这一回开场就让它露出来——${x.st === 1 ? '茶坊酒肆的闲谈、铺子里的议论、过路客商的话头' : '告示、里正传话、衙门文书、家人的书信'}之一带出来；跟主角相干才往场面里引，不相干就当背景一两句，不许拖过这一回还不露。`); } }
   try {   /* ②½ R-304 世事的后续到了月份 */ if (!L.length) { const f = followDue(s); if (f) L.push(`前事的下文（上回「${cut(f.ev, 24)}」的后续${f.bs === '推' ? '，照常理推的，不写成史书大事' : ''}）：${f.what}${f.who ? '；出面的是' + f.who + '这一类人' : ''}。只写这件事走到了这一步，主角怎么应对照玩家写。`); } } catch (_) { /* 无 */ }
-  try {   /* ③ 议程一掷 */
-    const cand = Object.entries(s.people || {}).filter(([k, v]) => v && !v.dead && (v.goal || v.plan) && k && k.length >= 2).slice(0, 6);
-    for (const [k, v] of cand) if (seeded(ym * 131 + [...k].reduce((h, c) => h + c.charCodeAt(0), 0) * 7 + (s.turn || 0) * 7) < ((s.turn || 0) - (num(P.lastHit) || 0) >= 3 ? 1 : 0.25)) {   /* R-300 原来一成二，几乎从不发；三回没动静就让第一个有盘算的人必走一步 */ L.push(`议程到了：${k}照自己的盘算（${cut(v.plan || v.goal || '', 26)}）主动走一步，由他起头；做的事合他的身份与权限，他只照他听得见的消息行事（【这几天传到此地的消息】之外的他不知道）。`); break; }
-  } catch (_) { /* 无 */ }
-  try {   /* ④ R-304 主线落到身边：两回没动静、主角就在这条主线的地面上，史书里这一段落到小民头上的事找一件来（zcode 任务七十六，逐条带出处） */
+  try {   /* ④ R-304 主线落到身边（R-308：挪到议程之前竞逐，不再只在恰好两回没动静时才轮得到）：两回没动静、主角就在这条主线的地面上，史书里这一段落到小民头上的事找一件来（zcode 任务七十六，逐条带出处） */
     if (!L.length && (s.turn || 0) - (num(P.lastHit) || 0) >= 2) { const A = arcsNow(s)[0], R = A && A.here && A.st ? arr(A.st.reach) : [];
       const fresh = R.filter(r => r && r.what && !arr(P.reachUsed).includes(r.what)); const r = fresh[(s.turn || 0) % Math.max(1, fresh.length)];
       if (r) { P.reachUsed = arr(P.reachUsed).concat([r.what]).slice(-30); L.push(`主线落到身边（${A.a.title}·${A.st.name || ''}，史书有据：${cut(r.src, 40)}）：${r.who}这一类人眼下要面对的——${r.what}；期限：${r.due}；误了：${r.miss}。照主角此刻的身份和所在，让这件事以合情理的样子到他眼前（告示、差役、邻里、东家、行情），由真管这事的人带来，不另编名目；主角怎么应对照玩家写。`); } }
+  } catch (_) { /* 无 */ }
+  try {   /* ③ 议程一掷 */
+    const cand = Object.entries(s.people || {}).filter(([k, v]) => v && !v.dead && (v.goal || v.plan) && k && k.length >= 2).slice(0, 6);
+    for (const [k, v] of cand) if (seeded(ym * 131 + [...k].reduce((h, c) => h + c.charCodeAt(0), 0) * 7 + (s.turn || 0) * 7) < ((s.turn || 0) - (num(P.lastHit) || 0) >= 3 ? 1 : 0.25)) {   /* R-300 原来一成二，几乎从不发；三回没动静就让第一个有盘算的人必走一步 */ L.push(`议程到了：${k}照自己的盘算（${cut(v.plan || v.goal || '', 26)}）主动走一步，由他起头；做的事合他的身份与权限，他只照他听得见的消息行事（【这几天传到此地的消息】之外的他不知道）。`); break; }
   } catch (_) { /* 无 */ }
   if (!L.length) return '';
   const sig = L.map(x => /^议程/.test(x) ? x.slice(0, 16) + '@' + ym : x.slice(0, 16)).join('|');   // 议程按月记：同一人下个月还能再走一步（审查改：原来走过一回就永远不再动）
@@ -20984,7 +20985,7 @@ document.addEventListener('click', async e => {
     KEYSAVING = ''; render(); return;
   }
   if (t.id === 'bUndo' && S && !BUSY) { const J = await SDB.get('prev:' + S.id); const m = $('#updMsg'); if (!J) { if (m) m.textContent = '没有上一回的底子可回'; return; } try { const o = migrate(JSON.parse(J)); o.updatedAt = Date.now(); S = o; await store.save(S); await SDB.del('prev:' + S.id); VIEW = 'game'; TAB = 'board'; ERRMSG = ''; render(); } catch (e) { if (m) m.textContent = '回不去：' + (e.message || e); } return; }
-  if (t.id === 'bSaveExport' && S) { const J = saveJSON(S), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([J], { type: 'application/json' })); a.download = `历史模拟-${S.protagonist.name}-第${S.turn}回.json`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); const m = $('#updMsg'); if (m) m.textContent = '存档文件已导出（' + Math.round(J.length / 1024) + 'KB）'; return; }   // R-265：存档能导出导入，浏览器存储满了、换电脑都不丢
+  if (t.id === 'bSaveExport' && S) { const J = saveJSON(S), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([J], { type: 'application/json' })); a.download = `历史模拟-${S.protagonist.name}-第${S.turn}回-${String(S.id || '').slice(-6)}-${BUILD}.json`;   /* R-308：文件名带存档编号后六位和版本 */ document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); const m = $('#updMsg'); if (m) m.textContent = '存档文件已导出（' + Math.round(J.length / 1024) + 'KB）'; return; }   // R-265：存档能导出导入，浏览器存储满了、换电脑都不丢
   if (t.id === 'bReport') { exportReport().catch(e => { const m = $('#updMsg'); if (m) m.textContent = '没导出来：' + (e.message || e); }); return; }
   if (t.id === 'bUpdCheck') {
     t.disabled = true; t.textContent = '查更新中…（最多一两分钟）';

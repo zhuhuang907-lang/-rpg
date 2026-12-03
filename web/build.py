@@ -64,7 +64,11 @@ for f in sorted((here / 'tenure').glob('county-*.json')):
     try:
         for x in json.load(open(f, encoding='utf8')):
             if x.get('name') and x.get('post') and x.get('place') and isinstance(x.get('from'), int):
-                county.append({k: x.get(k) for k in ('name', 'post', 'place', 'from', 'to', 'exam')})
+                c = {k: x.get(k) for k in ('name', 'post', 'place', 'from', 'to', 'exam')}
+                m = re.match(r'^([^（(]+)[（(]([^）)]*)[）)]$', c['name'].strip())   # 「于成龙（汉军）」：名字去括号，括号里的另存（R-308）
+                if m: c['name'], c['al'] = m.group(1).strip(), m.group(2).strip()
+                if re.search(r'约|待核|待考|不详', str(x.get('note') or '') + str(x.get('src') or '')): c['ap'] = 1   # 起止是推的：进游戏标推算、不盖史料章（R-308）
+                county.append(c)
     except Exception as e:
         print('skip county', f.name, e)
 county_js = json.dumps(county, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
@@ -261,7 +265,12 @@ if geo_p.exists() and fix_p.exists():
             nm, lon, lat, spans = f.get('name'), f.get('lon'), f.get('lat'), f.get('spans')
             if not nm or spans is None: continue
             hit = [r for r in _rows if r[0] == nm and (lon is None or abs(r[5] / 1e4 - lon) < 0.1) and (lat is None or abs(r[6] / 1e4 - lat) < 0.1)]
-            if not hit: continue
+            if not hit and lon is not None and lat is not None:   # 表里没有这个名字（改名，如后梁大安府）：照同址的行复制一行改名补上（R-308）
+                near = [r for r in _rows if abs(r[5] / 1e4 - lon) < 0.1 and abs(r[6] / 1e4 - lat) < 0.1]
+                if near:
+                    for a0, b0 in spans: r2 = list(near[0]); r2[0], r2[3], r2[4] = nm, int(a0), int(b0); _rows.append(r2)
+                    _n += 1; continue
+            if not hit: print('geo_fix 没对上', nm); continue
             for r in hit: _rows.remove(r)
             for a0, b0 in spans:
                 r2 = list(hit[0]); r2[3], r2[4] = int(a0), int(b0); _rows.append(r2)
