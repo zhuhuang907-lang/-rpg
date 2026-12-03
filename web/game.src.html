@@ -372,7 +372,9 @@ textarea{resize:vertical}
 const $ = s => document.querySelector(s);
 // 显示时：坏值（NaN、undefined、[object Object]）一律不显示
 const BADV = /^(NaN|undefined|null|\[object Object\]|Infinity|-Infinity)$/;
-const esc = s => (s && typeof s === 'object' && !Array.isArray(s) ? '' : BADV.test(String(s ?? '')) ? '' : String(s ?? '')).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = s => (s && typeof s === 'object' && !Array.isArray(s) ? '' : BADV.test(String(s ?? '')) ? '' : String(s ?? '')).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // R-308：单引号也转
+/* R-308：编号用毫秒数会撞（同一毫秒连生两个）：后面接一个自增序号 */
+let UID_N = 0; const uidT = () => Date.now().toString(36) + (UID_N = (UID_N + 1) % 1296).toString(36).padStart(2, '0');
 const cut = (s, n) => { const t = String(s ?? '').replace(/[ \t]+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '……' : t; };
 const one = (s, n) => { if (typeof s === 'number' && !Number.isFinite(s)) return ''; const t = String(s && typeof s === 'object' ? (Array.isArray(s) ? s.filter(x => x != null && typeof x !== 'object').join('、') : (s.name ?? s.text ?? s.value ?? s.what ?? '')) : (s ?? '')).replace(/\s+/g, ' '); return BADV.test(t.trim()) ? '' : cut(t, n); };   // AI 偶尔把字段写成对象：取里面的名字或文字，不显示 [object Object]
 const arr = v => (Array.isArray(v) ? v : []);
@@ -971,13 +973,14 @@ function localSample(input, opts = {}) {
         if (stopped) { api('/api/llm-stop', { job }).catch(() => {}); return; }
         opts.onJob && opts.onJob(job);
       }
-      let last = '', miss = 0, restarts = 0;
+      let last = '', miss = 0, restarts = 0, moved = Date.now();
       for (;;) {
         await new Promise(res => setTimeout(res, 700));
         if (stopped) return;
+        if (Date.now() - moved > 600000) { stopped = true; api('/api/llm-stop', { job }).catch(() => {}); return reject({ code: 'local', message: '游戏服务十分钟没有动静，这一步没写成（超时）' }); }   // R-308：总超时，不让回合一直卡着
         // 偶尔一次没问到（电脑卡了一下）不算失败：连着二十来次（约半分钟）都问不到才报
         let j; try { j = await api('/api/llm-job', { job }); miss = 0; } catch (_) { if (++miss < 40) continue; return reject({ code: 'local', message: SERVER_GONE }); }
-        if (j.text && j.text !== last) { last = j.text; opts.onText && opts.onText({ text: last, delta: '' }); }
+        if (j.text && j.text !== last) { last = j.text; moved = Date.now(); opts.onText && opts.onText({ text: last, delta: '' }); }
         if (j.status === 'done') return resolve({ text: j.text, truncated: !!j.truncated, usage: j.usage || null, model: j.model || '' });
         // 游戏服务半路重启过（任务丢了）：重新发一次，不让这一回作废
         if (!j.ok && /不存在|过期/.test(j.why || '') && restarts < 2) { restarts++; const r2 = await api('/api/llm-start', { messages, system: opts.system || '', maxTokens: opts.maxTokens || 8000, json: opts.json !== false, temperature: opts.temperature, thinking: !!opts.thinking, fast: !!opts.fast, provider: opts.provider || '' }).catch(() => null); if (r2 && r2.ok) { job = r2.job; opts.onJob && opts.onJob(job); continue; } }
@@ -1917,7 +1920,8 @@ async function callClaude(input, onReply, extra, tier) {
     /* DeepSeek 出错（不是玩家停下、不是没填 Key）而 GLM 有 Key：换 GLM 再来一次（R-189；以前只有 GLM 出错退回 DeepSeek，反过来没有） */
     if (DSM() && glmUsable() && !glmTried && !(e && (e.code === 'cancelled' || e.code === 'no_key')) && !(TURN && TURN.signal.aborted && !det)) {
       noteErr('DeepSeek 没成，改由 GLM', (kind || '') + '：' + String((e && e.message) || e).slice(0, 200)); CTL = new AbortController(); if (TURN && !det) { const c = CTL; TURN.signal.addEventListener('abort', () => c.abort(), { once: true }); }
-      const r3 = await SAMPLE(input, { ...opts, ...(extra || {}), provider: 'glm', fast: false, signal: CTL.signal, onText: onReply ? ({ text }) => onReply(plain ? showText(text) : partial(text)) : undefined });
+      let r3; try { r3 = await SAMPLE(input, { ...opts, ...(extra || {}), provider: 'glm', fast: false, signal: CTL.signal, onText: onReply ? ({ text }) => onReply(plain ? showText(text) : partial(text)) : undefined }); }
+      catch (e3) { if (e3 && e3.code === 'cancelled') throw e3; throw { ...(e3 || {}), message: `DeepSeek 没成（${String((e && e.message) || (e && e.code) || e).slice(0, 120)}）；改用 GLM 也没成（${String((e3 && e3.message) || (e3 && e3.code) || e3).slice(0, 120)}）` }; }   // R-308：两边的原因都留着，不吞掉第一个
       logRaw(kind + '（改 GLM）', r3 && r3.text, r3 && r3.truncated); costNote(kind + '（改 GLM）', r3, false, 'glm', turnAt); return r3;
     }
     throw e;
@@ -3672,7 +3676,7 @@ ${libFacts(s, ['military', 'ranks'])}
 只输出一个 JSON 对象：{"types":[{"name":"","unit":"","desc":"两三句：怎么编、使什么兵器、怎么打、史上的战绩","size":null,"pay":null,"grain":null,"months":null,"basis":"人数、饷、粮的出处","atk":null,"def":null,"shock":null,"org":null,"mob":null,"judge":"攻守等的评估依据"}]}`, null, { maxTokens: 3500, temperature: 0.1, kind: '研读', detached: true });
   const d = parseJSON(text);
   const cl = (v, a, b, df) => { const n = num(v); return n == null ? df : Math.max(a, Math.min(b, n)); };
-  return arr(d && d.types).filter(x => x && x.name && ['size', 'pay', 'grain', 'atk', 'def'].every(k => num(x[k]) != null)).slice(0, 10).map((x, i) => ({ id: 'u' + Date.now().toString(36).slice(-4) + i, unit: one(x.unit, 4) || '营', name: one(x.name, 10), desc: cut(x.desc, 200) || (list && list[i] && list[i].desc) || '', size: cl(x.size, 50, 5000, 500), atk: cl(x.atk, 1, 100, 50), def: cl(x.def, 1, 100, 50), shock: cl(x.shock, 1, 100, 40), org: cl(x.org, 1, 100, 50), mob: cl(x.mob, 1, 100, 50), pay: cl(x.pay, 0, 100, 1), grain: cl(x.grain, 0, 5, 0.5), months: cl(x.months, 0, 36, 3), basis: one(x.basis, 80), judge: one(x.judge, 80), est: basisGrade(x.basis) === '推算' || !goodBasis(x.basis) }));
+  return arr(d && d.types).filter(x => x && x.name && ['size', 'pay', 'grain', 'atk', 'def'].every(k => num(x[k]) != null)).slice(0, 10).map((x, i) => ({ id: 'u' + uidT().slice(-4) + i, unit: one(x.unit, 4) || '营', name: one(x.name, 10), desc: cut(x.desc, 200) || (list && list[i] && list[i].desc) || '', size: cl(x.size, 50, 5000, 500), atk: cl(x.atk, 1, 100, 50), def: cl(x.def, 1, 100, 50), shock: cl(x.shock, 1, 100, 40), org: cl(x.org, 1, 100, 50), mob: cl(x.mob, 1, 100, 50), pay: cl(x.pay, 0, 100, 1), grain: cl(x.grain, 0, 5, 0.5), months: cl(x.months, 0, 36, 3), basis: one(x.basis, 80), judge: one(x.judge, 80), est: basisGrade(x.basis) === '推算' || !goodBasis(x.basis) }));
 }
 async function buildUnitTypes(s) { const L = await rateUnitTypes(s, null); if (!L.length) { s.utFail = s.turn; return []; } s.unitTypes = utMerge(s, L); return s.unitTypes; }
 /** 兵种表换新：已编成营用着的旧兵种保留、同名的沿用旧编号（R-263：兵种表一换，营里指着旧编号查不到，整营从账上消失） */
@@ -3781,7 +3785,7 @@ function armyMonthly(s, months) {
   const incomeKnown = !(isRuler(s) && s.gov && s.gov.scope === 'realm') || (() => { try { return (annualRev(s) || 0) > 0; } catch (_) { return false; } })();   // 岁入照国势账的 revenue（按日记进国库）或财政账
   const moraleWatch = (f, m) => {   // R-176 哗变与久戍：编成、没编成的兵马都照走
     if (myForce(s, f) && N0(f.owed) > 0 && (num(f.morale) ?? 60) < 20 && !arr(s.press).some(p => p && p.title === `哗变：${f.name}`)) {
-      s.press = arr(s.press).concat([{ id: 'pr' + Date.now().toString(36) + 'bh', kind: '出手', who: f.name, title: `哗变：${f.name}`, demand: `${f.name}欠饷已久、军心已乱，营中传言要劫掠地方、甚至杀将作乱；带队军官压不住，等你拿主意`, hidden: '乱兵里有人串通，等着发饷不成就动手', tell: 30, ignore: '兵变一起，地方遭殃、朝廷问罪', effects: [{ key: '声望', delta: -3 }], choices: [{ text: '设法发清欠饷、加发犒赏', effects: [{ key: '现钱', delta: -1 }], risk: '钱不够就抚不住' }, { text: '斩倡乱者、严加弹压', effects: [{ key: '军望', delta: -4 }], risk: '压得狠了，怕激起更凶的' }, { text: '暂且安抚拖延', effects: [{ key: '声望', delta: -1 }], risk: '拖一个月，乱子更大' }], due: ymNow + 1, state: '临门', at: s.turn }]); out.push(`${f.name}军心将乱，哗变在即`); f.morale = Math.max(5, (num(f.morale) ?? 20) - 5);
+      s.press = arr(s.press).concat([{ id: 'pr' + uidT() + 'bh', kind: '出手', who: f.name, title: `哗变：${f.name}`, demand: `${f.name}欠饷已久、军心已乱，营中传言要劫掠地方、甚至杀将作乱；带队军官压不住，等你拿主意`, hidden: '乱兵里有人串通，等着发饷不成就动手', tell: 30, ignore: '兵变一起，地方遭殃、朝廷问罪', effects: [{ key: '声望', delta: -3 }], choices: [{ text: '设法发清欠饷、加发犒赏', effects: [{ key: '现钱', delta: -1 }], risk: '钱不够就抚不住' }, { text: '斩倡乱者、严加弹压', effects: [{ key: '军望', delta: -4 }], risk: '压得狠了，怕激起更凶的' }, { text: '暂且安抚拖延', effects: [{ key: '声望', delta: -1 }], risk: '拖一个月，乱子更大' }], due: ymNow + 1, state: '临门', at: s.turn }]); out.push(`${f.name}军心将乱，哗变在即`); f.morale = Math.max(5, (num(f.morale) ?? 20) - 5);
     }
     if (/驻|戍|守/.test(f.status || '') && f.garrisonYM != null && ymNow - f.garrisonYM >= 8) f.morale = Math.max(10, (num(f.morale) ?? 60) - 1 * m);
     if (!/交战|行军/.test(f.status || '')) f.garrisonYM = f.garrisonYM == null ? ymNow : f.garrisonYM; else f.garrisonYM = null;
@@ -3924,7 +3928,7 @@ function vassalTick(s, months) {
     const p = Math.min(0.6, (-40 - fav) / 100 + (T.includes('野心') ? 0.15 : 0) + (T.includes('骄横') ? 0.08 : 0) - (T.includes('忠直') || T.includes('安分') ? 0.2 : 0) + gr / 50) * Math.min(3, months);
     if (N0(g.troops) > 0 && seeded(ym * 13 + strHash(String(g.name) + g.leader) % 9973 + fav) < p) { g.revoltYM = ym; const pn = g.leader + '叛军'; /* 没兵起不了兵；照名字哈希定，同长名字不再同月一起反（R-263） */ s.powers = arr(s.powers).filter(x => x.name !== pn).concat([{ name: pn, leader: g.leader, seat: g.at || '', stance: '敌', troops: g.troops, note: '起兵反叛' }]); g.owner = pn; g.foe = true; g.status = '叛乱，进犯'; v.attitude = '起兵反了'; v.tie = '叛将'; s.wars = arr(s.wars).filter(w => !(w.with === pn && w.state === '交战')).concat([{ with: pn, cb: '讨逆', declared: true, since: ym, state: '交战', won: 0, lost: 0, took: [], by: '敌' }]); if (g.at) s.territory = arr(s.territory).filter(t => !samePlace(String(t.place).replace(/[（(].*$/, ''), String(g.at).replace(/[（(].*$/, '')));   /* 叛了就是交战，原地盘随他去（R-263） */ out.push(`${g.leader}拥${g.name}${fmtN(N0(g.troops) || 0, '人')}起兵反了（对你怨深${T.length ? '、' + T.join('、') : ''}）`);
       if (g.at) { s.mapOwn = s.mapOwn || {}; s.mapOwn[geoStem(g.at)] = { owner: pn, turn: s.turn, why: g.leader + '叛军据城', st: '叛' }; s.territory = arr(s.territory).filter(t => !samePlace(t.place, g.at)); }   // 上一行已改了归属、播报过，这里只记地图（原来又播一遍，叛乱消息重复）
-      s.press = arr(s.press).concat([{ id: 'pr' + Date.now().toString(36) + 'v', kind: '出手', who: g.leader, title: g.leader + '：起兵反叛', demand: `拥${g.name}据${g.at || '?'}，传檄声讨`, hidden: '', tell: 100, ignore: '叛军坐大，四方观望', effects: [{ key: '威望', delta: -8 }], choices: [{ text: `发兵讨伐${g.leader}`, effects: [{ key: '威望', delta: 5 }], risk: '胜负难料，粮饷吃紧' }, { text: `遣使招抚${g.leader}，许以官爵`, effects: [{ key: '威望', delta: -3 }, { key: '好感:' + g.leader, delta: 30 }], risk: '示弱于天下，别人效尤' }], due: ym + 2, state: '临门', at: s.turn }]); }
+      s.press = arr(s.press).concat([{ id: 'pr' + uidT() + 'v', kind: '出手', who: g.leader, title: g.leader + '：起兵反叛', demand: `拥${g.name}据${g.at || '?'}，传檄声讨`, hidden: '', tell: 100, ignore: '叛军坐大，四方观望', effects: [{ key: '威望', delta: -8 }], choices: [{ text: `发兵讨伐${g.leader}`, effects: [{ key: '威望', delta: 5 }], risk: '胜负难料，粮饷吃紧' }, { text: `遣使招抚${g.leader}，许以官爵`, effects: [{ key: '威望', delta: -3 }, { key: '好感:' + g.leader, delta: 30 }], risk: '示弱于天下，别人效尤' }], due: ym + 2, state: '临门', at: s.turn }]); }
     else if (fav <= -40 && !v.warned) { v.warned = true; out.push(`${g.leader}手握${g.name}，对你怨气很深，有人密报他心怀异志`); }
   }
   return out.map(x => '臣属：' + x);
@@ -5014,8 +5018,8 @@ ${hasHist(s) ? histBlock(s) + '\n' : ''}${B.text ? '【搜到的资料】\n' + B
   const fx = L => arr(L).filter(e => e && e.key && num(e.delta) != null).slice(0, 4).map(e => ({ key: one(e.key, 12), delta: /现钱|家财|银钱|国库|存银|仓粮|太仓|内帑/.test(e.key) ? num(e.delta) : Math.max(-40, Math.min(40, num(e.delta))) }));   // 钱粮照数，指数类最多动四十
   const chs = L => arr(L).filter(c => c && c.text).slice(0, 3).map(c => ({ text: one(c.text, 40), effects: fx(c.effects), risk: one(c.risk, 40) }));
   const add = [];
-  for (const h of arr(d.hits).filter(x => x && x.event && x.demand && x.source).slice(0, 3)) add.push({ id: 'pr' + Date.now().toString(36) + add.length, kind: '史事', title: one(h.event, 24), source: one(h.source, 40), reach: one(h.reach, 60), demand: one(h.demand, 80), chance: one(h.chance, 60), ignore: one(h.ignore, 60), effects: fx(h.effects), choices: chs(h.choices), due: ym + Math.max(1, Math.min(12, num(h.due) || 2)), state: '临门', at: s.turn });
-  for (const m of arr(d.moves).filter(x => x && x.who && x.visible).slice(0, 3)) { if (m.who === p.name) continue; add.push({ id: 'pr' + Date.now().toString(36) + add.length, kind: '出手', title: one(m.who, 10) + '：' + one(m.visible, 20), who: one(m.who, 10), stake: one(m.stake, 50), demand: one(m.visible, 80), hidden: one(m.hidden, 80), tell: num(m.tell), ignore: one(m.ignore, 60), effects: fx(m.effects), choices: chs(m.choices), due: ym + Math.max(1, Math.min(6, num(m.due) || 1)), state: '临门', at: s.turn }); }
+  for (const h of arr(d.hits).filter(x => x && x.event && x.demand && x.source).slice(0, 3)) add.push({ id: 'pr' + uidT() + add.length, kind: '史事', title: one(h.event, 24), source: one(h.source, 40), reach: one(h.reach, 60), demand: one(h.demand, 80), chance: one(h.chance, 60), ignore: one(h.ignore, 60), effects: fx(h.effects), choices: chs(h.choices), due: ym + Math.max(1, Math.min(12, num(h.due) || 2)), state: '临门', at: s.turn });
+  for (const m of arr(d.moves).filter(x => x && x.who && x.visible).slice(0, 3)) { if (m.who === p.name) continue; add.push({ id: 'pr' + uidT() + add.length, kind: '出手', title: one(m.who, 10) + '：' + one(m.visible, 20), who: one(m.who, 10), stake: one(m.stake, 50), demand: one(m.visible, 80), hidden: one(m.hidden, 80), tell: num(m.tell), ignore: one(m.ignore, 60), effects: fx(m.effects), choices: chs(m.choices), due: ym + Math.max(1, Math.min(6, num(m.due) || 1)), state: '临门', at: s.turn }); }
   const room = Math.max(1, 4 - open.length);   // 手上已经压着几件，这个月就少来几件（以前一个月能来六件，件件限期、不理就罚）
   s.press = arr(s.press).concat(add.filter(a => !open.some(o => o.title === a.title)).slice(0, room)).slice(-30);
   s.pressAt = ym; delete s.prFail; return add;
@@ -5047,7 +5051,7 @@ ${open.length ? '【还没了结的家事（不要重复列）】' + open.map(x 
   const known = new Set([...arr(s.household).map(m => m.name), ...Object.keys(s.people || {}), p.name]), out = [];
   const fx = L => arr(L).filter(e => e && e.key && num(e.delta) != null).slice(0, 4).map(e => ({ key: one(e.key, 12), delta: /现钱|家财|银钱|国库|存银|仓粮|太仓|内帑/.test(e.key) ? num(e.delta) : Math.max(-40, Math.min(40, num(e.delta))) }));   // 钱粮照数，指数类最多动四十
   const add = [];
-  for (const m of arr(d.inner).filter(x => x && x.who && x.visible && known.has(one(x.who, 10))).slice(0, 3)) if (!open.some(o => o.who === one(m.who, 10))) add.push({ id: 'pr' + Date.now().toString(36) + 'h' + add.length, kind: '家事', who: one(m.who, 10), title: one(m.who, 10) + '：' + one(m.visible, 20), stake: one(m.wants, 50), demand: one(m.visible, 80), hidden: one(m.hidden, 80), tell: num(m.tell), ignore: one(m.ignore, 60), effects: fx(m.effects), due: ym + Math.max(1, Math.min(6, num(m.due) || 1)), state: '临门', at: s.turn });
+  for (const m of arr(d.inner).filter(x => x && x.who && x.visible && known.has(one(x.who, 10))).slice(0, 3)) if (!open.some(o => o.who === one(m.who, 10))) add.push({ id: 'pr' + uidT() + 'h' + add.length, kind: '家事', who: one(m.who, 10), title: one(m.who, 10) + '：' + one(m.visible, 20), stake: one(m.wants, 50), demand: one(m.visible, 80), hidden: one(m.hidden, 80), tell: num(m.tell), ignore: one(m.ignore, 60), effects: fx(m.effects), due: ym + Math.max(1, Math.min(6, num(m.due) || 1)), state: '临门', at: s.turn });
   // 贪墨：每月真从现钱里少掉；账上留个破绽，主角查了才算了结
   const grOk = !(s.graftAt != null && ym - s.graftAt < 3);   // 揩油不是月月有：三个月最多出一回
   for (const g of arr(d.graft).filter(x => grOk && x && x.who && known.has(one(x.who, 10)) && num(x.amount) > 0).slice(0, 1)) { s.graftAt = ym;
@@ -5055,13 +5059,13 @@ ${open.length ? '【还没了结的家事（不要重复列）】' + open.map(x 
     const gw = one(g.who, 10), pv = (s.people || {})[gw], pub = s.gov && (orgHolders(s).has(gw) || /书吏|胥吏|衙役|属下|属官|佐贰|典史|吏员|差役|库吏|仓吏/.test(String(pv && (pv.role || pv.tie) || '')));
     if (pub) { const G = s.gov.stats, k = ['存银', '国库'].find(x => G[x] != null), a0 = k ? Math.min(num(g.amount), Math.max(0, G[k]) * 0.05) : 0; if (k && a0) { G[k] = Math.round((G[k] - a0) * 100) / 100; if (s.gov.scope === 'realm') syncGovRealm(s); }
       if (G['腐败'] != null) G['腐败'] = Math.min(100, G['腐败'] + 1); if (G['吏治'] != null) G['吏治'] = Math.max(0, G['吏治'] - 1);
-      if (!arr(s.press).some(x => x.kind === '破绽' && x.who === gw && x.state === '临门')) add.push({ id: 'pr' + Date.now().toString(36) + 'g' + add.length, kind: '破绽', who: gw, title: '账上对不上：' + one(g.clue, 20), demand: one(g.clue, 80), hidden: `${gw}${one(g.how, 60)}`, tell: 0, lost: 0, pub: true, ignore: '吏治越来越坏', effects: [], due: ym + 3, state: '临门', at: s.turn });
+      if (!arr(s.press).some(x => x.kind === '破绽' && x.who === gw && x.state === '临门')) add.push({ id: 'pr' + uidT() + 'g' + add.length, kind: '破绽', who: gw, title: '账上对不上：' + one(g.clue, 20), demand: one(g.clue, 80), hidden: `${gw}${one(g.how, 60)}`, tell: 0, lost: 0, pub: true, ignore: '吏治越来越坏', effects: [], due: ym + 3, state: '临门', at: s.turn });
       continue; }
     const cash = s.money && s.money.cash != null ? s.money.cash : null, amt = cash != null ? Math.min(num(g.amount), Math.max(0, cash) * 0.1) : 0; if (!amt) continue;
     s.money.cash = Math.round((cash - amt) * 100) / 100;
     const was = arr(s.press).find(x => x.kind === '破绽' && x.who === one(g.who, 10) && x.state === '临门');
     if (was) { was.lost = Math.round(((was.lost || 0) + amt) * 100) / 100; was.due = ym + 3; }
-    else add.push({ id: 'pr' + Date.now().toString(36) + 'g' + add.length, kind: '破绽', who: one(g.who, 10), title: '账上对不上：' + one(g.clue, 20), demand: one(g.clue, 80), hidden: `${one(g.who, 10)}${one(g.how, 60)}`, tell: 0, lost: Math.round(amt * 100) / 100, ignore: '窟窿越来越大', effects: [], due: ym + 3, state: '临门', at: s.turn });
+    else add.push({ id: 'pr' + uidT() + 'g' + add.length, kind: '破绽', who: one(g.who, 10), title: '账上对不上：' + one(g.clue, 20), demand: one(g.clue, 80), hidden: `${one(g.who, 10)}${one(g.how, 60)}`, tell: 0, lost: Math.round(amt * 100) / 100, ignore: '窟窿越来越大', effects: [], due: ym + 3, state: '临门', at: s.turn });
   }
   for (const h of arr(d.hearts).filter(x => x && x.who && x.feel && known.has(one(x.who, 10))).slice(0, 3)) { const v = (s.people || {})[one(h.who, 10)]; const rec = { toward: !one(h.toward, 10) || /^主角$/.test(one(h.toward, 10)) ? p.name : one(h.toward, 10), feel: one(h.feel, 6), why: one(h.why, 50), shows: one(h.shows, 50), ym };
     if (v) v.feel = rec; else { const m = arr(s.household).find(z => z.name === one(h.who, 10)); if (m) m.feel = rec; }
@@ -5498,7 +5502,7 @@ function setHeir(s, name) {
   if (isRuler(s) && loser) { s.factions = arr(s.factions); let F = s.factions.find(f => f && (f.leader === loser || String(f.members || '').includes(loser)));
     if (!F) { F = { name: loser + '一党', leader: loser, members: loser + (kidMother(s, sons.find(x => x.name === loser) || {}) ? '、' + kidMother(s, sons.find(x => x.name === loser)) : ''), stance: '不服废立', grudge: 0 }; s.factions.push(F); }
     F.grudge = (num(F.grudge) || 0) + 6; s.facLog = arr(s.facLog).concat([{ turn: s.turn, when, text: `立${name}为嗣，${loser}${F.name ? '（' + F.name + '）' : ''}不服` }]).slice(-30);
-    s.press = arr(s.press).concat([{ id: 'pr' + Date.now().toString(36) + 'h', kind: '出手', who: loser, title: '储位之争：' + loser + '不服', demand: `${loser}${passed && passed.name === loser ? '以嫡长自居' : '失了嗣位'}，与亲近的臣僚往来密切，朝中议论纷纷`, hidden: '', tell: 60, ignore: '储位不稳，臣下各怀观望', effects: [{ key: '名声', delta: -2 }, { key: '好感:' + loser, delta: -5 }],
+    s.press = arr(s.press).concat([{ id: 'pr' + uidT() + 'h', kind: '出手', who: loser, title: '储位之争：' + loser + '不服', demand: `${loser}${passed && passed.name === loser ? '以嫡长自居' : '失了嗣位'}，与亲近的臣僚往来密切，朝中议论纷纷`, hidden: '', tell: 60, ignore: '储位不稳，臣下各怀观望', effects: [{ key: '名声', delta: -2 }, { key: '好感:' + loser, delta: -5 }],
       choices: [{ text: `厚赏${loser}、封以大国，好言安抚`, effects: [{ key: '好感:' + loser, delta: 5 }, { key: '现钱', delta: 0 }], risk: '示之以宽，他未必就此死心' }, { text: `申斥${loser}，削其僚属，令出居外地`, effects: [{ key: '好感:' + loser, delta: -5 }, { key: '名声', delta: -1 }], risk: '逼急了恐生变' }], due: ym + 3, state: '临门', at: s.turn }]); }
   s.chronicle = arr(s.chronicle).concat([{ turn: s.turn, when, who: s.protagonist.name, what: `立${k.relation}${name}为嗣${out.length ? '；' + out.join('；') : ''}` }]);
   actNew(s, { type: '令', what: `立${name}为嗣`, who: '自己', src: '家业', perm: '家主', ok: '能', state: '办成', log: [{ turn: s.turn, when, state: '办成', why: out.join('；') || '照办了' }] });
@@ -5533,7 +5537,7 @@ function haremMonthly(s) {
       favorAdj(s, vic.name, -3, `${x.name}进谗`); const h = s.home = s.home || {}; h.harmony = Math.max(0, (num(h.harmony) ?? 60) - 3);
       s.gmNotes = arr(s.gmNotes).concat([{ turn: s.turn, text: `后宅暗中：${x.name}在主角跟前说${vic.name}的不是` }]).slice(-40);
       out.push(`后宅起了口舌：${x.name}说${vic.name}的不是`);
-      if (isRuler(s) && !arr(s.press).some(p => p && p.title && p.title.startsWith('争宠'))) s.press = arr(s.press).concat([{ id: 'pr' + Date.now().toString(36) + 'hb', kind: '出手', who: x.name, title: `争宠：${x.name}与${top.name}`, demand: `${x.name}求你抬举她的位分、多临幸她；${top.name}那边盯着你的处置`, hidden: `${x.name}还盼着${vic.name !== x.name ? vic.name : '别的姐妹'}再失些宠`, tell: 40, ignore: '后宅失和，家宅不宁', effects: [], choices: [{ text: `抬举${x.name}、多宠她几分`, effects: [{ key: '好感:' + x.name, delta: 6 }, { key: '好感:' + top.name, delta: -4 }] }, { text: '各打五十大板，训诫了事', effects: [{ key: '好感:' + x.name, delta: -2 }, { key: '好感:' + top.name, delta: -2 }], risk: '两头都嫌你处置得不公' }], due: ym + 2, state: '临门', at: s.turn }]);
+      if (isRuler(s) && !arr(s.press).some(p => p && p.title && p.title.startsWith('争宠'))) s.press = arr(s.press).concat([{ id: 'pr' + uidT() + 'hb', kind: '出手', who: x.name, title: `争宠：${x.name}与${top.name}`, demand: `${x.name}求你抬举她的位分、多临幸她；${top.name}那边盯着你的处置`, hidden: `${x.name}还盼着${vic.name !== x.name ? vic.name : '别的姐妹'}再失些宠`, tell: 40, ignore: '后宅失和，家宅不宁', effects: [], choices: [{ text: `抬举${x.name}、多宠她几分`, effects: [{ key: '好感:' + x.name, delta: 6 }, { key: '好感:' + top.name, delta: -4 }] }, { text: '各打五十大板，训诫了事', effects: [{ key: '好感:' + x.name, delta: -2 }, { key: '好感:' + top.name, delta: -2 }], risk: '两头都嫌你处置得不公' }], due: ym + 2, state: '临门', at: s.turn }]);
     } }
   for (const x of SP) if (x.pregnant && fav(x.name) < 80) favorAdj(s, x.name, 1, '身怀六甲，多受看重');
   if (isRuler(s) && fav(top.name) >= 65) { const I = innerOf(s); I.kin = Math.min(100, (num(I.kin) || 0) + 0.5); }   // 母族随宠爱势涨（外戚联动）
@@ -5572,7 +5576,7 @@ function startScheme(s, type, target, partner) {
   if (arr(s.schemes).filter(x => x.state === '进行').length >= 1 + Math.floor(((s.skills || {})['谋略'] || {}).lv / 40 || 0)) return '手上的谋划已经够多了（谋略越高能同时做的越多）';
   if (type === '离间' && !(s.people || {})[partner]) return '离间要写明离间他和谁';
   const pw = schemePower(s, type, target);
-  s.schemes = arr(s.schemes).concat([{ id: 'sc' + Date.now().toString(36), type, target, partner: partner || '', power: pw.power, resist: pw.resist, progress: 0, secrecy: 100 - SCHEMES[type].risk, start: timeText(s.clock), state: '进行', log: [] }]).slice(-20);
+  s.schemes = arr(s.schemes).concat([{ id: 'sc' + uidT(), type, target, partner: partner || '', power: pw.power, resist: pw.resist, progress: 0, secrecy: 100 - SCHEMES[type].risk, start: timeText(s.clock), state: '进行', log: [] }]).slice(-20);
   return `开始对${target}${type}：${oddsTxt(pw.power - pw.resist)}，约 ${SCHEMES[type].months} 个月见分晓`;
 }
 /** 每过一个月：谋划推进；到头了掷成败；途中可能败露。结果写进下一回的材料，正文照此写；好感、声望程序当场改 */
@@ -6135,7 +6139,7 @@ function iaBlock(s) { const L = arr(s.iaNow).filter(x => x.turn === s.turn); ret
 /** 十字军之王的提醒：要你处理的事，只是提醒，点开看是什么 */
 function alertsList(s) {
   const out = [], ym = Math.floor(ymOf(s.clock)), u = (s.money || {}).unit || '';
-  for (const x of arr(s.press).filter(x => x.state === '临门').sort((a, b) => a.due - b.due).slice(0, 4)) out.push({ k: x.kind || '临门', t: one(x.kind === '史事' ? x.title : (x.who || '') + '：' + (x.demand || x.title || ''), 30), d: `${x.kind === '史事' ? x.title + '（' + (x.source || '') + '）' : (x.who || '') + '：' + (x.demand || x.title || '')}${x.due - ym > 0 ? '，限' + (x.due - ym) + '个月' : '，就在这个月'}${x.ignore ? '；误了：' + x.ignore : ''}`, tab: 'board', bad: true });
+  for (const x of arr(s.press).filter(x => x.state === '临门').sort((a, b) => a.due - b.due).slice(0, 12)) out.push({ k: x.kind || '临门', t: one(x.kind === '史事' ? x.title : (x.who || '') + '：' + (x.demand || x.title || ''), 30), d: `${x.kind === '史事' ? x.title + '（' + (x.source || '') + '）' : (x.who || '') + '：' + (x.demand || x.title || '')}${x.due - ym > 0 ? '，限' + (x.due - ym) + '个月' : '，就在这个月'}${x.ignore ? '；误了：' + x.ignore : ''}`, tab: 'board', bad: true });
   if (s.agenda && s.agenda.ym === ym) for (const g of arr(s.agenda.items).slice(0, 3)) out.push({ k: '手头', t: one(g.text || g.title || g, 30), d: String(g.text || g.title || g) + (g.why ? '——' + g.why : ''), tab: 'board' });
   try { const H = hhOf(s); for (const d of arr(H.debt).filter(d => d && d.due != null && d.due - ym <= 2)) out.push({ k: '债', t: `欠${d.from}${fmtN(d.amt, u)}${d.due <= ym ? '已到期' : '快到期'}`, d: `欠${d.from}${fmtN(d.amt, u)}，${d.due <= ym ? '已经到期' : '还有' + (d.due - ym) + '个月到期'}；还不上会被逼债`, tab: 'estate', bad: d.due <= ym });
     if (H.hunger) out.push({ k: '家里', t: `挨饿${H.hunger}个月`, d: `家里已经挨饿${H.hunger}个月，再饿下去会有人病倒`, tab: 'estate', bad: true }); } catch (_) { /* 无 */ }
@@ -6144,7 +6148,7 @@ function alertsList(s) {
   for (const [n, v] of Object.entries(s.people || {}).filter(([, v]) => v && !v.dead && !v.faded && (num(v.favor) ?? 0) <= -50).slice(0, 2)) out.push({ k: '仇', t: `${n}记恨你`, d: `${n}（${v.role || ''}）对你的好感 ${v.favor}${arr(v.opLog).length ? '；来由：' + v.opLog.slice(-2).map(o => o.why).join('、') : ''}`, tab: 'people', bad: true });
   if (s.jail) out.push({ k: '押', t: `在${s.jail.where}押着`, d: `你在${s.jail.where}押着，罪名${s.jail.charge || '未定'}`, tab: 'board', bad: true });
   for (const f of arr(s.forces).filter(f => f && myForce(s, f) && N0(f.owed) > 0).slice(0, 2)) out.push({ k: '饷', t: `${f.name}欠饷`, d: `${f.name}欠饷${fmtN(N0(f.owed), u)}，士气${num(f.morale) ?? '?'}`, tab: 'power', bad: true });
-  return out.slice(0, 24);
+  return out.slice(0, 32);   // R-308：临门的事第五件起也进提醒（前八条常显、其余折起来）
 }
 let ALERT_OPEN = -1;
 function alertsHtml(s) {
@@ -8124,7 +8128,7 @@ function edictTick(s, days) {
         actSet(s, z => z.id === e.aid, e.out === '照办' || e.out === '拖延' ? '办成' : '部分办成', e.report);
         if (e.pol) { const q = arr(s.polBook).find(x => x.id === e.pol); if (q && q.state !== '已行') { q.state = '已行'; if (!arr(s.plans).some(x => x.pol === q.id)) s.polQueue = arr(s.polQueue).concat([q.id]); } } }
       out.push(`诏令「${e.what}」：${e.report}（回奏到京还要${e.travel}天）`);
-      if (e.out === '虚报' || e.out === '打折') s.press = arr(s.press).concat([{ id: 'pr' + Date.now().toString(36) + 'e', kind: '破绽', who: e.who, title: '回奏可疑：' + one(e.what, 14), demand: `${e.place}的回奏说得含糊，与别处的消息对不上`, hidden: `${e.who}${e.truth}`, tell: 0, lost: 0, ignore: '诏令名存实亡', effects: [{ key: '威望', delta: -2 }], due: Math.floor(ymOf(s.clock)) + 3, state: '临门', at: s.turn }]);
+      if (e.out === '虚报' || e.out === '打折') s.press = arr(s.press).concat([{ id: 'pr' + uidT() + 'e', kind: '破绽', who: e.who, title: '回奏可疑：' + one(e.what, 14), demand: `${e.place}的回奏说得含糊，与别处的消息对不上`, hidden: `${e.who}${e.truth}`, tell: 0, lost: 0, ignore: '诏令名存实亡', effects: [{ key: '威望', delta: -2 }], due: Math.floor(ymOf(s.clock)) + 3, state: '临门', at: s.turn }]);
     }
   }
   s.edNews = out; return out.map(x => '诏令：' + x);
@@ -8186,14 +8190,14 @@ function actSet(s, pred, state, why) { for (const x of arr(s.acts)) if (ACT_OPEN
 function riskPress(s, title, who, demand, pr, seedK) {
   const r = seeded((s.turn || 0) * 41 + String(title).length * 13 + (seedK || 0) + Math.floor(ymOf(s.clock)));
   if (r >= pr || arr(s.press).some(p => p.title === title && p.state === '临门')) return false;
-  s.press = arr(s.press).concat([{ id: 'pr' + Date.now().toString(36) + 'r', kind: '出手', who, title, demand, hidden: '', tell: 100, ignore: '事情越闹越大', state: '临门', at: Math.floor(ymOf(s.clock)) + 1 }]); return true;
+  s.press = arr(s.press).concat([{ id: 'pr' + uidT() + 'r', kind: '出手', who, title, demand, hidden: '', tell: 100, ignore: '事情越闹越大', state: '临门', at: Math.floor(ymOf(s.clock)) + 1 }]); return true;
 }
 /** 越权掷一回（R-242）：名望、手里有兵、一方之主、乱世都让越权更容易成，最高八成 */
 function overRoll(s, what, i) { let pw = 0.3 + Math.min(0.25, (num(s.renown) || 0) / 200); try { if (myTroops(s) > 0) pw += 0.1; if (isRuler(s)) pw += 0.2; if (bandLoose(s.clock.y)) pw += 0.1; } catch (_) {} return seeded((s.turn || 0) * 17 + String(what || '').length * 31 + (i || 0)) < Math.min(0.8, pw) ? 'ok' : 'no'; }
 /** 越权办成了：事后多半有人参你擅权（乱世少些）——下个月起临门（R-242） */
 function overPress(s, an) {
   const ym = Math.floor(ymOf(s.clock)), r = seeded((s.turn || 0) * 29 + String(an.what).length * 7); let loose = false; try { loose = bandLoose(s.clock.y); } catch (_) {}
-  if (r < (loose ? 0.3 : 0.6) && !arr(s.press).some(p => /擅权/.test(p.title) && p.state === '临门')) s.press = arr(s.press).concat([{ id: 'pr' + Date.now().toString(36) + 'o', kind: '出手', who: isRuler(s) ? '朝中言官' : '上司、言官', title: '擅权被人参了一本', demand: `你越过分际办了「${one(an.what, 24)}」，有人揪住不放，上了弹章；是辩白、托人说情、认罪请罚，还是不理`, hidden: '', tell: 100, ignore: '弹章越积越多', state: '临门', at: ym + 1 }]);
+  if (r < (loose ? 0.3 : 0.6) && !arr(s.press).some(p => /擅权/.test(p.title) && p.state === '临门')) s.press = arr(s.press).concat([{ id: 'pr' + uidT() + 'o', kind: '出手', who: isRuler(s) ? '朝中言官' : '上司、言官', title: '擅权被人参了一本', demand: `你越过分际办了「${one(an.what, 24)}」，有人揪住不放，上了弹章；是辩白、托人说情、认罪请罚，还是不理`, hidden: '', tell: 100, ignore: '弹章越积越多', state: '临门', at: ym + 1 }]);
 }
 function actBlock(s) {
   const L = actOpen(s).slice(-12), now = arr(s.actsNow), stale = arr(s.acts).filter(x => x.state === '没有下文' && s.turn - (x.touched || x.turn) <= 1);
@@ -8789,7 +8793,7 @@ ${B.text ? '【史例与时势（博查）】\n' + B.text : ''}
   // 旧格式（只给赞成、反对）也认：当作嘴上就是心里
   for (const [k, f] of [['support', '赞成'], ['oppose', '反对']]) for (const x of arr(d[k])) if (x && x.who && !actors.some(a => a.who === one(x.who, 16))) actors.push({ who: one(x.who, 16), stake: one(x.why, 50), front: f, says: '', really: one(x.why, 50), act: f === '赞成' ? '真心支持' : '真心反对', tell: 100 });
   const feasible = pc(d.feasible);
-  return { id: 'pl' + Date.now().toString(36), said: one(said, 200), name: one(d.name, 12), kind: one(d.kind, 4), can: /办不到/.test(d.can || '') ? '办不到' : /奏|批|请/.test(d.can || '') ? '要奏请' : '能做主', need: one(d.need, 80),
+  return { id: 'pl' + uidT(), said: one(said, 200), name: one(d.name, 12), kind: one(d.kind, 4), can: /办不到/.test(d.can || '') ? '办不到' : /奏|批|请/.test(d.can || '') ? '要奏请' : '能做主', need: one(d.need, 80),
     situation: one(d.situation, 120), morality: one(d.morality, 120), feasibility: one(d.feasibility, 120), actors,
     feasible, feasibleSeen: pc(d.feasibleSeen) ?? feasible,
     support: actors.filter(a => a.front === '赞成').map(a => ({ who: a.who, why: a.stake })), oppose: actors.filter(a => a.front === '反对').map(a => ({ who: a.who, why: a.stake })),
@@ -12667,7 +12671,7 @@ function msLand(s, d, q) {
   M.q = q; M.log = arr(M.log).concat([{ when: timeText(s.clock), text: line + (ev.length ? '；' + ev.join('；') : '') }]).slice(-12);
   /* 饥民聚众：流民遍野又民心低，治地方的人头上来一件临门之事 */
   const ym = Math.floor(ymOf(s.clock)); if (G && M.ref >= 3 && N0(G['民心']) < 40 && !arr(s.press).some(p => p && /饥民聚众/.test(p.title || '') && p.state === '临门'))
-    s.press = arr(s.press).concat([{ id: 'pr' + Date.now().toString(36) + 'ms', kind: '出手', who: '饥民', title: '饥民聚众，抢米闹事', demand: `流民遍野，${one(d.refugeeWhy, 40) || '米贵无食'}，城外已有人聚众抢米`, hidden: '', tell: 100, ignore: '饥民成了流寇', effects: [{ key: '名声', delta: -3 }], choices: [{ text: '开仓赈济、设粥厂', effects: [{ key: '名声', delta: 3 }], risk: '仓粮要见底' }, { text: '派兵弹压、捕为首的', effects: [{ key: '名声', delta: -2 }], risk: '逼急了揭竿' }], due: ym + 2, state: '临门', at: s.turn }]);
+    s.press = arr(s.press).concat([{ id: 'pr' + uidT() + 'ms', kind: '出手', who: '饥民', title: '饥民聚众，抢米闹事', demand: `流民遍野，${one(d.refugeeWhy, 40) || '米贵无食'}，城外已有人聚众抢米`, hidden: '', tell: 100, ignore: '饥民成了流寇', effects: [{ key: '名声', delta: -3 }], choices: [{ text: '开仓赈济、设粥厂', effects: [{ key: '名声', delta: 3 }], risk: '仓粮要见底' }, { text: '派兵弹压、捕为首的', effects: [{ key: '名声', delta: -2 }], risk: '逼急了揭竿' }], due: ym + 2, state: '临门', at: s.turn }]);
   s.chronicle = arr(s.chronicle).concat([{ turn: s.turn, when: timeText(s.clock), who: '市面', what: line }]);
   for (const x of out.concat(ev)) s.chronicle.push({ turn: s.turn, when: timeText(s.clock), who: '市面', what: one(x, 100) }); return 1;
 }
@@ -12786,7 +12790,7 @@ function bandMonthly(s, months) {
       if (loose && men >= 200 && B.heat >= 25 && !B.offer && r < pr + 0.12) { B.offer = { title: amnestyTitle(s.clock.y), ym }; out.push(`官府剿不动，派人上山说项：愿招安，授你${B.offer.title}`); }
       else if (bribed && B.heat >= 15) out.push('县里有人捎信：上头问过山上的事，衙门里替你往轻里报了');
       return false; })()) { const n = Math.round(men * (1.2 + Math.min(1, B.heat / 40))); B.siege = { ym: ym + 1, n };   // 官府剿匪照例调一倍上下的兵
-    s.press = arr(s.press).concat([{ id: 'pr' + Date.now().toString(36) + 'b', kind: '出手', who: '官府', title: '官府调兵围剿山寨', demand: `风声太紧，官府调了约${n}人马，下个月就到山下`, hidden: '', tell: 100, ignore: '官军照常来攻', effects: [], choices: [{ text: '据险死守，等官军来', effects: [], risk: '胜负难料' }, { text: '拔寨转移，另觅山头', effects: [], risk: '收孝敬的村子丢了' }, { text: '托人求招安', effects: [], risk: '名头不够官府未必理' }], due: ym + 1, state: '临门', at: s.turn }]);
+    s.press = arr(s.press).concat([{ id: 'pr' + uidT() + 'b', kind: '出手', who: '官府', title: '官府调兵围剿山寨', demand: `风声太紧，官府调了约${n}人马，下个月就到山下`, hidden: '', tell: 100, ignore: '官军照常来攻', effects: [], choices: [{ text: '据险死守，等官军来', effects: [], risk: '胜负难料' }, { text: '拔寨转移，另觅山头', effects: [], risk: '收孝敬的村子丢了' }, { text: '托人求招安', effects: [], risk: '名头不够官府未必理' }], due: ym + 1, state: '临门', at: s.turn }]);
     out.push(`官府调了约${n}人马来剿，下个月到`); }
   B.log = arr(B.log).concat(out.map(t => ({ when: timeText(s.clock), what: t }))).slice(-12);
   return out;
@@ -12823,7 +12827,7 @@ function landMonthly(s) { const L = s.land, out = [], u = (s.money || {}).unit |
   const zai0 = num(((s.gov || {}).stats || {})['灾情']) ?? 20; let li = 0;
   for (const x of arr(L.loans).filter(x => ym - x.ym >= 12)) { li++; const E2 = econOf(s), big = E2 && E2.wage ? Math.min(0.15, x.amt / (E2.wage * 600) * 0.1) : 0, pBad = Math.min(0.6, 0.1 + Math.max(0, zai0 - 20) / 200 + big - (x.pawn ? 0.08 : 0)), r = seeded(strHash(String(x.who || '') + x.ym + ':' + li) % 99991 + ym * 3 + Math.round(x.amt)); if (r >= pBad) { const g = Math.round(x.amt * (1 + x.rate * 12)); cashAdd(s, g); out.push(`放出去的债连本带利收回${fmtN(g, u)}`); } else { out.push(`借债的人逃了，${fmtN(x.amt, u)}收不回来`); s.renown = Math.max(0, (num(s.renown) || 0) - 1); } }
   L.loans = arr(L.loans).filter(x => ym - x.ym < 12);
-  if ((num(L.grudge) || 0) >= 9 && !arr(s.press).some(x => /抗租/.test(x.title) && x.state === '临门')) { L.grudge = 4; s.press = arr(s.press).concat([{ id: 'pr' + Date.now().toString(36) + 'l', kind: '出手', who: '佃户', title: '佃户聚众抗租', demand: '几户佃户串联，说今年租重，一粒不交', hidden: '', tell: 100, ignore: '今年的租收不上来', effects: [], choices: [{ text: '减租安抚', effects: [], risk: '别的佃户效尤' }, { text: '报官拿人', effects: [{ key: '名声', delta: -2 }], risk: '乡里结怨' }], due: ym + 2, state: '临门', at: s.turn }]); out.push('佃户串联抗租'); }
+  if ((num(L.grudge) || 0) >= 9 && !arr(s.press).some(x => /抗租/.test(x.title) && x.state === '临门')) { L.grudge = 4; s.press = arr(s.press).concat([{ id: 'pr' + uidT() + 'l', kind: '出手', who: '佃户', title: '佃户聚众抗租', demand: '几户佃户串联，说今年租重，一粒不交', hidden: '', tell: 100, ignore: '今年的租收不上来', effects: [], choices: [{ text: '减租安抚', effects: [], risk: '别的佃户效尤' }, { text: '报官拿人', effects: [{ key: '名声', delta: -2 }], risk: '乡里结怨' }], due: ym + 2, state: '临门', at: s.turn }]); out.push('佃户串联抗租'); }
   return out; }
 function landHtml(s) {
   const E = econOf(s), L = s.land || {}, u = (s.money || {}).unit || '';
@@ -12843,7 +12847,7 @@ function farmMonthly(s) {
   F.works = arr(F.works).concat([`${m}月：${FARM_WORK[m - 1]}`]).slice(-6);
   // 徭役：里正照丁多点役，一年摊一两回——出工（二十天，误了农时）或出钱代役
   // 夫役年年轮（R-263：一辈子只点一次）；代役照二十天工钱（以前约一天多的工钱免二十天役）
-  if (hasLand && (F.dutyYM == null || Math.floor(F.dutyYM / 12) < Math.floor(ym / 12)) && F.dutyY !== s.clock.y && seeded(ym * 29 + s.land.mu % 53) < 0.12 && s.clock.y >= 581) { F.dutyYM = ym; F.dutyY = s.clock.y; F.duty = Math.round((E ? E.wage * 20 : 400) * 100) / 100; out.push(`里正点役：轮着你家出一名夫役，修城20天${F.duty ? `，或出${fmtN(F.duty, u)}代役` : ''}`); if (!arr(s.press).some(p => /点役/.test(p.title || ''))) s.press = arr(s.press).concat([{ id: 'pr' + Date.now().toString(36) + 'fy', kind: '出手', who: '里正', title: '里正点役：轮着你家出夫役', demand: `本月要出一名夫役跟官府修城20天，误了农时秋天就歉收；${F.duty ? `出${fmtN(F.duty, u)}可代役` : '没有代役的钱'}`, hidden: '里正想从中捞代役钱', tell: 60, ignore: '抗役要吃官司', effects: [], choices: [{ text: '自家出工', effects: [{ key: '劳力', delta: -1 }] }, F.duty ? { text: `出${fmtN(F.duty, u)}代役`, effects: [{ key: '现钱', delta: -1 }], risk: '里正未必真拿去雇人' } : null].filter(Boolean), due: ym + 1, state: '临门', at: s.turn }]); }
+  if (hasLand && (F.dutyYM == null || Math.floor(F.dutyYM / 12) < Math.floor(ym / 12)) && F.dutyY !== s.clock.y && seeded(ym * 29 + s.land.mu % 53) < 0.12 && s.clock.y >= 581) { F.dutyYM = ym; F.dutyY = s.clock.y; F.duty = Math.round((E ? E.wage * 20 : 400) * 100) / 100; out.push(`里正点役：轮着你家出一名夫役，修城20天${F.duty ? `，或出${fmtN(F.duty, u)}代役` : ''}`); if (!arr(s.press).some(p => /点役/.test(p.title || ''))) s.press = arr(s.press).concat([{ id: 'pr' + uidT() + 'fy', kind: '出手', who: '里正', title: '里正点役：轮着你家出夫役', demand: `本月要出一名夫役跟官府修城20天，误了农时秋天就歉收；${F.duty ? `出${fmtN(F.duty, u)}可代役` : '没有代役的钱'}`, hidden: '里正想从中捞代役钱', tell: 60, ignore: '抗役要吃官司', effects: [], choices: [{ text: '自家出工', effects: [{ key: '劳力', delta: -1 }] }, F.duty ? { text: `出${fmtN(F.duty, u)}代役`, effects: [{ key: '现钱', delta: -1 }], risk: '里正未必真拿去雇人' } : null].filter(Boolean), due: ym + 1, state: '临门', at: s.turn }]); }
   // 人情份子：邻里婚丧，随礼记账——不出礼乡里说你小气，情分薄了借粮请工都难
   if (E && seeded(ym * 31 + (s.turn || 0)) < 0.15 && !arr(F.gifts).some(x => x.ym >= ym - 1)) { try { const amt = Math.max(0.1, Math.round(E.wage * 2 * 100) / 100), who = seeded(ym * 7) < 0.5 ? '东邻' : '西舍'; F.gifts = arr(F.gifts).concat([{ ym, who, amt }]).slice(-8); const V = vilOf(s, geoCenter(s)); if (s.money && s.money.cash != null && s.money.cash >= amt) { cashAdd(s, -amt); out.push(`${who}家有事，随了份子${fmtN(amt, u)}（乡里情分+）`); if (V && V.rel != null) V.rel = Math.min(100, V.rel + 1); } else { out.push(`${who}家有事，手头没钱随礼，乡里说你失礼`); if (V && V.rel != null) V.rel = Math.max(0, V.rel - 1); } /* 钱不够不白得情分（R-263） */ } catch (_) { /* 乡情坏了不打断月结 */ } }
   return out;
@@ -13599,7 +13603,7 @@ function warStart(s, owner, cb, surprise) {
   for (const p of arr(s.powers)) if (p && p !== P && surprise) p.stance = /盟|臣/.test(p.stance || '') ? '疑' : (p.stance === '敌' ? '敌' : '冷');
   if (s.gov && s.gov.stats && s.gov.stats['民心'] != null && (surprise || k < 1)) s.gov.stats['民心'] = Math.max(0, s.gov.stats['民心'] - (surprise ? 5 : 3));
   if (surprise || k < 1) { const F = arr(s.factions).filter(f => f && f.leader !== s.protagonist.name)[0]; if (F) F.grudge = (num(F.grudge) || 0) + (surprise ? 3 : 1); s.facLog = arr(s.facLog).concat([{ turn: s.turn, when: timeText(s.clock), text: surprise ? `不宣而战，袭${owner}，清议以为失信` : `以「${cb}」为名伐${owner}，朝中有人以为师出无名` }]).slice(-30); }
-  if (role === 'officer' && surprise) { s.press = arr(s.press).concat([{ id: 'pr' + Date.now().toString(36) + 'w', kind: '史事', title: '擅启边衅', who: '朝廷', demand: `你未奉诏擅自对${owner}用兵，朝廷降旨诘责`, tell: 100, ignore: '言官交章弹劾，有罢官下狱之虞', choices: [{ text: '上疏请罪，陈说不得已', gain: '或可从轻', risk: '记过罚俸' }, { text: '捷报先到，以功抵过', gain: '胜了可免罪', risk: '败了罪加一等' }], effects: [{ key: '名声', delta: -5 }], due: ym + 2 }]).slice(-30); }
+  if (role === 'officer' && surprise) { s.press = arr(s.press).concat([{ id: 'pr' + uidT() + 'w', kind: '史事', title: '擅启边衅', who: '朝廷', demand: `你未奉诏擅自对${owner}用兵，朝廷降旨诘责`, tell: 100, ignore: '言官交章弹劾，有罢官下狱之虞', choices: [{ text: '上疏请罪，陈说不得已', gain: '或可从轻', risk: '记过罚俸' }, { text: '捷报先到，以功抵过', gain: '胜了可免罪', risk: '败了罪加一等' }], effects: [{ key: '名声', delta: -5 }], due: ym + 2 }]).slice(-30); }
   const t = surprise ? `不宣而战，突袭${owner}` : `以「${cb}」为名，传檄伐${owner}`; s.chronicle = arr(s.chronicle).concat([{ turn: s.turn, when: timeText(s.clock), who: s.protagonist.name, what: t }]);
   return lifeNote(s, '军国', t + (surprise ? '（头一仗对方没有防备；可天下都说你失信）' : k >= 2 ? '（名正言顺，军心大振）' : k < 1 ? '（名分不足，朝野有非议）' : ''));
 }
@@ -14402,8 +14406,8 @@ function strifeMonthly(s) {
   const mate = Object.values(s.people || {}).find(v => v && /二当家|副手|副寨主/.test(String(v.role || ''))) || (P.mates || [])[0] || { name: '二当家' };
   const kind = seeded(ym * 11) < 0.5 ? 'fire' : 'wavering';
   s.press = arr(s.press).concat(kind === 'fire'
-    ? [{ id: 'pr' + Date.now().toString(36) + 'sf', kind: '出手', who: mate.name || '二当家', title: '火并之兆：二当家不服调遣', demand: `${mate.name || '二当家'}自恃人多功高，几次当众顶撞，弟兄分成两派暗中较劲；再拖怕要火并`, hidden: '他身边有人撺掇他单干', tell: 40, ignore: '队伍迟早裂开', effects: [], choices: [{ text: '设宴压服，许他高位', effects: [], risk: '喂大了野心' }, { text: '寻个由头夺了他的兵', effects: [{ key: '军心', delta: -4 }], risk: '他的亲兵可能哗变' }, { text: '忍了，看他自己收场', risk: '拖出大事' }], due: ym + 2, state: '临门', at: s.turn }]
-    : [{ id: 'pr' + Date.now().toString(36) + 'wv', kind: '出手', who: '弟兄们', title: '人心动摇：有人想受招安', demand: `风声说朝廷在招安，营里悄悄传开，有人夜里收拾细软想跑；强压下去心就散了`, hidden: '官府的细作混在队伍里递话', tell: 30, ignore: '人心散了队伍就散', effects: [], choices: [{ text: '召集弟兄当众立誓', effects: [], risk: '空头誓愿压不住肚子' }, { text: '放想走的走，只留真心', effects: [{ key: '兵数', delta: -1 }], risk: '人手短一截' }, { text: '拿几个逃跑的杀鸡儆猴', effects: [{ key: '民心', delta: -2 }, { key: '军心', delta: -2 }], risk: '怨声载道' }], due: ym + 2, state: '临门', at: s.turn }]);
+    ? [{ id: 'pr' + uidT() + 'sf', kind: '出手', who: mate.name || '二当家', title: '火并之兆：二当家不服调遣', demand: `${mate.name || '二当家'}自恃人多功高，几次当众顶撞，弟兄分成两派暗中较劲；再拖怕要火并`, hidden: '他身边有人撺掇他单干', tell: 40, ignore: '队伍迟早裂开', effects: [], choices: [{ text: '设宴压服，许他高位', effects: [], risk: '喂大了野心' }, { text: '寻个由头夺了他的兵', effects: [{ key: '军心', delta: -4 }], risk: '他的亲兵可能哗变' }, { text: '忍了，看他自己收场', risk: '拖出大事' }], due: ym + 2, state: '临门', at: s.turn }]
+    : [{ id: 'pr' + uidT() + 'wv', kind: '出手', who: '弟兄们', title: '人心动摇：有人想受招安', demand: `风声说朝廷在招安，营里悄悄传开，有人夜里收拾细软想跑；强压下去心就散了`, hidden: '官府的细作混在队伍里递话', tell: 30, ignore: '人心散了队伍就散', effects: [], choices: [{ text: '召集弟兄当众立誓', effects: [], risk: '空头誓愿压不住肚子' }, { text: '放想走的走，只留真心', effects: [{ key: '兵数', delta: -1 }], risk: '人手短一截' }, { text: '拿几个逃跑的杀鸡儆猴', effects: [{ key: '民心', delta: -2 }, { key: '军心', delta: -2 }], risk: '怨声载道' }], due: ym + 2, state: '临门', at: s.turn }]);
   return [kind === 'fire' ? '二当家有火并之兆' : '营中人心动摇，有人想受招安'];
 }
 function lairMonthly(s) { if (!partyF(s) && !canParty(s)) return []; const E = econOf(s); if (!E || !E.wage) return []; const ym = Math.floor(ymOf(s.clock)); if (s.lairYM === ym) return []; s.lairYM = ym; const out = [];
@@ -14783,7 +14787,7 @@ function impeachAct(s, way) { const I = s.impeach, O = offOf(s), E = econOf(s), 
     try { shedIdentity(s, '下狱', { land: 'keep', biz: 'keep' }); } catch (_) { /* 无 */ }   // 下诏狱：革职、兵权收回（R-263）
     s.career = { ...(s.career || {}), rank: '' }; s.protagonist.role = '诏狱待罪';   // 局面页核验：官阶与官身词不清，在押就不再以官视事（identityOf 不再认出地方官）
     s.jail = { where: '诏狱', charge: I.charge, since: timeText(s.clock) }; s.impeach = null;
-    s.press = arr(s.press).concat([{ id: 'pr' + Date.now().toString(36) + 'j', kind: '出手', who: I.by, title: '下诏狱', demand: `${I.charge}的案子下到诏狱，要熬审、要申辩、要人捞`, due: Math.floor(ymOf(s.clock)) + 4, state: '临门', choices: [{ text: '倾家打点内外', effects: [{ key: '现钱', delta: -3000 }] }, { text: '只喊冤，等审', effects: [], risk: '熬刑不过，胡乱画押' }], at: s.turn }]);
+    s.press = arr(s.press).concat([{ id: 'pr' + uidT() + 'j', kind: '出手', who: I.by, title: '下诏狱', demand: `${I.charge}的案子下到诏狱，要熬审、要申辩、要人捞`, due: Math.floor(ymOf(s.clock)) + 4, state: '临门', choices: [{ text: '倾家打点内外', effects: [{ key: '现钱', delta: -3000 }] }, { text: '只喊冤，等审', effects: [], risk: '熬刑不过，胡乱画押' }], at: s.turn }]);
     return offNote(s, `「${I.charge}」的案子下到诏狱：人进了诏狱，官印交了，往后的路要看审得如何（申辩、说情、大赦都可能出去，也可能就此完了）`); }
   if (way === '认罪') { s.impeach = null; O.graft = Math.round(O.graft / 2); O.kc = Math.max(0, O.kc - 10); return offNote(s, `上本认罪：降一级、罚俸一年，${I.charge}的事算了结`); }
   if (way === '说情') { if (!E || !E.wage) return needEcon(); const cost = Math.round(E.wage * 30 * 10 * 100) / 100; if ((N0(s.money && s.money.cash) || 0) < cost) { ORGMSG = `托人说情要${fmtN(cost, (s.money || {}).unit || '')}，现钱不够`; return null; }
@@ -14986,7 +14990,7 @@ function innerMonthly(s) { if (!isRuler(s)) return []; const I = innerOf(s), ym 
   if (I.kin >= 60 && s.fisc && s.fisc.kind === 'realm' && N0(s.realm && s.realm.treasury) != null) { const take = Math.round((annualRev(s) || 0) * 0.004 * gap); if (take > 0) { s.realm.treasury = Math.max(0, N0(s.realm.treasury) - take); out.push(`外戚${innerWho(s, 'kin') ? innerWho(s, 'kin') + '一家' : ''}侵占田产、包揽税课，国库少进${fmtN(take, (s.fisc || {}).unit || (s.money || {}).unit || '')}`); } }
   for (const [k, lab, txt] of [['eu', '宦官擅权', '内廷宦官把持批红、出入禁中，矫诏、索贿、干预任免'], ['kin', '外戚专政', '外戚兄弟子侄遍布要津，朝臣侧目']]) {
     if (I[k] < 80 || arr(s.press).some(p => p && p.title && p.title.startsWith(lab) && p.state === '临门')) continue; const w = innerWho(s, k) || (k === 'eu' ? '内廷宦官' : '后族');
-    s.press = arr(s.press).concat([{ id: 'pr' + Date.now().toString(36) + k, kind: '出手', who: w, title: `${lab}：${w}`, demand: txt, hidden: '', tell: 60, ignore: '朝政日坏，君权旁落', effects: [{ key: '名声', delta: -2 }],
+    s.press = arr(s.press).concat([{ id: 'pr' + uidT() + k, kind: '出手', who: w, title: `${lab}：${w}`, demand: txt, hidden: '', tell: 60, ignore: '朝政日坏，君权旁落', effects: [{ key: '名声', delta: -2 }],
       choices: [{ text: k === 'eu' ? `下诏收${w}的权，交有司议罪` : `罢${w}一家的官，令归第`, effects: [{ key: '名声', delta: 3 }, { key: '好感:' + w, delta: -5 }], risk: '他们在禁中、在后宫根深，逼急了恐生变' }, { text: '暂且隐忍，倚为心腹', effects: [{ key: '名声', delta: -1 }], risk: '势越养越大' }], due: ym + 3, state: '临门', at: s.turn }]);
     out.push(`${lab}：${w}权势已成`); }
   return out; }
@@ -15582,7 +15586,7 @@ function fundAfter(s, F, ym, out) {
   const G = (s.gov && s.gov.stats) || {}, due = arr(F.after).filter(x => x.ym <= ym); F.after = arr(F.after).filter(x => x.ym > ym);
   for (const x of due) {
     if (x.eff === 'flee') { if (G['民心'] != null) G['民心'] = Math.max(0, G['民心'] - 2); out.push('加派以后，各处逃户渐多，有的投了寺观豪强，有的入山');
-      if ((G['民心'] ?? 50) < 30 && !arr(s.press).some(p => /民变/.test(p.title) && p.state === '临门')) s.press = arr(s.press).concat([{ id: 'pr' + Date.now().toString(36) + 'f', kind: '出手', who: '饥民', title: '加派激起民变', demand: '几个县的饥民聚众抗粮，打了县衙、开了仓，等你发落：剿、抚、还是免了加派', hidden: '', tell: 100, ignore: '民变蔓延', state: '临门', at: x.ym }]); }
+      if ((G['民心'] ?? 50) < 30 && !arr(s.press).some(p => /民变/.test(p.title) && p.state === '临门')) s.press = arr(s.press).concat([{ id: 'pr' + uidT() + 'f', kind: '出手', who: '饥民', title: '加派激起民变', demand: '几个县的饥民聚众抗粮，打了县衙、开了仓，等你发落：剿、抚、还是免了加派', hidden: '', tell: 100, ignore: '民变蔓延', state: '临门', at: x.ym }]); }
     if (x.eff === 'kuo') { if ((G['威望'] ?? 50) < 40 && seeded(ym * 7 + 13) < 0.5) out.push('括户清丈被豪强阻挠，地方官虚应故事，没清出多少'); else { F.taxBoost = Math.min(0.3, (F.taxBoost || 0) + 0.1); out.push('括户清丈完毕，隐田隐户入了籍，往后田赋丁役长了一成'); } }
   }
 }
@@ -19384,7 +19388,7 @@ function newSave0(p) {
   p = p || {};
   const idm = IDM[p.identityModule] ? p.identityModule : 'commoner';
   return {
-    v: 2, id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), turn: 0, createdAt: Date.now(),
+    v: 2, id: 's' + uidT() + Math.random().toString(36).slice(2, 6), turn: 0, createdAt: Date.now(),
     title: `${one(p.name, 8) || '无名'} · ${one(p.role, 14)}`,
     protagonist: { name: one(p.name, 8) || '无名', gender: one(p.gender, 2), age: num(p.age), ...(num(p.born) != null && num(p.age) != null && Math.abs(num(p.gregorianYear) - num(p.born) + 1 - num(p.age)) <= 1 ? { born: num(p.born) } : {}), ...(p.ageSet ? { ageSet: true, ageWhy: '玩家自己定的' } : {}), role: one(p.role, 40), nativePlace: one(p.nativePlace, 20), real: !!p.real },
     idm, clock: { y: num(p.gregorianYear) ?? ((m => m ? (/前/.test(String(p.gregorianYear)) && +m[0] > 0 ? -m[0] : +m[0]) : null)(String(p.gregorianYear ?? '').match(/-?\d{1,4}/))) ?? 1600, m: Math.min(12, Math.max(1, num(p.month) || 1)), d: Math.min(30, Math.max(1, num(p.day) || 1)), leap: false, yearLabel: one(p.yearLabel, 16) },
@@ -19683,7 +19687,7 @@ async function acctLogin(reg) {
   const A = accounts();
   if (reg) {
     if (A[name]) { ACCTMSG = '这个名字已经有人用了，换一个，或者直接登录'; render(); return; }
-    const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const salt = Math.random().toString(36).slice(2) + uidT();
     const first = !Object.keys(A).length;
     A[name] = { salt, hash: await pwHash(pw, salt), at: Date.now() };
     try { localStorage.setItem('hrpg:accounts', JSON.stringify(A)); } catch (_) { ACCTMSG = '这个浏览器存不了东西（可能是无痕模式），换个普通窗口再试'; render(); return; }
@@ -20610,8 +20614,9 @@ async function send(said, span, note, resume) {
     if (!(e && e.code === 'cancelled')) { ERRMSG = errText(e); noteErr('回合失败', (e && (e.message || e.code)) || String(e), { code: e && e.code, said: cut(said, 80), hadStory: !!st, stack: String(e && e.stack || '').slice(0, 600) }); }
     // 网络抖一下、模型忙、格式没读出来这类：自动再试，最多两次；Key 不对、余额不足这类才让玩家来管
     const tries = (resume && resume.autoTry) || 0, em = String((e && e.message) || '') + ' ' + String((e && e.code) || '');
+    if (/HTTP 401/.test(em) && DSM()) { lsSet('hrpg:dsbad', em.slice(0, 200)); try { webKeyRefresh(); } catch (_) { /* 无 */ } }   // R-308：局中 Key 失效，和开局时一样记下、首页提示换 Key
     if (e && e.code !== 'cancelled' && !/no_key|no_sample/.test(e.code || '') && !/Key|余额|权限|小窗口|太长/.test(em) && /网络|超时|连不上|没有回应|繁忙|频繁|稍后|HTTP (429|5\d\d)|中断|没写成|格式|没读出|terminated|没给出正文|aborted|upstream|bad_json|empty|local/i.test(em) && tries < 2) {
-      AUTO_RETRY = { said, span, note, sig: null, resume: { ...(st ? { story: st } : {}), ...(ruling ? { ruling } : {}), orig, fix: resume && resume.fix, autoTry: tries + 1 } };
+      AUTO_RETRY = { said, span, note, sig: null, resume: { ...(st && st.text && String(st.text).trim().length >= 40 ? { story: st } : {}),   /* R-308：空故事不带进重试（带进去会拿空稿记账、白烧一回） */ ...(ruling ? { ruling } : {}), orig, fix: resume && resume.fix, autoTry: tries + 1 } };
       ERRMSG = `网络或模型抖了一下，${tries ? '再' : ''}自动重试一次（第 ${tries + 1} 次）……`;
     }
     const keepR = S.research, keepQ = S.searchedQ, keepY = S.searchedYears;  // 查到的资料不算这一回的账，留着给再试一次用
@@ -20678,8 +20683,13 @@ let ROSTER_T = null;
 document.addEventListener('input', e => { if (e.target && e.target.id === 'rosterQ') { ROSTER_Q = e.target.value; clearTimeout(ROSTER_T); ROSTER_T = setTimeout(() => { if (!COMPOSING) render(); }, 200); } });
 document.addEventListener('change', e => { if (e.target && e.target.id === 'rosterG') { ROSTER_G = e.target.value; render(); } });
 document.addEventListener('change', async e => { const t = e.target; if (!t || t.id !== 'fSaveImport' || !t.files || !t.files[0]) return; const m = () => $('#updMsg');
-  try { const o = JSON.parse(await t.files[0].text()); if (!o || !o.protagonist || !o.clock || !o.id) throw new Error('不是这个游戏的存档文件'); const s2 = migrate(o); await store.save(s2); S = s2; VIEW = 'game'; TAB = 'board'; ERRMSG = ''; lsSet('hrpg:last', s2.id); render(); }
-  catch (err) { ERRMSG = '导入没成：' + (err.message || err); render(); } finally { t.value = ''; } });
+  if (BUSY) { ERRMSG = '正在写这一回，等写完再导入'; t.value = ''; render(); return; }   // R-308：忙的时候不导入（会和正在记的账打架）
+  try { let o; try { o = JSON.parse(await t.files[0].text()); } catch (_) { throw new Error('这个存档文件读不出来（文件坏了，或不是这个游戏的存档）'); }
+    if (!o || !o.protagonist || !o.clock || !o.id) throw new Error('不是这个游戏的存档文件');
+    let dup = false; try { dup = !!(await store.load(o.id)); } catch (_) { dup = false; }
+    if (dup) o.id = String(o.id) + '-' + uidT();   // R-308：本机已有同一局：导成一个新副本，原来那一局不动（不覆盖、不问）
+    const s2 = migrate(o); await store.save(s2); S = s2; VIEW = 'game'; TAB = 'board'; ERRMSG = dup ? '本机已有这一局，导入的存成了一个新副本，原来那一局没动' : ''; lsSet('hrpg:last', s2.id); render(); }
+  catch (err) { noteErr('导入存档', String((err && err.message) || err).slice(0, 200)); ERRMSG = '导入没成：' + (/[一-龥]/.test(String((err && err.message) || '')) ? err.message : '这个存档文件读不出来'); render(); } finally { t.value = ''; } });
 document.addEventListener('input', keepCustom); document.addEventListener('change', keepCustom);
 document.addEventListener('toggle', e => { if (e.target && e.target.id === 'dCustom') CUSTOM_OPEN = e.target.open; }, true);
 document.addEventListener('compositionstart', e => { const id = e.target && e.target.id; if (id === 'said' || id === 'rosterQ' || id === 'sideFind') COMPOSING = true; }, true);
@@ -20990,6 +21000,7 @@ document.addEventListener('click', async e => {
     KEYSAVING = ''; render(); return;
   }
   if (t.id === 'bUndo' && S && !BUSY) { const J = await SDB.get('prev:' + S.id); const m = $('#updMsg'); if (!J) { if (m) m.textContent = '没有上一回的底子可回'; return; } try { const o = migrate(JSON.parse(J)); o.updatedAt = Date.now(); S = o; await store.save(S); await SDB.del('prev:' + S.id); VIEW = 'game'; TAB = 'board'; ERRMSG = ''; render(); } catch (e) { if (m) m.textContent = '回不去：' + (e.message || e); } return; }
+  if (t.id === 'bSaveExport' && S && BUSY) { const m = $('#updMsg'); if (m) m.textContent = '正在写这一回，等写完再导出'; return; }   // R-308
   if (t.id === 'bSaveExport' && S) { const J = saveJSON(S), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([J], { type: 'application/json' })); a.download = `历史模拟-${S.protagonist.name}-第${S.turn}回-${String(S.id || '').slice(-6)}-${BUILD}.json`;   /* R-308：文件名带存档编号后六位和版本 */ document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); const m = $('#updMsg'); if (m) m.textContent = '存档文件已导出（' + Math.round(J.length / 1024) + 'KB）'; return; }   // R-265：存档能导出导入，浏览器存储满了、换电脑都不丢
   if (t.id === 'bReport') { exportReport().catch(e => { const m = $('#updMsg'); if (m) m.textContent = '没导出来：' + (e.message || e); }); return; }
   if (t.id === 'bUpdCheck') {
@@ -21086,7 +21097,7 @@ document.addEventListener('click', async e => {
     setBusy(true);
     try {
       await store.save(S);
-      const b = clone(S); b.id = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const b = clone(S); b.id = 's' + uidT() + Math.random().toString(36).slice(2, 6);
       b.title = `${one(S.title, 20)}（分支·第${S.turn}回合）`; b.branchOf = S.id; b.createdAt = Date.now(); if (b.prev) { b.prev.id = b.id; b.prev.title = b.title; b.prev.branchOf = S.id; }
       await store.save(b); await ARC.copy(S.id, b.id); S = b; lsSet('hrpg:last', b.id);
     } finally { setBusy(false); }

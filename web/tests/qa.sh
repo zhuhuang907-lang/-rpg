@@ -168,6 +168,7 @@ start ai.js && {
   run "zcode 交活接线（R-304）：州县官任期表进页面且真人不错年、主线落到小民身上进材料与调度、世事后续、开局难处" 120 env PLAY="$ROOT/web/play.html" node r304.js
   run "世事轮着用（R-305）：同一回合挑法不变、近几回写过的世事先让开" 60 env PLAY="$ROOT/web/play.html" node r305.js
   run "Claude 接手的活（R-308）：世事后续写法、主线落到身边排在议程前、任期表存疑标推算、大安府、开局难处近义词、无版本号存档、导出文件名（真点）" 90 env PLAY="$ROOT/web/play.html" node r308.js
+  run "Claude 接手的任务八十一（R-308）：单引号转义、编号不撞车、导入导出忙时不动、坏文件中文提示、同一局导成新副本、空稿不进重试、局中 401、两边报错都留、本地轮询总超时、临门全进提醒" 90 env PLAY="$ROOT/web/play.html" node r309.js
   run "成本闸（R-306）：开局以外平均每回压在 0.18 以内、超支下一回自动降快型号、高峰后台缓跑不丢、设置页有那句（任务八十六）" 120 env PLAY="$ROOT/web/play.html" node r306.js
   run "开局物价照底账：纺织月收入不丢、别区的价不当本地载值、底账另折本位不把 AI 给的再除一千（R-256 补、R-273）" 120 env PLAY="$ROOT/web/play.html" node r256.js
   run "临阵出的主意算进仗里、据城守门不再回回大败、正文胜负跟程序对不上打回重写（R-257）" 120 env PLAY="$ROOT/web/play.html" node r257.js
