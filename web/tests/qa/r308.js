@@ -28,6 +28,12 @@ const path = require('path');
     const old = { id: 'x1', protagonist: { name: '丁', role: '农户' }, clock: { y: 1600, m: 3, d: 1 }, chat: [{ role: 'gm', text: '开场' }, { role: 'me', text: '去集上' }] };
     let m = null; try { m = migrate(JSON.parse(JSON.stringify(old))); } catch (e) { bad.push('读没版本号的存档出错：' + e.message); }
     if (m && arr(m.chat).length < 2) bad.push('没版本号的存档对话被清空了');
+    /* 任务八十：疆域表 */
+    const FL = REALM_FIX_TXT.split('\n').filter(Boolean); if (FL.length !== new Set(FL).size) bad.push('补丁表还有完全重复的行');
+    const inv = REALM_TXT.split('\n').map(l => l.split('|')).filter(q => q.length >= 3 && +q[1] > +q[2]); if (inv.length) bad.push('疆域表有起年晚于止年的行：' + inv.map(q => q[0]).join('、'));
+    if (/^\d+$/.test(ROVER_TXT.split('\n')[0])) bad.push('流寇表开头还有孤立的数字行');
+    for (const [y, who] of [[750, '李隆基'], [800, '李适'], [860, '李漼'], [900, '李晔'], [906, '李柷']]) { const t = String(realmRuler('唐', y) || ''); if (!t.includes(who)) bad.push(y + ' 年辅助君主表给的唐帝不对：' + t); }
+    if (!String(realmRuler('北平王（王处直）', 903) || '').includes('王处直')) bad.push('903 年北平王（王处直）没有君主');
     return bad;
   });
   errs.push(...r);
