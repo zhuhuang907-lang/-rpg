@@ -167,4 +167,4 @@ Claude 对任何改动有一票否决权。新命令照 `命令模板.md` 写，
 | [任务八十八 辽、西夏各补八条本朝主线](任务八十八.md) | zcode | Claude | 2026-12-03 | zcode 两小时未动，Claude 自办完（R-309） | `zcode/task-八十八` |
 | [任务八十九 大事落到小民：南北朝隋辽金元明前期](任务八十九.md) | zcode | Claude | 2026-12-03 | zcode 未动，Claude 自办完（R-309） | `zcode/task-八十九` |
 | [任务九十 名臣有所图：三国南北朝隋唐](任务九十.md) | Claude（zcode 未动，改派） | Claude | 2026-12-03 | 已合预备分支（R-309） | `claude/staging` |
-| [任务九十一 隋唐前期三十座要州长官表](任务九十一.md) | zcode | Claude | 2026-12-03 | 已派（R-309） | `zcode/task-九十一` |
+| [任务九十一 隋唐前期三十座要州长官表](任务九十一.md) | Claude（zcode 未动，改派） | Claude | 2026-12-03 | 已合预备分支，十州待补（R-309） | `claude/staging` |
