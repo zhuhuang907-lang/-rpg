@@ -13,6 +13,7 @@ except (FileNotFoundError, ValueError, ProcessLookupError, PermissionError):
 here = pathlib.Path(__file__).parent
 # R-308：数据文件读坏了不再只打印一句 skip 就接着打包：错都攒起来，写产物之前有错就停（退出码 1），报出文件名
 BUILD_ERRS = []
+_untui = lambda t: re.sub(r'^推[:：]\s*', '', str(t))   # 「推：」是给审查看的出处标记，不进写戏材料（界面不露推演）
 def skip(*a):
     print(*a); BUILD_ERRS.append(' '.join(str(x) for x in a))
 cal = json.load(open(here.parent / 'rpg-kernel/data/calendar.json', encoding='utf8'))['years']
@@ -205,7 +206,7 @@ for f in sorted((here / 'figures').glob('*.json')) if (here / 'figures').exists(
         figlib.append({'era': h.get('era') or f.stem, 'range': h.get('range'), 'people': [{'n': p.get('name'), 'tag': p.get('tag') or '', 't': p.get('tier') or 3, 'b': p.get('born'), 'd': p.get('died'),
             'w': [[x.get('from'), x.get('to'), x.get('place') or '', x.get('why') or ''] for x in p.get('where') or [] if x.get('place')],
             'po': [[x.get('office') or '', x.get('from'), x.get('to'), x.get('polity') or ''] for x in p.get('posts') or []][:12],
-            'st': p.get('stats') or {}, 'tr': (p.get('traits') or [])[:3], 'f': p.get('faction') or '', 'br': p.get('brief') or '', 'src': p.get('src') or '', 'al': [a for a in (p.get('alias') or []) if a][:4], 'fa': p.get('fate') or '', **({'wa': p['want']} if p.get('want') else {}), **({'se': p['secret']} if p.get('secret') else {}), **({'lv': p['leverage']} if p.get('leverage') else {}), **({'dm': p['diedM']} if p.get('diedM') else {}), **({'dd': p['diedD']} if p.get('diedD') else {})} for p in h.get('people') or [] if p.get('name')]})
+            'st': p.get('stats') or {}, 'tr': (p.get('traits') or [])[:3], 'f': p.get('faction') or '', 'br': p.get('brief') or '', 'src': p.get('src') or '', 'al': [a for a in (p.get('alias') or []) if a][:4], 'fa': p.get('fate') or '', **({'wa': _untui(p['want'])} if p.get('want') else {}), **({'se': _untui(p['secret'])} if p.get('secret') else {}), **({'lv': _untui(p['leverage'])} if p.get('leverage') else {}), **({'dm': p['diedM']} if p.get('diedM') else {}), **({'dd': p['diedD']} if p.get('diedD') else {})} for p in h.get('people') or [] if p.get('name')]})
     except Exception as e: skip('skip figures', f.name, e)
 offlib = []   # 地方长官表 web/figures/officials-*.json（任务四十一、四十七）：地图上点一处看这年谁在任
 for f in sorted((here / 'figures').glob('officials-*.json')) if (here / 'figures').exists() else []:
