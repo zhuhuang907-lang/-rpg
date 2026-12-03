@@ -1803,7 +1803,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261203043513';
+const BUILD = '20261203043812';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -3222,7 +3222,7 @@ function rankNum(r) { const m = String(r || '').match(/(正|从)?([一二三四�
 const rankTxt = n => (n % 1 ? '从' : '正') + '零一二三四五六七八九'[Math.floor(n)] + '品';
 function postRank(s, post) {
   post = String(post || ''); if (post.length < 2) return null;
-  for (const x of arr(s.promo && s.promo.next)) if (x.post && (post.includes(x.post) || x.post.includes(post))) { const r = rankNum(x.rank); if (r) return r; }
+  for (const x of arr(s.promo && s.promo.next)) if (x.post && (post === x.post || (String(x.post).length >= 2 && post.endsWith(x.post)))) {   /* R-308：不再子串乱撞 */ const r = rankNum(x.rank); if (r) return r; }
   for (const g of arr(s.inst && s.inst.ladder)) for (const x of arr(g.posts)) if (x.name && x.name.length >= 2 && (post === x.name || post.endsWith(x.name))) { const r = rankNum(x.rank); if (r) return r; }
   return null;
 }
@@ -3493,7 +3493,7 @@ ${vacantText(s.clock.y) ? '【这一年照例空着、不授人的职位（照�
  *  联网整理连着几回都没成，就照游戏自带的本朝制度库（中枢各衙门、地方各级）先立一棵树，官位上照内置史料里这一年在任的真人填，
  *  其余照官名拟合乎身份的名字（标虚拟）；往后联网查到了再补实，不推倒重来 ========== */
 function orgFromLib(s) { const L = instLibFor(s)[0], pol = s.place.polity || '', y = s.clock.y, nodes = [{ id: 'root', name: pol || '朝廷', depth: 0, posts: [] }];
-  const F = figuresAt(s, y).filter(f => f.alive && f.post), used = new Set(), hold = title => { const st = String(title).replace(/[（(].*$/, '').slice(0, 4); const f = F.find(x => !used.has(x.name) && st.length >= 2 && String(x.post).includes(st)); if (f) { used.add(f.name); return f.name; } return ''; };
+  const F = figuresAt(s, y).filter(f => f.alive && f.post), used = new Set(), hold = title => { const st = String(title).replace(/[（(].*$/, '').trim(); const f = F.find(x => !used.has(x.name) && st.length >= 2 && String(x.post).split(/[、，,／/；;\s]+/).some(q => q === st || (st.length >= 3 && q.endsWith(st))));   /* R-308：「尚书」不再撞「尚书令」 */ if (f) { used.add(f.name); return f.name; } return ''; };
   const split = h => String(h || '').replace(/（[^）]*）/g, '').split(/[、，,；;]/).map(x => x.trim()).filter(x => x && x.length <= 12).slice(0, 4);
   let k = 0; const add = (name, parent, depth, titles, path) => { const id = 'L' + (++k); nodes.push({ id, name: one(name, 20), parent, depth, path: !!path, posts: titles.map(tt => { const h = hold(tt); return { title: one(tt, 16), holder: h, src: h ? '内置史料' : '', quota: 1 }; }) }); return id; };
   if (L) { const c = add('中枢', 'root', 1, [], true); for (const o of arr(L.central).filter(o => (o.from == null || o.from <= y) && (o.to == null || o.to >= y)).slice(0, 12)) add(o.organ.replace(/（[^）]*）/g, ''), c, 2, split(o.head));
@@ -6234,7 +6234,7 @@ function pressHtml(s) {
 /** 差事：接下写进下一步；记账报的 questResults 结掉，过期不办的作废、名声掉一点 */
 function applyQuests(s, d) {
   const out = [], ym = Math.floor(ymOf(s.clock));
-  for (const r of arr(d.questResults).slice(0, 12)) { const q = arr(s.quests).find(x => x.state === '已接' && r && r.title && (x.title === r.title || String(r.title).includes(x.title))); if (!q) continue; const ok = !/没办|未办|办不成|没成|未成|办砸|失败/.test(String(r.result || r.state || '')) && /成|办妥|交差/.test(String(r.result || '')); q.state = ok ? '办成' : '办砸'; out.push(`差事「${q.title}」${q.state}`); if (s.renown != null) s.renown = Math.max(0, s.renown + (ok ? 8 : -5)); }
+  for (const r of arr(d.questResults).slice(0, 12)) { const q = arr(s.quests).find(x => x.state === '已接' && r && r.id && x.id === r.id) || arr(s.quests).find(x => x.state === '已接' && r && r.title && (x.title === r.title || (String(x.title).length >= 4 && String(r.title).length >= 4 && (String(r.title).includes(x.title) || String(x.title).includes(r.title))))); if (!q) { if (r && r.title) noteErr('差事对不上', one(r.title, 30)); continue; }   /* R-308：先认编号，标题要全等或四字以上互相包含，对不上记一笔 */ const ok = !/没办|未办|办不成|没成|未成|办砸|失败/.test(String(r.result || r.state || '')) && /成|办妥|交差/.test(String(r.result || '')); q.state = ok ? '办成' : '办砸'; out.push(`差事「${q.title}」${q.state}`); if (s.renown != null) s.renown = Math.max(0, s.renown + (ok ? 8 : -5)); }
   for (const q of arr(s.quests)) if ((q.state === '已接' || q.state === '可接') && ym > q.due) { if (q.state === '已接') { out.push(`差事「${q.title}」误了期限`); if (s.renown != null) s.renown = Math.max(0, s.renown - 5); } q.state = '过期'; }
   return out;
 }
@@ -6499,7 +6499,7 @@ function realmPowers(s) {
   if (!R) return P.filter(p => !isMyRealm(s, p.name, p.leader));
   const M = mapUnits(s), cnt = {}; for (const u of M.L2) { const r = M.reg(u); if (r) cnt[r.name] = (cnt[r.name] || 0) + 1; }
   const seatOf = n => { const r0 = R.rows.find(r => r.n === n); if (!r0) return ''; const [lo, la] = r0.pts[0]; let b = null, bd = 0.6; for (const u of M.L2) { const d = Math.hypot(u.lon - lo, u.lat - la); if (d < bd) { bd = d; b = u; } } return b ? b.n : ''; };
-  const same = (a, b) => a === b || a.replace(/^(后|前)/, '') === b.replace(/^(后|前)/, '') || a.replace(/（.*$/, '') === b.replace(/（.*$/, '');
+  const same = (a, b) => { if (a === b) return true; const c = x => String(x).replace(/（.*$/, ''), ca = c(a), cb = c(b); if (ca === cb) return true; const pa = /^(后|前|北|南|东|西)/.test(ca), pb = /^(后|前|北|南|东|西)/.test(cb); return pa !== pb && ca.replace(/^(后|前|北|南|东|西)/, '') === cb.replace(/^(后|前|北|南|东|西)/, ''); };   /* R-308：「燕」能对「前燕」，但「前燕」「后燕」是两国 */
   const out = R.list.filter(r => !isAdminSub(r) && !isMyRealm(s, r.name, '')).map(r => { const p = P.find(x => x && x.name && same(String(x.name), r.name)) || {}, e = est[r.name] || {};
     return { name: r.name, leader: realmRuler(r.name, yv) || p.leader || e.leader || '', seat: p.seat || seatOf(r.name) || e.seat || '', land: cnt[r.name] ? cnt[r.name] + ' 州' : '', troops: p.troops || e.troops || '', stance: p.stance || e.stance || '', note: e.note || p.note || '', col: r.col, why: e.why || '' }; });
   for (const p of P) if (p && p.name && !isMyRealm(s, p.name, p.leader) && !out.some(o => same(o.name, String(p.name)))) out.push({ ...p, land: p.land || '' });
@@ -9605,7 +9605,7 @@ function qualCheck(s, who, n, p) {
 /** 一个人的派系：人事树上记的、人物上记的、人选里记的，或者派系表里点了他的名 */
 function facOf(s, who) {
   if (!who) return ''; const p = findPost(s, who), v = (s.people || {})[who], t = talentOf(s, who);
-  return (p && p.attr && p.attr.faction) || (v && v.faction) || (t && t.faction) || ((arr(s.factions).find(f => f && (f.leader === who || String(f.members || '').includes(who))) || {}).name || '');
+  return (p && p.attr && p.attr.faction) || (v && v.faction) || (t && t.faction) || ((arr(s.factions).find(f => f && (f.leader === who || (Array.isArray(f.members) ? f.members : String(f.members || '').split(/[、，,；;\s]+/)).includes(who))) || {}).name || '');
 }
 function abil(s, who, k) {
   const v = (s.people || {})[who], x = v && v.stats && v.stats[k]; if (x && x.v != null) return x.v;
@@ -9908,12 +9908,23 @@ ${B.text ? '【史例与时势（博查）】\n' + B.text : ''}
     risks: arr(d.risks).map(x => one(x, 50)).filter(Boolean).slice(0, 5), precedent: one(d.precedent, 120), verdict: one(d.verdict, 80), y, at: s.turn };
 }
 /** 推演出来的方略，玩家这一步真去办了：记下来，每个月结算 */
+/* 方略起手的钱粮（R-303 钱、R-308 粮）：只扣一次（x.paid）；一方之主走国库，别人走自家现钱；
+ *  平民没有粮库：粮照本地米价折成钱一并扣，钱不够就照凑得齐的比例推行、把握照比例降（玩家 12-03 放权，Claude 定） */
+function planPay(s, x) {
+  if (!x || x.paid || !x.cost) return; const money = num(x.cost.money) || 0, grain = num(x.cost.grain) || 0; if (!money && !grain) return; x.paid = true;
+  const G = s.gov && s.gov.scope === 'realm' ? s.gov.stats : null;
+  if (G && G['国库'] != null) { G['国库'] -= money; try { syncGovRealm(s); } catch (_) { /* 无 */ } if (grain) { const D = arr(s.depots).find(d => d && d.main) || arr(s.depots)[0]; if (D && N0(D.grain) != null) D.grain = Math.max(0, N0(D.grain) - grain); } return; }
+  if (!s.money || s.money.cash == null) return; let E = null; try { E = econOf(s); } catch (_) { E = null; }
+  const need = money + (grain && E && num(E.rice) > 0 ? grain * E.rice : 0), have = Math.max(0, num(s.money.cash) || 0), pay = Math.min(need, have);
+  s.money.cash = Math.round((have - pay) * 100) / 100;
+  if (need > 0 && pay < need) { const k = pay / need; x.feasible = Math.round((num(x.feasible) || 0) * k); x.short = Math.round((1 - k) * 100); }
+}
 function planAdopt(s, P) {
   if (!P || P.can === '办不到' || P.feasible == null) return null;
   const x = { ...P, state: P.can === '要奏请' ? '上奏' : '推行', month: 0, log: [], done: [], applied: [] };
   // 起手要花的钱粮先扣（一方之主走国库太仓，别人走自家现钱）
   const G = s.gov && s.gov.scope === 'realm' ? s.gov.stats : null;
-  if (x.state === '推行' && x.cost.money) { x.paid = true; if (G && G['国库'] != null) { G['国库'] -= x.cost.money; syncGovRealm(s); } else if (s.money && s.money.cash != null) s.money.cash = Math.round((s.money.cash - x.cost.money) * 100) / 100; }
+  if (x.state === '推行') planPay(s, x);
   const ax = actNew(s, { type: x.state === '上奏' ? '请' : '令', what: '推行方略「' + x.name + '」', src: '方略', ok: '能' }); x.aid = ax.id;
   s.plans = arr(s.plans).concat([x]).slice(-20); return x;
 }
@@ -9922,14 +9933,14 @@ function planMonthly(s, months) {
   if (!months) return []; const out = [], G = s.gov ? s.gov.stats : null;
   for (const x of arr(s.plans).filter(z => /推行|上奏/.test(z.state))) {
     for (let k = 0; k < Math.min(months, 24); k++) {
-      if (x.state === '上奏') { const ok = Math.random() * 100 < x.feasible + 10; x.state = ok ? '推行' : '驳回'; if (ok && x.cost && x.cost.money && !x.paid) { x.paid = true; if (G && G['国库'] != null) { G['国库'] -= x.cost.money; try { syncGovRealm(s); } catch (_) { /* 无 */ } } else if (s.money && s.money.cash != null) s.money.cash = Math.round((s.money.cash - x.cost.money) * 100) / 100; }   /* R-303 奏准了才动用起手的钱（原来奏准转推行一文不扣） */ x.log.push(`${timeText(s.clock)}：奏请「${x.name}」${ok ? '准了' : '被驳回'}`); out.push(`方略「${x.name}」${ok ? '奏准，开始推行' : '被驳回'}`); if (!ok) break; continue; }
+      if (x.state === '上奏') { const ok = Math.random() * 100 < x.feasible + 10; x.state = ok ? '推行' : '驳回'; if (ok) planPay(s, x);   /* R-303 奏准了才动用起手的钱（原来奏准转推行一文不扣） */ x.log.push(`${timeText(s.clock)}：奏请「${x.name}」${ok ? '准了' : '被驳回'}`); out.push(`方略「${x.name}」${ok ? '奏准，开始推行' : '被驳回'}`); if (!ok) break; continue; }
       x.month++;
       const adj = G ? ((G['吏治'] ?? 50) - 50) / 5 + ((G['民心'] ?? 50) - 50) / 10 - ((G['腐败'] ?? 30) - 30) / 6 : 0;
-      for (const st of x.steps.filter(z => z.m === x.month)) { const foul = arr(x.actors).filter(a => ACT_BAD.test(a.act || '') && (String(st.who || '').includes(a.who) || a.who.includes(String(st.who || '-')) || String(st.what).includes(a.who))).length;
+      for (const st of x.steps.filter(z => z.m === x.month)) { const foul = arr(x.actors).filter(a => ACT_BAD.test(a.act || '') && String(a.who || '').length >= 2 && (String(st.who || '').includes(a.who) || a.who.includes(String(st.who || '-')) || String(st.what).includes(a.who))).length;
         // 经手的人：人事树上对得上的，照他的本事（理政）和忠诚加减
         const hp = st.who && arr(s.org && s.org.nodes).flatMap(n => n.posts.map(q => [n, q])).find(([n, q]) => q.holder && (q.holder === st.who || (String(st.who).length >= 2 && (n.name + q.title).includes(st.who)))), hw = hp && hp[1].holder, ha = hw ? abil(s, hw, '理政') : null, hz = hw ? abil(s, hw, '忠诚') : null;
         const ok = Math.random() * 100 < Math.max(5, Math.min(95, x.feasible + adj - foul * 15 + (ha != null ? (ha - 50) / 5 : 0) - (hz != null && hz < 40 ? 15 : 0))); x.done.push({ m: st.m, what: st.what, ok }); x.log.push(`第${st.m}个月：${st.what}——${ok ? '办成' : '受阻' + (st.risk ? '（' + st.risk + '）' : '')}`); out.push(`方略「${x.name}」：${st.what}${ok ? '办成' : '受阻'}`); }
-      const fails = x.done.filter(z => !z.ok).length, tot = Math.max(1, x.done.length), rate = x.done.length ? 1 - fails / tot : 1;
+      const fails = x.done.filter(z => !z.ok).length, tot = Math.max(1, x.done.length), rate = x.done.length ? 1 - fails / tot : arr(x.steps).length ? 1 : 0;   /* R-308：一步没有的方略不自动判成 */
       for (const e of x.effects.filter(z => z.inMonths === x.month && !x.applied.includes(z.key + z.inMonths))) {
         x.applied.push(e.key + e.inMonths);
         const dv = Math.round(e.delta * (e.delta > 0 ? rate : 1) * 10) / 10;   // 推得不顺，好处打折，坏处照来
