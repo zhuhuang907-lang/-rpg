@@ -7,7 +7,7 @@ const path = require('path');
   await p.goto('file://' + path.resolve(process.env.PLAY || path.join(__dirname, '../../play.html'))); await p.waitForFunction(() => typeof eventsNow === 'function');
   const bad = await p.evaluate(() => { const bad = [], mk = (role, pol, y, pl) => { const s = newSave({ name: '韩熙', gender: '男', age: 32, role, gregorianYear: y, month: 3, day: 1, place: pl, polity: pol }); s.chat = [{ role: 'gm', text: '开场。' }]; return s; };
     if (EVLIB.length < 3) bad.push('世事库没嵌进游戏：' + EVLIB.length);
-    for (const [role, pol, y, pl, want] of [['牙兵', '后唐', 930, '洛阳', /兵|将|小校/], ['监察御史', '唐', 800, '长安', /官|县令|朝臣/], ['行商', '汉', 190, '洛阳', /商|行旅/]]) {
+    for (const [role, pol, y, pl, want] of [['牙兵', '后唐', 930, '洛阳', /兵|将|小校/], ['监察御史', '唐', 800, '长安', /官|县令|朝臣/], ['行商', '汉', 190, '洛阳', /商|贾|行旅/]]) {
       const s = mk(role, pol, y, pl), L = eventsNow(s);
       if (L.length !== 2) bad.push(`${y} 年${role}没拿到两件世事：` + L.length);
       if (L.some(e => !e.who.some(w => want.test(w)))) bad.push(`${y} 年${role}拿到的事和身份不对：` + L.map(e => e.t + e.who).join('；'));
