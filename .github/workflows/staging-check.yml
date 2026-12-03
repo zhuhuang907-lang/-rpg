@@ -1,0 +1,33 @@
+# 预备分支静态检查（任务八十四，R-308）：claude/staging 每次推送都查一遍，不打包、不发布、不跑浏览器
+#   · 打包能成（数据文件坏了、占位符没接上、页面脚本语法错，打包都会停）
+#   · 三个版本就是这份源码打出来的（重打一遍和提交上来的逐字相同）
+#   · 提示词护栏
+name: 预备分支静态检查
+
+on:
+  push:
+    branches: [claude/staging]
+    paths: ['rpg-kernel/**', 'web/**', '.github/workflows/staging-check.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-check
+  cancel-in-progress: true
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 打包
+        run: python3 web/build.py
+      - name: 三个版本和源码对得上
+        run: git diff --stat --exit-code -- web/index.html web/play.html rpg-kernel/public/index.html rpg-kernel/public/version.json
+      - name: 提示词护栏
+        run: node web/tests/prompt_guard.js

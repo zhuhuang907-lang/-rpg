@@ -59,6 +59,7 @@ start ai.js && {
   run "改错不卡：一键反馈、说写错了、改这段文字、重写这一条，改完接着玩" 900 node fixflow.js
   run "开关与按钮：旧版的「关」不生效、篇幅记住、自检网络报告更新分支换 Key 都有结果、侧栏无怪字、建议只写进输入框" 600 node controls.js
   run "旧存档：缺新册子、旧写法的局读得进来、每页画得出、能接着玩、刷新还在" 600 node oldsave.js
+  run "地图五状态（得、失、叛、空、毁）：图例、城点、详情、修葺见效（任务八十四补登记）" 400 node mapstates.js
   run "行动单：玩家的话分问计请令试开单子、记账只报进展、三回没下文明写、没有令的兵和地不落账" 1000 node acts.js
   run "开局一次查齐：开场写完挡着输入框把后台的活做完（没做成的当场再做），做完才放第一步；界面不写上回没推成" 900 node prep.js
   run "绝不卡死：记账留下坏条目、有一页画不出来，第二回「我要去酒楼」照样往下走；正忙放不开二十秒自己放开" 900 node stuck.js
@@ -170,6 +171,9 @@ start ai.js && {
   run "Claude 接手的活（R-308）：世事后续写法、主线落到身边排在议程前、任期表存疑标推算、大安府、开局难处近义词、无版本号存档、导出文件名（真点）" 90 env PLAY="$ROOT/web/play.html" node r308.js
   run "Claude 接手的任务八十一（R-308）：单引号转义、编号不撞车、导入导出忙时不动、坏文件中文提示、同一局导成新副本、空稿不进重试、局中 401、两边报错都留、本地轮询总超时、临门全进提醒" 90 env PLAY="$ROOT/web/play.html" node r309.js
   run "Claude 接手的任务八十二（R-308）：两字差事不乱认、尚书不顶尚书令、李四不算李四海一派、一字坏人不拖累方略、无步方略不自动成、平民方略粮照米价折钱、前燕后燕是两国" 90 env PLAY="$ROOT/web/play.html" node r310.js
+  run "在押与御寇：办不到的不扣机会、办成才记账（任务八十四补登记）" 200 env PLAY="$ROOT/web/play.html" node jailfix.js
+  run "Claude 接手的任务八十三（R-308）：势力表、君主记住的和重算的逐字相同；瘦身平常只序列化一次；存档和索引同一事务" 120 env PLAY="$ROOT/web/play.html" node r311.js
+  run "Claude 接手的任务八十四（R-308）：数据文件坏了打包要停并报文件名、不认识的占位符也停、打印各段大小" 300 env ROOT="$ROOT" node r312.js
   run "成本闸（R-306）：开局以外平均每回压在 0.18 以内、超支下一回自动降快型号、高峰后台缓跑不丢、设置页有那句（任务八十六）" 120 env PLAY="$ROOT/web/play.html" node r306.js
   run "开局物价照底账：纺织月收入不丢、别区的价不当本地载值、底账另折本位不把 AI 给的再除一千（R-256 补、R-273）" 120 env PLAY="$ROOT/web/play.html" node r256.js
   run "临阵出的主意算进仗里、据城守门不再回回大败、正文胜负跟程序对不上打回重写（R-257）" 120 env PLAY="$ROOT/web/play.html" node r257.js

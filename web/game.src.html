@@ -996,7 +996,9 @@ let SAVED = '', SAVED_BAD = false;
 /* 存档也写一份进 IndexedDB（R-265：浏览器 localStorage 只有约 5MB，公共网址还和别家页面共用，玩到后期存不下）：读档时两处取新的 */
 const SDB = (() => { let P = null; const db = () => P || (P = new Promise((res, rej) => { try { const r = indexedDB.open('hrpg-saves', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }));
   const tx = (mode, f) => db().then(d => new Promise((res, rej) => { const t = d.transaction('kv', mode), st = t.objectStore('kv'), q = f(st); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
-  return { get: k => tx('readonly', st => st.get(k)).catch(() => null), put: (k, v) => tx('readwrite', st => st.put(v, k)).then(() => true).catch(() => false), del: k => tx('readwrite', st => st.delete(k)).catch(() => null), keys: () => tx('readonly', st => st.getAllKeys()).catch(() => []) }; })();
+  return { get: k => tx('readonly', st => st.get(k)).catch(() => null), put: (k, v) => tx('readwrite', st => st.put(v, k)).then(() => true).catch(() => false), del: k => tx('readwrite', st => st.delete(k)).catch(() => null),
+    /* R-308：存档本体和索引放进同一个事务：要么都写上、要么都不写（原来分两次，中间断了会有档没索引） */
+    putSave: (k, v, e) => tx('readwrite', st => { const g = st.get('index'); g.onsuccess = () => { const I = (Array.isArray(g.result) ? g.result : []).filter(x => x && x.id !== e.id); I.push(e); st.put(I, 'index'); }; return st.put(v, k); }).then(() => true).catch(() => false), keys: () => tx('readonly', st => st.getAllKeys()).catch(() => []) }; })();
 /* ========== R-298 年谱不瞎编（2026-12-01 项目主人：「年谱还是喜欢瞎编」）==========
  *  年谱有上百处在写，统一在存档前过一道：
  *  一、「市面」是天下行情，不许替主角编事（真玩：「陈阿四以三分利息向镇上大户借了五钱银」「孙二替灯棚杂役送竹木」——玩家都没做过）：带主角名字、「主角」「你」的那几句删掉，删空了整条不要；
@@ -1066,7 +1068,7 @@ const store = {
     const idx = readIdx().filter(x => x.id !== s.id); idx.push({ id: s.id, title: s.title, sub: s.sub, updatedAt: s.updatedAt });
     try { localStorage.setItem(LK(LOCAL_INDEX), JSON.stringify(idx)); } catch (_) { /* 索引都存不下就靠 IndexedDB */ }
     try { localStorage.setItem(LK('hrpg:save:' + s.id), J); local = true; } catch (_) { local = false; /* 满了不至于写坏；旧档先留着，IndexedDB 那边照写，读档按 updatedAt 取新（2026-11-21：原先前删后写，两处都失败就丢档） */ }
-    if (await SDB.put('save:' + s.id, J)) { local = true; const I = arr(await SDB.get('index')).filter(x => x.id !== s.id); I.push({ id: s.id, title: s.title, sub: s.sub, updatedAt: s.updatedAt }); await SDB.put('index', I); }
+    if (await SDB.putSave('save:' + s.id, J, { id: s.id, title: s.title, sub: s.sub, updatedAt: s.updatedAt })) local = true;
     if (MODE === 'local') { try { remote = !!(await api('/api/wsave', { save: JSON.parse(J) })).ok; } catch (_) { remote = false; } }
     else if (DB && UID) {
       for (let i = 0; i < 2 && !remote; i++) {
@@ -1255,13 +1257,14 @@ function shrink(s) {
   if (arr(s.searchedQ).length > 200) s.searchedQ = s.searchedQ.slice(-200);
   if (arr(s.hsPacks).length > 6) s.hsPacks = s.hsPacks.slice(-6);
   const DS = Object.keys(s.dossiers || {}); if (DS.length > 120) for (const k of DS.slice(0, DS.length - 120)) delete s.dossiers[k];
-  if (bytes(saveJSON(s)) > 200000) { const P2 = Object.entries(s.people || {}).filter(([, v]) => !v || !v.core); const keep2 = Object.entries(s.people || {}).filter(([, v]) => v && v.core); if (P2.length > Math.max(0, 100 - keep2.length)) s.people = Object.fromEntries(keep2.concat(P2.sort((a, b) => (b[1].seen || 0) - (a[1].seen || 0)).slice(0, Math.max(0, 100 - keep2.length)))); s.hsPacks = arr(s.hsPacks).slice(-3); }
+  let n = bytes(saveJSON(s));   /* R-308：整档序列化不便宜：平常只算这一次（存档那头再算一次），压过了才重算 */
+  if (n > 200000) { const P2 = Object.entries(s.people || {}).filter(([, v]) => !v || !v.core); const keep2 = Object.entries(s.people || {}).filter(([, v]) => v && v.core); if (P2.length > Math.max(0, 100 - keep2.length)) s.people = Object.fromEntries(keep2.concat(P2.sort((a, b) => (b[1].seen || 0) - (a[1].seen || 0)).slice(0, Math.max(0, 100 - keep2.length)))); s.hsPacks = arr(s.hsPacks).slice(-3); n = bytes(saveJSON(s)); }
   let keep = 30;
   // 先压别的，「上一版」（重写、反馈要用）最后才丢
-  while (bytes(saveJSON(s)) > 240000 && keep > 8) { keep -= 4; slim(s, keep); }
-  if (bytes(saveJSON(s)) > 240000) { s.research = arr(s.research).slice(-16); s.almanac = arr(s.almanac).slice(-60); }
-  if (bytes(saveJSON(s)) > 240000 && s.prev) s.prev = null;
-  if (bytes(saveJSON(s)) > 240000) { if (s.geo && arr(s.geo.units).length > 200) s.geo.units = s.geo.units.slice(0, 200); s.research = arr(s.research).slice(-12); s.almanac = arr(s.almanac).slice(-80); s.summaries = arr(s.summaries).slice(-40); }
+  while (n > 240000 && keep > 8) { keep -= 4; slim(s, keep); n = bytes(saveJSON(s)); }
+  if (n > 240000) { s.research = arr(s.research).slice(-16); s.almanac = arr(s.almanac).slice(-60); n = bytes(saveJSON(s)); }
+  if (n > 240000 && s.prev) { s.prev = null; n = bytes(saveJSON(s)); }
+  if (n > 240000) { if (s.geo && arr(s.geo.units).length > 200) s.geo.units = s.geo.units.slice(0, 200); s.research = arr(s.research).slice(-12); s.almanac = arr(s.almanac).slice(-80); s.summaries = arr(s.summaries).slice(-40); }
 }
 /** 第一版存档（按回合记的 log）转成对话 */
 function migrate(s) {
@@ -9296,7 +9299,9 @@ const REALM_RULER_TXT = `后梁|907.25|912.5|朱温（梁帝）
 定难军（党项拓跋氏）|933.2|935.2|李彝超（定难军节度使）
 定难军（党项拓跋氏）|935.2|968|李彝殷（定难军节度使）`;
 let REALM_RULER = null;
-function realmRuler(name, yv) {
+const REALM_RULER_MEMO = new Map();   /* R-308：同一（国名、年月）的君主只查一次（地图一画要查上百遍） */
+function realmRuler(name, yv) { const k = name + '|' + yv; if (REALM_RULER_MEMO.has(k)) return REALM_RULER_MEMO.get(k); if (REALM_RULER_MEMO.size > 4000) REALM_RULER_MEMO.clear(); const r = realmRuler0(name, yv); REALM_RULER_MEMO.set(k, r); return r; }
+function realmRuler0(name, yv) {
   if (!REALM_RULER) REALM_RULER = REALM_RULER_TXT.split('\n').map(l => { const [n, a, b, t] = l.split('|'); return { n, a: +a, b: +b, t }; });
   const root = n => String(n || '').replace(/[（(].*$/, '').trim();
   const A = new Set([name, root(name)]);
@@ -11345,7 +11350,14 @@ function jsmapLoad() {
   return JSMAP_P;
 }
 
+/* R-308：势力表一次渲染要查二十来回、每回近十毫秒：按（年、月、江山时序那一份）记住，史料包、江山时序换了就重算；结果只读，调用处不改它 */
+const REALMS_MEMO = new Map();
 function realmsAt(y, m) {
+  const k = y + '|' + (num(m) || 1); if (REALMS_MEMO.jm !== JSMAP || REALMS_MEMO.fx !== REALM_FIX) { REALMS_MEMO.clear(); REALMS_MEMO.jm = JSMAP; REALMS_MEMO.fx = REALM_FIX; }
+  if (REALMS_MEMO.has(k)) return REALMS_MEMO.get(k);
+  const r = realmsAt0(y, m); if (REALMS_MEMO.size > 12) REALMS_MEMO.clear(); REALMS_MEMO.set(k, r); REALMS_MEMO.fx = REALM_FIX; return r;
+}
+function realmsAt0(y, m) {
   const yv = y + ((num(m) || 1) - 1) / 12, FIX = realmFixMap(), rows = realmRows().filter(r => r.y0 <= yv && yv < (Number.isInteger(r.y1) ? r.y1 + 1 : r.y1));   // 止年带小数的到那个月为止
   // 江山时序下好了：这一年各家照它的版图（多边形）认；它没画到的地方（更远的周边各族）照内置史料
   const JS = JSMAP ? jsSnapAt(JSMAP, Math.floor(yv)) : null, ren = {}, cov = new Set();
