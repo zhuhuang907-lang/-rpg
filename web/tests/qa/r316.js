@@ -19,6 +19,9 @@ const path = require('path');
     for (const id of ['song_yongchu_yuanjia', 'song_yijia_qidai', 'qi_donghun_liang', 'liang_jiangling_chen']) { const A = ARCS.find(x => x.id === id);
       if (!A) { bad.push('没有主线 ' + id); continue; }
       for (const st of A.stages) if (!(st.reach || []).length || st.reach.some(x => !x.src || !x.who || !x.what)) bad.push(id + ' 的「' + st.name + '」没写落到身边的事或出处'); }
+    // 辽、西夏开局排在最前的是本朝视角的主线（任务八十八）
+    for (const [pol, y, m, pl, id] of [['辽', 1063, 8, '上京临潢府', 'liao_chongyuan'], ['辽', 1004, 11, '南京幽州', 'liao_chengtian_chanyuan'], ['西夏', 1041, 3, '兴庆府', 'xia_haoshui_qingli'], ['西夏', 1170, 6, '兴庆府', 'xia_rendejing']]) {
+      const L = arcsNow({ clock: { y, m, d: 1 }, place: { polity: pol, full: pl }, protagonist: { role: '农户' } }); if (!L[0] || L[0].a.id !== id) bad.push(`${y}年${pol}人在${pl}开局，最前的主线是${L[0] ? L[0].a.title : '（无）'}，不是本朝的`); }
     return bad;
   });
   console.log('ERRS', JSON.stringify(errs.concat(r))); await b.close(); process.exit(errs.length || r.length ? 1 : 0);
