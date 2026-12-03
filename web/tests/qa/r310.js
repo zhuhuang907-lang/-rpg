@@ -25,7 +25,9 @@ const path = require('path'), fs = require('fs');
     if (facOf(s, '王五') !== '东林') bad.push('「王五」本该在东林');
     /* 方略：一个字的坏人不拖累、一步没有的方略不自动判成 */
     s = mk(); s.plans = [{ name: '空方略', state: '推行', feasible: 50, month: 0, steps: [], effects: [], done: [], log: [], applied: [], actors: [], cost: { months: 1 } }];
-    planMonthly(s, 1); if (s.plans[0].state === '成') bad.push('一步没有的方略自动判成了');
+    { let ok = 0; const P0 = JSON.stringify(s.plans[0]); for (let i = 0; i < 60; i++) { const q = JSON.parse(P0); s.plans = [q]; planMonthly(s, 1); if (q.state === '成') ok++; }
+      if (ok > 50) bad.push('一步没有的方略几乎回回自动判成（把握五成，六十回成了' + ok + '回）'); if (ok < 10) bad.push('一步没有的方略几乎回回判败（把握五成，六十回只成' + ok + '回）');
+      s.plans = [{ name: '十成方略', state: '推行', feasible: 100, month: 0, steps: [], effects: [], done: [], log: [], applied: [], actors: [], cost: { months: 1 } }]; planMonthly(s, 1); if (s.plans[0].state !== '成') bad.push('把握十成、一步没有的方略没办成'); }
     s = mk(); s.plans = [{ name: '修渠', state: '推行', feasible: 100, month: 0, steps: [{ m: 1, who: '张三', what: '挖渠' }], effects: [], done: [], log: [], applied: [], actors: [{ who: '三', act: '阻挠' }], cost: { months: 1 } }];
     let fouls = 0; for (let i = 0; i < 30; i++) { const t = JSON.parse(JSON.stringify(s.plans[0])); s.plans = [t]; planMonthly(s, 1); if (t.done[0] && !t.done[0].ok) fouls++; }
     if (fouls > 3) bad.push('一个字的「三」被当成经手的张三，方略受阻 ' + fouls + '/30');

@@ -1804,7 +1804,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261203052646';
+const BUILD = '20261203145518';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -4891,7 +4891,11 @@ function armyMonthly(s, months) {
   const out = [], u = (s.money || {}).unit || '', ymNow = Math.floor(ymOf(s.clock));
   /* 长考卷（R-279）：宋仁宗一局岁入、岁出都没算出来，原有的八十万禁军照月从国库另算饷，国库只出不进成了负数，再「付」负数把欠饷越滚越大（一月两千万贯），士气归零、逃散四成。
    * 一国之主的岁入没算出来时，原有兵马照常由朝廷养着（照原史），只给后来募编的另算饷；国库是负数时一文也付不出，不付负数 */
-  const incomeKnown = !(isRuler(s) && s.gov && s.gov.scope === 'realm') || (() => { try { return (annualRev(s) || 0) > 0; } catch (_) { return false; } })();   // 岁入照国势账的 revenue（按日记进国库）或财政账
+  const incomeKnown = !(isRuler(s) && s.gov && s.gov.scope === 'realm') || (() => { try { return (annualRev(s) || 0) > 0; } catch (_) { return false; } })();
+  /* R-309（R-262 留下的「闲时半年减员两成」）：不是一国之主的人（节度使、亲王、守将）手下原有的官军由朝廷养，饷、粮不从自家现钱出；
+   * 一国之主国库账还没建起来（没有国库、没有岁入）的，原有兵马也照原史由朝廷养。自己招募的、在打仗行军的照旧算 */
+  const noBook = isRuler(s) && !(s.gov && s.gov.scope === 'realm') && !(s.realm && N0(s.realm.treasury) != null);
+  const courtKept = f => !f.raised && !f.party && (!isRuler(s) || noBook), idleF = f => !/交战|行军|围|追|进犯|叛/.test(String(f.status || ''));   // 岁入照国势账的 revenue（按日记进国库）或财政账
   const moraleWatch = (f, m) => {   // R-176 哗变与久戍：编成、没编成的兵马都照走
     if (myForce(s, f) && N0(f.owed) > 0 && (num(f.morale) ?? 60) < 20 && !arr(s.press).some(p => p && p.title === `哗变：${f.name}`)) {
       s.press = arr(s.press).concat([{ id: 'pr' + uidT() + 'bh', kind: '出手', who: f.name, title: `哗变：${f.name}`, demand: `${f.name}欠饷已久、军心已乱，营中传言要劫掠地方、甚至杀将作乱；带队军官压不住，等你拿主意`, hidden: '乱兵里有人串通，等着发饷不成就动手', tell: 30, ignore: '兵变一起，地方遭殃、朝廷问罪', effects: [{ key: '声望', delta: -3 }], choices: [{ text: '设法发清欠饷、加发犒赏', effects: [{ key: '现钱', delta: -1 }], risk: '钱不够就抚不住' }, { text: '斩倡乱者、严加弹压', effects: [{ key: '军望', delta: -4 }], risk: '压得狠了，怕激起更凶的' }, { text: '暂且安抚拖延', effects: [{ key: '声望', delta: -1 }], risk: '拖一个月，乱子更大' }], due: ymNow + 1, state: '临门', at: s.turn }]); out.push(`${f.name}军心将乱，哗变在即`); f.morale = Math.max(5, (num(f.morale) ?? 20) - 5);
@@ -4901,11 +4905,11 @@ function armyMonthly(s, months) {
   };
   for (const f of arr(s.forces)) {
     if (f) ghostMonthly(s, f, Math.min(months, 24));
-    if (f && !arr(f.units).length && !f.party && myForce(s, f) && N0(f.troops) > 0 && (f.raised || (!(s.realm && N0(s.realm.outlay)) && incomeKnown))) {   // 没编成营的兵也领饷（R-263：乡勇不领饷还照样打）：照本局兵种的平均饷
+    if (f && !arr(f.units).length && !f.party && myForce(s, f) && N0(f.troops) > 0 && !courtKept(f) && (f.raised || (!(s.realm && N0(s.realm.outlay)) && incomeKnown))) {   // 没编成营的兵也领饷（R-263：乡勇不领饷还照样打）：照本局兵种的平均饷
       const m = Math.min(months, 24), per = utFallback(s).pay, need = Math.round(N0(f.troops) * per * m), P = milPurse(s); let paid = 0;
       if (P && need > 0) { paid = Math.max(0, Math.min(need, P.have())); if (paid > 0) P.take(paid); }
       if (paid < need) { f.owed = Math.round((N0(f.owed) || 0) + need - paid); f.morale = Math.max(0, (num(f.morale) ?? 60) - 8 * m); out.push(`${f.name}欠饷 ${fmtN(need - paid, u)}`); } }
-    if (f && !arr(f.units).length && !f.party && myForce(s, f) && N0(f.troops) > 0 && !depotsOf(s).length) {   // 没有仓：随军粮吃完，从太仓拨、再不够拿现钱买，买不起就断粮（R-263：没仓的地方驻军永远不饿）
+    if (f && !arr(f.units).length && !f.party && myForce(s, f) && N0(f.troops) > 0 && !depotsOf(s).length && !(courtKept(f) && idleF(f))) {   // 没有仓：随军粮吃完，从太仓拨、再不够拿现钱买，买不起就断粮（R-263：没仓的地方驻军永远不饿）
       const m = Math.min(months, 24), E = econOf(s); let need = Math.round(N0(f.troops) * 0.6 * m); const g = N0(f.grain) || 0, t0 = Math.min(g, need); f.grain = g - t0; need -= t0;
       if (need > 0 && s.realm && N0(s.realm.granary) != null) { const take = Math.min(N0(s.realm.granary), need); s.realm.granary = N0(s.realm.granary) - take; need -= take; }
       if (need > 0 && E && E.rice) { const P = milPurse(s), cost = Math.round(need * E.rice * 100) / 100; if (P && P.have() >= cost) { P.take(cost); need = 0; } }
@@ -4916,7 +4920,7 @@ function armyMonthly(s, months) {
     if (!f) continue;
     const st = forceStats(s, f), m = Math.min(months, 24);
     // 国势账里的岁出已经含了原有兵马的饷：只给后来募编的（raised）、或没有岁出账的另算饷
-    if (st.pay && (f.raised || (!(s.realm && N0(s.realm.outlay)) && incomeKnown))) {
+    if (st.pay && !courtKept(f) && (f.raised || (!(s.realm && N0(s.realm.outlay)) && incomeKnown))) {
       const need = Math.round(st.pay * (f.raised && s.realm && N0(s.realm.outlay) ? (f.raisedMen || st.men) / Math.max(1, st.men) : 1) * m);
       const G = s.gov && s.gov.scope === 'realm' ? s.gov.stats : null;
       let paid = 0;
@@ -9944,7 +9948,8 @@ function planMonthly(s, months) {
         // 经手的人：人事树上对得上的，照他的本事（理政）和忠诚加减
         const hp = st.who && arr(s.org && s.org.nodes).flatMap(n => n.posts.map(q => [n, q])).find(([n, q]) => q.holder && (q.holder === st.who || (String(st.who).length >= 2 && (n.name + q.title).includes(st.who)))), hw = hp && hp[1].holder, ha = hw ? abil(s, hw, '理政') : null, hz = hw ? abil(s, hw, '忠诚') : null;
         const ok = Math.random() * 100 < Math.max(5, Math.min(95, x.feasible + adj - foul * 15 + (ha != null ? (ha - 50) / 5 : 0) - (hz != null && hz < 40 ? 15 : 0))); x.done.push({ m: st.m, what: st.what, ok }); x.log.push(`第${st.m}个月：${st.what}——${ok ? '办成' : '受阻' + (st.risk ? '（' + st.risk + '）' : '')}`); out.push(`方略「${x.name}」：${st.what}${ok ? '办成' : '受阻'}`); }
-      const fails = x.done.filter(z => !z.ok).length, tot = Math.max(1, x.done.length), rate = x.done.length ? 1 - fails / tot : arr(x.steps).length ? 1 : 0;   /* R-308：一步没有的方略不自动判成 */
+      if (!arr(x.steps).length && !x.done.length) x.done.push({ m: x.month, what: '推行', ok: Math.random() * 100 < (num(x.feasible) ?? 50) });   /* R-308/R-309：一步没有的方略不自动判成，也不一律判败——照把握掷一回（十成必成） */
+      const fails = x.done.filter(z => !z.ok).length, tot = Math.max(1, x.done.length), rate = x.done.length ? 1 - fails / tot : 1;
       for (const e of x.effects.filter(z => z.inMonths === x.month && !x.applied.includes(z.key + z.inMonths))) {
         x.applied.push(e.key + e.inMonths);
         const dv = Math.round(e.delta * (e.delta > 0 ? rate : 1) * 10) / 10;   // 推得不顺，好处打折，坏处照来
@@ -18736,6 +18741,16 @@ const LEN_N = { short: [300, 450], normal: [600, 1000], long: [1200, 1800] };
    只在真玩的时候并入打回清单（rules_regress 直接测 draftFaults，不受影响）；家常短一步只查史论腔 ---------- */
 const ESSAY_RE = /历史(的?(车轮|洪流|长河|尘埃|必然)|总是|告诉我们)|纵观|由此可见|总的来说|总而言之|不禁让人|昭示着|折射出|的时代缩影|拉开帷幕|浓墨重彩|值得铭记|这正是|究其原因|归根结底|深刻影响|意义深远/g;
 const HOOK_RE = /[？?]|\bid?:|怎么办|如何是好|怎么回话|等你|看你|要你|拿主意|只等|望着你|目光落|话音|等你一句话|就看你|全凭你|停在这/;
+/** 正文里「官名＋人名」对不上存档：这个官名的位子坐满了、写的那人却不在现任里（真玩李从荣一局：宰相写成已罢的郑珏、马军都指挥使安从益写成安从进）。前、原、故、旧、已故的不算 */
+function officeFaults(s, t) {
+  const by = new Map(); for (const n of arr(s.org && s.org.nodes)) for (const p of arr(n.posts)) { const T = String(p.title || ''); if (T.length < 2) continue; const e = by.get(T) || { h: new Set(), vac: false }; if (p.holder) e.h.add(p.holder); else e.vac = true; by.set(T, e); }
+  const who = new Set([...Object.keys(s.people || {}), ...orgHolders(s), s.protagonist && s.protagonist.name].filter(n => n && n.length >= 2 && n.length <= 4)), out = [];
+  for (const [T, e] of by) { if (e.vac || !e.h.size || !t.includes(T)) continue;
+    for (const n of who) { if (e.h.has(n)) continue; const i = t.indexOf(T + n); if (i < 0) continue; if (/[前原故旧]$|已故$|当年$|昔日$/.test(t.slice(Math.max(0, i - 2), i))) continue;
+      if (new RegExp(`(?:拜|授|任|擢|迁|命|以|除)${n}[^。]{0,8}?${T}|${n}[^。]{0,6}?(?:为|任|拜|授|署)${T}`).test(t)) continue;   // 这一回刚任命的
+      out.push(`正文写「${T}${n}」，眼下${T}是${[...e.h].join('、')}：照存档写现任，${n}另有身份就照他的身份写`); if (out.length >= 3) return out; } }
+  return out;
+}
 function storyRpgCheck(s, said, text, light) {
   const t = String(text || ''), out = [];
   const essay = t.match(ESSAY_RE) || [];
@@ -18743,6 +18758,7 @@ function storyRpgCheck(s, said, text, light) {
   try { out.push(...mustFaults(s, said, t)); } catch (_) { /* 无 */ }   /* R-294 本回必写：家常短步也核对 */
   out.push(...optionFaults(t));   /* R-295 不拟选项 */
   if (light) return out;
+  try { out.push(...officeFaults(s, t)); } catch (_) { /* 无 */ }   /* R-309（R-262 留下的人名漂）：官名后头跟的人不是存档里这个官的现任 */
   const ny = countIn(t, /你/g);
   if (ny < 3 && t.length > 180) out.push(`通篇没用第二人称写主角（「你」只出现 ${ny} 次）：主角就是「你」，全篇照「你」的所见所闻写，不许跳成第三人称讲史`);
   const dlg = countIn(t, /「[^」]{4,}」/);
