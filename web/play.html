@@ -1801,7 +1801,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261202212703';
+const BUILD = '20261203004619';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -6929,7 +6929,12 @@ function eventsNow(s, n = 2) {
   const whoRe = ruler ? [/天子|君主|皇帝|帝王|国君|朝廷/] : tags.map(t => WHO_RE[t]).filter(Boolean), whoOk = w => (!ruler && want.has(w)) || whoRe.some(r => r.test(w)) || (!whoRe.length && WHO_RE.农.test(w));   /* 一国之主只挑写明天子、君主、朝廷的事（不挑「驸马不得预政」这种别人的处境） */
   const pl = placeAliased(s), now = y;
   const L = B.flatMap(R => arr(R.events)).filter(e => arr(e.who).slice(0, 1).some(whoOk) && evFits(e, now, pl, (s.place || {}).polity, s.clock.m)); if (!L.length) return [];
-  const k = ((s.turn || 0) * 7) % L.length; return [...new Set(Array.from({ length: Math.min(n, L.length) }, (_, i) => L[(k + i * 13) % L.length]))];
+  /* R-305：照回合数轮着挑，同一回合挑法不变；近几回写过材料的世事先让开，等库里没新的了才再用（不回回端出同两条） */
+  const R0 = s.evRot && typeof s.evRot === 'object' ? s.evRot : { turn: -1, keys: [], pick: [] }, recent = R0.turn === s.turn ? arr(R0.keys).slice(0, -arr(R0.pick).length || undefined) : arr(R0.keys);
+  const fresh = L.filter(e => !recent.includes(e.t)), P = fresh.length >= Math.min(n, L.length) ? fresh : L;
+  const k = ((s.turn || 0) * 7) % P.length, out = [...new Set(Array.from({ length: Math.min(n, P.length) }, (_, i) => P[(k + i * 13) % P.length]))];
+  if (R0.turn !== s.turn) { const keys = [...recent, ...out.map(e => e.t)].slice(-24); s.evRot = { turn: s.turn, keys, pick: out.map(e => e.t) }; }
+  return out;
 }
 /* R-286：世事库的条目只在它的年份里用（只发生过一次的真事：海上之盟、柔福帝姬、阿云案，不再塞进几十年前后的局）；
  *  推不出年份、看着又是一次性大事的（某某之战、之盟、兵变、篡位）不用；写明在外地的（临安、潮州），主角不在那里就不用 */
