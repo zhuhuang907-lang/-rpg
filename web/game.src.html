@@ -1757,7 +1757,7 @@ function econTrimText(text, ctx) {
   // 最后一段一个字不动：各家提示词的规矩和输出格式常常就接在最后一块材料后面，中间连空行都没有（真模型实测第六轮：裁定的输出格式又被丢了）
   return parts.map((seg, i) => { const m = /^【([^】\n]{2,240})】/.exec(seg); if (!m || i === parts.length - 1) return seg;
     const cutAt = seg.indexOf('\n\n'), blk = cutAt < 0 ? seg : seg.slice(0, cutAt), tail = cutAt < 0 ? '' : seg.slice(cutAt);
-    for (const [re, when, cap, keep] of ECON_RULES) if (re.test(m[1])) { if (when && !when(ctx)) return tail ? tail.replace(/^\n+/, '') : null; return econCap(blk, cap, keep) + tail; }
+    for (const [re, when, cap, keep] of ECON_RULES) if (re.test(m[1])) { if (when && !when(ctx)) return tail ? tail.replace(/^\n+/, '') : null; const cap2 = COST_LEV ? Math.max(200, Math.round(cap * 0.5)) : cap; return econCap(blk, cap2, keep) + tail; }   /* 成本闸第③级：超支时段各材料上限照半再裁（R-306） */
     return seg; }).filter(x => x != null).join('\n');
 }
 function econCtx(s, said) { const x = String(said || ''); let official = false; try { official = identityOf(s).tags.includes('官'); } catch (_) {} return { official, adm: ECON_ADM.test(x), mil: ECON_MIL.test(x) || arr(s && s.campaigns).some(c => /待发|行军|交战/.test(c.state || '')), eco: ECON_ECO.test(x), geo: true }; }
@@ -1806,14 +1806,15 @@ function econSafe(raw, out) {
 }
 /* 花费账（R-255，2026-11-17 项目主人转来的 AI 调度改造建议：先记清每回的钱花在哪一步、哪个型号、多少 token、多少吃到缓存价）：
  *  每次调用照 DeepSeek 官方价目（每百万 token，元；工作日北京时间 9—12、14—18 点高峰价翻倍）记进存档，设置页列出 */
-const COST_PRICE = { flash: [0.02, 1, 4], pro: [0.15, 4.5, 13.5] };   // [缓存命中输入, 未命中输入, 输出]
+const COST_PRICE = { flash: [0.02, 1, 4], pro: [0.15, 4.5, 13.5], glm: [0, 2, 8] };   // [缓存命中输入, 未命中输入, 输出]；glm 照智谱官方刊例（GLM-4-Flash：输入 2 元/百万、输出 8 元/百万，缓存无单独刊例记 0），查到的出处见任务八十六回报
+let COST_LEV = 0;   // 成本闸压到「材料再裁一档」时置 1（econTrimText 里各段上限照半裁），每回调用前置回 0
 const costPeak = () => { const d = new Date(Date.now() + 8 * 3600e3), h = d.getUTCHours(), w = d.getUTCDay(); return w >= 1 && w <= 5 && ((h >= 9 && h < 12) || (h >= 14 && h < 18)); };
 const costCat = k => /^(|写戏)$/.test(k || '') ? '写正文' : k === '裁定' ? '推演' : k === '改稿' ? '改稿' : k === '记账' ? '记账' : /审读|审校/.test(k || '') ? '审稿' : '后台';
-function costNote(kind, r, fast) {
+function costNote(kind, r, fast, prov, turnAt) {
   try { const u = r && r.usage; if (!u || typeof S === 'undefined' || !S) return; const inn = num(u.prompt_tokens) || 0, hit = num(u.prompt_cache_hit_tokens) || 0, out = num(u.completion_tokens) || 0;
-    const m = /flash/i.test(String(r.model || '')) || (fast && !/pro/i.test(String(r.model || ''))) ? 'flash' : 'pro', P = COST_PRICE[m], k = costPeak() ? 2 : 1;
+    const m = prov === 'glm' ? 'glm' : (/flash/i.test(String(r.model || '')) || (fast && !/pro/i.test(String(r.model || ''))) ? 'flash' : 'pro'), P = COST_PRICE[m] || COST_PRICE.flash, k = costPeak() ? 2 : 1;
     const yuan = Math.round(((hit * P[0] + Math.max(0, inn - hit) * P[1] + out * P[2]) / 1e6) * k * 10000) / 10000;
-    S.costLog = arr(S.costLog).concat([{ turn: S.turn || 0, cat: costCat(kind), m, in: inn, hit, out, yuan }]).slice(-600); } catch (_) { /* 记不上不影响游戏 */ }
+    S.costLog = arr(S.costLog).concat([{ turn: turnAt != null ? turnAt : (S.turn || 0), cat: costCat(kind), m, in: inn, hit, out, yuan }]).slice(-600); } catch (_) { /* 记不上不影响游戏 */ }
 }
 function costHtml(s) {
   const L = arr(s && s.costLog); if (!L.length) return '<p class="muted" style="font-size:13px">还没有记账（开一局玩一两回就有）。</p>';
@@ -1823,14 +1824,42 @@ function costHtml(s) {
   const row = c => { const X = R.filter(x => x.cat === c); if (!X.length) return ''; const inn = X.reduce((a, x) => a + x.in, 0), hit = X.reduce((a, x) => a + x.hit, 0), out = X.reduce((a, x) => a + x.out, 0), pro = X.filter(x => x.m === 'pro').length;
     return `<tr><td>${c}</td><td>${X.length}次（贵型号${pro}）</td><td>${fmtN(Math.round(inn / recent.length))}</td><td>${inn ? Math.round(hit * 100 / inn) : 0}%</td><td>${fmtN(Math.round(out / recent.length))}</td><td>${y2(sum(X) / recent.length)}</td></tr>`; };
   const op = sum(L.filter(x => x.turn === 0));
-  return `<p style="font-size:13px">上一回（第${last}回）：<b>${y2(sum(L.filter(x => x.turn === last)))}</b>；最近${recent.length}回平均每回 <b>${y2(recent.length ? sum(R) / recent.length : 0)}</b>${op ? `；开局 ${y2(op)}` : ''}。照 DeepSeek 官方价目算，工作日 9—12、14—18 点高峰价翻倍。</p>
+  const tAfter = [...new Set(L.filter(x => x.turn > 0).map(x => x.turn))], avgAfter = tAfter.length ? sum(L.filter(x => x.turn > 0)) / tAfter.length : 0;
+  return `<p style="font-size:13px">上一回（第${last}回）：<b>${y2(sum(L.filter(x => x.turn === last)))}</b>；最近${recent.length}回平均每回 <b>${y2(recent.length ? sum(R) / recent.length : 0)}</b>${op ? `；开局 ${y2(op)}` : ''}；<b>开局以外平均每回 ${y2(avgAfter)}（上限 ¥0.180）</b>。照 DeepSeek、智谱官方价目算，工作日 9—12、14—18 点高峰价翻倍。</p>
     <table class="tbl" style="font-size:12px"><tr><th>哪一步</th><th>调用</th><th>每回输入 token</th><th>缓存价</th><th>每回输出 token</th><th>每回花费</th></tr>${cats.map(row).join('')}</table>`;
 }
+/* ---------- 成本闸（R-306，2026-12-03 项目主人：「控制成本，开局以外平均每回绝对低于 0.18 元」） ----------
+ * 目标线定 0.15 元（离 0.18 留两成余地，防估计误差）；「这回还能花多少」＝ 0.15 × 开局以外已开始的回合数（含这一回）− 开局以外已经花掉的钱；
+ * 调用前先估这一次要花多少：输入按字数折 token（中文一字约一个 token，宁多估不少估），输出按这次给的上限算，照将用的型号与高峰翻倍算钱；
+ * 估出来超了照级降：①换快型号、关深度思考；②后台杂活这一回不跑（高峰一律留到闲时，排队的活不丢，记在 costDeferred）；③材料照 econTrim 再裁一档（上限减半）；④平常的改稿不改稿、只做程序硬伤检查；
+ * 不许动的：写正文的篇幅与输出上限、程序硬伤检查、玩家这一步一定写得出来（再超也照最省的办法写完，超的部分后面几回还） */
+const COST_CAP = 0.18, COST_LINE = 0.15;
+function costTurnsStarted() { const L = arr(S && S.costLog), ts = new Set(L.filter(x => x.turn > 0).map(x => x.turn)); if (S && S.turn > 0) ts.add(S.turn); return ts.size; }   // 开局以外已开始的回合数（含这一回）
+function costSpentAfterStart() { return arr(S && S.costLog).filter(x => x.turn > 0).reduce((a, x) => a + x.yuan, 0); }
+function costAllowance() { return COST_LINE * costTurnsStarted() - costSpentAfterStart(); }   // 可为负＝超支，后面几回还
+function costEstYuan(nIn, outCap, m, peak) { const P = COST_PRICE[m] || COST_PRICE.flash, k = peak ? 2 : 1; return Math.round(((nIn * P[1] + outCap * P[2]) / 1e6) * k * 10000) / 10000; }
+/** 调用前的成本闸：返回降好的 extra；后台杂活该缓的就回 null（这回不跑，留到下一回） */
+function costGate(kind, plain, extra, input) {
+  const det = extra && extra.detached, peak = costPeak();
+  const txt = typeof input === 'string' ? input : Array.isArray(input) ? input.map(m => (m && typeof m.content === 'string') ? m.content : '').join('') : String(input || '');
+  const nIn = txt.length + 1, outCap = Math.min(9000, (extra && extra.maxTokens) || (plain ? 6000 : 3000));
+  const decisive = plain && DECISIVE_RE.test(typeof CUR_SAID !== 'undefined' ? CUR_SAID : '');
+  const mNow = (extra && extra.fast) || (DSM() && econTight() && !decisive) ? 'flash' : 'pro';
+  let allow = costAllowance();
+  if (costEstYuan(nIn, outCap, mNow, peak) <= allow) return extra;                                       // 账上有余地：照旧（要紧的一步仍有原型号）
+  if (costEstYuan(nIn, outCap, 'flash', peak) <= allow) return { ...(extra || {}), fast: true, thinking: false };   // ① 换快型号、关思考就够
+  if (det && peak) { S.costDeferred = arr(S.costDeferred).concat([{ turn: S.turn || 0, kind }]); return null; }   // ② 高峰时段后台杂活一律留到闲时
+  if (det) { S.costDeferred = arr(S.costDeferred).concat([{ turn: S.turn || 0, kind }]); return null; }           // ② 超支之下后台杂活这回不跑，留到下一回
+  COST_LEV = 1;                                                                                          // ③ 材料再裁一档（本回的 econTrim 已过，下一回生效；这回靠①）
+  if (kind === '改稿' && !heavyStep(S, typeof CUR_SAID !== 'undefined' ? CUR_SAID : '')) throw { code: 'skip_rewrite' };   // ④ 平常的改稿不改稿，只做程序硬伤检查
+  return { ...(extra || {}), fast: true, thinking: false };                                              // 再超也照最省的办法写完（写正文篇幅不动），超的部分后面几回还
+}
 async function callClaude(input, onReply, extra, tier) {
-  if (!(extra && extra.detached) && /^(|记账|推演|改稿|审校|审读|裁定)$/.test((extra && extra.kind) || '') && typeof S !== 'undefined' && S) { try { const raw = input; input = econTrim(input, S, typeof CUR_SAID !== 'undefined' ? CUR_SAID : ''); if (typeof input === 'string' && !(extra && extra.system)) input = cacheOrder(input, S); else if (Array.isArray(input) && input.length > 1 && input[0] && input[0].role === 'user' && typeof input[0].content === 'string') input = [{ ...input[0], content: cacheOrder(input[0].content, S) }].concat(input.slice(1));   /* 写正文：头一条（账册材料）也照「早见过、没变的排最前」排，跨回合吃缓存价 */ if (!econSafe(raw, input)) input = raw; } catch (_) { /* 裁不成就照原样发 */ } }
+  if (!(extra && extra.detached) && /^(|记账|推演|改稿|审校|审读|裁定)$/.test((extra && extra.kind) || '') && typeof S !== 'undefined' && S) { try { COST_LEV = (DSM() && econTight() && S.turn > 0 && costAllowance() < 0.005) ? 1 : 0;   /* 成本闸第③级：超支时材料再裁一档（R-306） */ const raw = input; input = econTrim(input, S, typeof CUR_SAID !== 'undefined' ? CUR_SAID : ''); if (typeof input === 'string' && !(extra && extra.system)) input = cacheOrder(input, S); else if (Array.isArray(input) && input.length > 1 && input[0] && input[0].role === 'user' && typeof input[0].content === 'string') input = [{ ...input[0], content: cacheOrder(input[0].content, S) }].concat(input.slice(1));   /* 写正文：头一条（账册材料）也照「早见过、没变的排最前」排，跨回合吃缓存价 */ if (!econSafe(raw, input)) input = raw; } catch (_) { /* 裁不成就照原样发 */ } }
   if (DSM() && !KEY.has && !glmUsable()) throw { code: 'no_key', message: GLM.has ? '网页版连不上 GLM（智谱只许它自己的网站直连），请再填一个 DeepSeek 的 Key，或用桌面版' : '还没填 DeepSeek 或 GLM 的 Key：在首页把 Key 粘贴进去点「保存」' };
   if (!SAMPLE) throw { code: 'no_sample', message: '这个页面要在 claude.ai 里打开，或者在桌面版游戏里打开' };
   const det = extra && extra.detached;
+  const turnAt = det && typeof S !== 'undefined' && S ? (S.turn || 0) : undefined;   // 后台的活记到它发起时的回合上（R-306）
   if (!det && TURN && TURN.signal.aborted) throw { code: 'cancelled' };
   CTL = new AbortController();
   if (TURN && !det) { const c = CTL; TURN.signal.addEventListener('abort', () => c.abort(), { once: true }); }
@@ -1863,32 +1892,32 @@ async function callClaude(input, onReply, extra, tier) {
     if (kind === '写戏' && decisive) { extra = { ...extra, thinking: false }; }
     else if (!(kind === '裁定' && heavy)) extra = { ...extra, fast: true, thinking: false }; }
   if (DSM() && plain && extra && extra.temperature > 1.0) extra = { ...extra, temperature: 1.0 };
+  /* 成本闸（R-306）：开局以外每一回照实账收紧，一级一级降到够为止（开局第 0 回不算） */
+  if (DSM() && typeof S !== 'undefined' && S && S.turn > 0 && S.settledAt != null) { const g = costGate(kind, plain, extra, input); if (g === null) throw { code: 'defer_cost' }; extra = g; }
   // 分工：这一件交给 GLM 还是 DeepSeek（需求台账 R-135）；GLM 出错（不是玩家停下）自动退回 DeepSeek 再来一次
   let glmTried = false;
   if (DSM() && routeOf(kind, plain) === 'glm' && !(extra && extra.ds && KEY.has)) {   // 扮演敌国之主、大臣（R-145）玩家点名交 DeepSeek
     const gx = { ...(extra || {}), provider: 'glm', fast: false };
-    try { const r = await SAMPLE(input, { ...opts, ...gx, onText: onReply ? ({ text }) => onReply(plain ? showText(text) : partial(text)) : undefined }); logRaw(kind + '（GLM）', r && r.text, r && r.truncated); return r; }
+    try { const r = await SAMPLE(input, { ...opts, ...gx, onText: onReply ? ({ text }) => onReply(plain ? showText(text) : partial(text)) : undefined }); logRaw(kind + '（GLM）', r && r.text, r && r.truncated); costNote(kind + '（GLM）', r, false, 'glm', turnAt); return r; }
     catch (e) { if (e && (e.code === 'cancelled' || (TURN && TURN.signal.aborted && !det))) throw e; glmTried = true; noteErr('GLM 没成，改由 DeepSeek', (kind || '') + '：' + String((e && e.message) || e).slice(0, 200)); CTL = new AbortController(); if (TURN && !det) { const c = CTL; TURN.signal.addEventListener('abort', () => c.abort(), { once: true }); } opts.signal = CTL.signal; }
   }
-  try {
-    const r = await SAMPLE(input, { ...opts, ...(DSM() ? extra || {} : {}), onText: onReply ? ({ text }) => onReply(plain ? showText(text) : partial(text)) : undefined });
+    try { const r = await SAMPLE(input, { ...opts, ...(DSM() ? extra || {} : {}), onText: onReply ? ({ text }) => onReply(plain ? showText(text) : partial(text)) : undefined });
     logRaw(kind, r && r.text, r && r.truncated);
-    costNote(kind, r, !!(extra && extra.fast));
-    return r;
-  } catch (e) {
+    costNote(kind, r, !!(extra && extra.fast), undefined, turnAt);
+    return r; } catch (e) {
     logRaw(kind, (e && e.text) || '', false, (e && (e.code + ' ' + (e.message || ''))) || String(e));
     // 深度思考那一路出了岔子（太慢、思考吃光额度、服务端不认）：关掉思考再来一次，不让玩家看到报错
     if (DSM() && extra && extra.thinking && !(e && (e.code === 'cancelled' || e.code === 'no_key')) && !(TURN && TURN.signal.aborted)) {
       CTL = new AbortController(); if (TURN) { const c = CTL; TURN.signal.addEventListener('abort', () => c.abort(), { once: true }); }
       const r2 = await SAMPLE(input, { ...opts, ...extra, thinking: false, signal: CTL.signal, onText: onReply ? ({ text }) => onReply(plain ? showText(text) : partial(text)) : undefined });
-      logRaw(kind + '（关思考重试）', r2 && r2.text, r2 && r2.truncated); costNote(kind, r2, !!(extra && extra.fast));
+      logRaw(kind + '（关思考重试）', r2 && r2.text, r2 && r2.truncated); costNote(kind, r2, !!(extra && extra.fast), undefined, turnAt);
       return r2;
     }
     /* DeepSeek 出错（不是玩家停下、不是没填 Key）而 GLM 有 Key：换 GLM 再来一次（R-189；以前只有 GLM 出错退回 DeepSeek，反过来没有） */
     if (DSM() && glmUsable() && !glmTried && !(e && (e.code === 'cancelled' || e.code === 'no_key')) && !(TURN && TURN.signal.aborted && !det)) {
       noteErr('DeepSeek 没成，改由 GLM', (kind || '') + '：' + String((e && e.message) || e).slice(0, 200)); CTL = new AbortController(); if (TURN && !det) { const c = CTL; TURN.signal.addEventListener('abort', () => c.abort(), { once: true }); }
       const r3 = await SAMPLE(input, { ...opts, ...(extra || {}), provider: 'glm', fast: false, signal: CTL.signal, onText: onReply ? ({ text }) => onReply(plain ? showText(text) : partial(text)) : undefined });
-      logRaw(kind + '（改 GLM）', r3 && r3.text, r3 && r3.truncated); return r3;
+      logRaw(kind + '（改 GLM）', r3 && r3.text, r3 && r3.truncated); costNote(kind + '（改 GLM）', r3, false, 'glm', turnAt); return r3;
     }
     throw e;
   }
@@ -20151,7 +20180,10 @@ async function startGame(sentence, have, havePre, custom, spec) {
             if (t3.hidden) draft.hidden = t3.hidden;
             ledP = null;
           }
-        } catch (e) { if (e && e.code === 'cancelled') throw e; }
+        } catch (e) {
+          if (e && e.code === 'cancelled') throw e;
+          if (e && e.code === 'skip_rewrite') { const fx = applyFixes(draft.text, vr.rawFixes); draft.text = fx.text; draft.audit = [{ wrong: '（成本闸：这一稿不再重写，只做程序硬伤检查）', right: probs.map(x => one(x, 40)).join('；'), why: '审读' }].concat(fx.done); ledP = null; }   /* 成本闸第④级：平常的改稿不改稿（R-306） */
+        }
       }
       st = draft;
     }

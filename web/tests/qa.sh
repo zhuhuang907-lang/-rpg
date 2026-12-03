@@ -167,6 +167,7 @@ start ai.js && {
   run "问题总汇核实后修（R-303）：花钱在留底子之后扣、开局点停下真停、奏准的方略扣钱、提醒第九件起折起来看得到、战线去重不串名" 120 env PLAY="$ROOT/web/play.html" node r303.js
   run "zcode 交活接线（R-304）：州县官任期表进页面且真人不错年、主线落到小民身上进材料与调度、世事后续、开局难处" 120 env PLAY="$ROOT/web/play.html" node r304.js
   run "世事轮着用（R-305）：同一回合挑法不变、近几回写过的世事先让开" 60 env PLAY="$ROOT/web/play.html" node r305.js
+  run "成本闸（R-306）：开局以外平均每回压在 0.18 以内、超支下一回自动降快型号、高峰后台缓跑不丢、设置页有那句（任务八十六）" 120 env PLAY="$ROOT/web/play.html" node r306.js
   run "开局物价照底账：纺织月收入不丢、别区的价不当本地载值、底账另折本位不把 AI 给的再除一千（R-256 补、R-273）" 120 env PLAY="$ROOT/web/play.html" node r256.js
   run "临阵出的主意算进仗里、据城守门不再回回大败、正文胜负跟程序对不上打回重写（R-257）" 120 env PLAY="$ROOT/web/play.html" node r257.js
   run "看到的就是做好的：真人照史死、别名认真人、志向固定、军务页兵种内置（R-258）" 120 env PLAY="$ROOT/web/play.html" node r258.js
