@@ -281,10 +281,17 @@ if geo_p.exists() and fix_p.exists():
                     for a0, b0 in spans: r2 = list(near[0]); r2[0], r2[3], r2[4] = nm, int(a0), int(b0); _rows.append(r2)
                     _n += 1; continue
             if not hit: print('geo_fix 没对上', nm); continue
-            for r in hit: _rows.remove(r)
-            for a0, b0 in spans:
-                r2 = list(hit[0]); r2[3], r2[4] = int(a0), int(b0); _rows.append(r2)
+            # 行号不能动：路网（atlas/core.json 的 nodeRows）照行号找地点，删行会让后面的行全错位、路网整个读不进来（R-308）
+            # 所以原有的行就地改年份，多出来的段接在表尾，用不上的行改成「从没存在过」（起年大于止年）
+            tmpl = list(hit[0])
+            for i, r in enumerate(hit):
+                if i < len(spans): r[3], r[4] = int(spans[i][0]), int(spans[i][1])
+                else: r[3], r[4] = 9999, -9999
+            for a0, b0 in spans[len(hit):]:
+                r2 = list(tmpl); r2[3], r2[4] = int(a0), int(b0); _rows.append(r2)
             _n += 1
+        _orig = json.loads(geo_p.read_text(encoding='utf8'))['rows']   # 护栏：原有各行的位置、名字、坐标一行都不能变（路网照行号找点）
+        if len(_rows) < len(_orig) or any(a[0] != b[0] or a[5:7] != b[5:7] for a, b in zip(_orig, _rows)): skip('geo_fix 挪动了地名表的行，路网会对不上', fix_p.name)
         geo_js = json.dumps(_g, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
         print('geo_fix', _n)
     except Exception as e:
