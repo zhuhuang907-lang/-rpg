@@ -6769,14 +6769,19 @@ function eventYearWrong(s, text, said) { const out = [], t = String(text || '').
         i = t.indexOf(n, i + n.length); } if (out.length) break; }
     if (out.length >= 2) break; }
   return out; }
-function futureLeak(s, text, said) { const now = ymOf(s.clock), t = String(text || ''), sd = String(said || ''), out = [];
+function futureLeak(s, text, said, hits) { const now = ymOf(s.clock), t = String(text || ''), sd = String(said || ''), out = [];
   let ahead = 0; try { ahead = Math.max(Math.round((spanAsked(null, sd) || 0) * 30.5), monthDayAhead(s, sd, true) || 0, aheadSeason(s, sd) || 0); } catch (_) { }   // 玩家这一步要过的日子里会到的事，写它发生不算提前（「一直过到兴平元年春天」照年号算，严象第48回）
   let L = [], L0 = []; try { L = histEvents(s, now + 1 + Math.ceil(ahead / 29.5), now + 60); L0 = histEvents(s, now - 12, now + 12 + Math.ceil(ahead / 29.5)).filter(o => o.y <= s.clock.y || (o.m && o.y * 12 + o.m <= now + 1 + Math.ceil(ahead / 29.5))); } catch (_) { return out; }
   for (const e of L) { const w = String(e.where || '').replace(/[（(].*$/, ''); if (w.length < 2 || sd.includes(w)) continue; if (!e.m && e.y <= s.clock.y) continue;   /* 只记了年份、就在今年的事（袁术杀陈温，193年），不算提前 */ if (L0.some(o => o !== e && o.where && String(o.where).replace(/[（(].*$/, '') === w && arr(o.who).some(n => arr(e.who).includes(n)))) continue;   /* 同一处、同一人早先已有的事（袁术据寿春），提到的是那一件，不当是几年后的称帝 */ const who = arr(e.who).filter(n => n && n.length >= 2);
     let i = t.indexOf(w); while (i >= 0) { const win = t.slice(Math.max(0, i - 24), i + w.length + 16), pre = t.slice(Math.max(0, i - 12), i);
-      if (who.some(n => win.includes(n)) && !/若|如果|倘|恐|怕|要是|将要|欲|打算|图谋|想|万一|只怕|担心|传言|谣/.test(pre)) { out.push(`${one(e.text, 20)}（史书在${e.y}年${e.m ? e.m + '月' : ''}）`); break; }
+      if (who.some(n => win.includes(n)) && !/若|如果|倘|恐|怕|要是|将要|欲|打算|图谋|想|万一|只怕|担心|传言|谣/.test(pre)) { out.push(`${one(e.text, 20)}（史书在${e.y}年${e.m ? e.m + '月' : ''}）`); if (hits) hits.push(i); break; }
       i = t.indexOf(w, i + w.length); } if (out.length >= 2) break; }
   return out; }
+/** 改过稿还留着几年后才有的史事（严象第49回：初平四年腊月写「李傕、郭汜又相攻」，史书在兴平二年）：成稿里删掉提到它的那一句（人物话里的、传闻的不动） */
+function futureCut(s, said, text) { const t = String(text || ''), hits = []; try { futureLeak(s, t, said, hits); } catch (_) { return { text: t, cut: [] }; } if (!hits.length) return { text: t, cut: [] };
+  const spans = []; for (const i of hits) { const q = t.lastIndexOf('「', i), qe = t.lastIndexOf('」', i); if (q > qe) continue; let a = i; while (a > 0 && !/[。！？\n」]/.test(t[a - 1])) a--; let b = i; while (b < t.length && !/[。！？\n]/.test(t[b])) b++; if (b < t.length && t[b] !== '\n') b++; spans.push([a, b]); }
+  if (!spans.length) return { text: t, cut: [] }; let out = t; const cut = []; for (const [a, b] of spans.sort((x, y) => y[0] - x[0])) { cut.push(out.slice(a, b)); out = out.slice(0, a) + out.slice(b); }
+  return { text: out.replace(/\n{3,}/g, '\n\n').replace(/^[ \t]*\n/gm, m => m), cut }; }
 /* ========== 此刻的时局（R-288，真模型试玩：靖康元年二月廿九，剧情里还是「蔡相公主和、不许放箭」的围城样子，
  *  可史书上二月初五李纲已复职、金军上旬北撤解围——账上二月初的旧记录压过了后来的史事）：程序从史书大事表排出这三个月里已经发生的大事，
  *  放在写戏材料最后，世界照这个写；账上的旧记录跟它冲突的，以它为准 ========== */
@@ -8407,7 +8412,30 @@ function takeLand(s, rc, reply) { const out = [], nar = String(reply || '').repl
         if (!ok) continue; if (arr(s.territory).some(t => t && geoStem(String(t.place || '')) === geoStem(full))) continue;
         s.territory = arr(s.territory).concat([{ place: full + (/县$/.test(full) ? '' : '县'), ruler: me, loyalty: 40, note: '照号令收来', src: '照号令' }]); out.push(full); } } }
   /* 乱世里带着自家兵、自己收了县的，就是割据一方的军头：身份照此认（不再算受朝廷任命的官） */
-  if (out.length && s.clock && bandLoose(s.clock.y) && myTroopsAll(s) >= 200 && !['emperor', 'noble'].includes(s.idm)) s.idm = 'warlord';
+  if (out.length && s.clock && bandLoose(s.clock.y) && myTroopsAll(s) >= 200 && !['emperor', 'noble'].includes(s.idm)) { s.idm = 'warlord'; s.goals = arr(s.goals).filter(g => g && (g.fixed || g.term !== '长远')); }   /* 「拜名儒、待党禁开解后出仕」这种书生时的志向，成了军头就不再挂着，账房照新身份重定 */
+  return out; }
+/** 严象五十回：「在做的事业」攒到四十条——九年前的「整编降众、待皇甫嵩合攻」「随皇甫嵩西讨」还挂着「在做」，同一件事换个说法记了三四条（城西荒地屯田×3）。
+ *  同一件事并成一条（留新的）；了结的（成了、败了、停了）只留最近六条；在做的只留最近记过的十二条，二十回没人提的算搁下了 */
+function projTidy(L, turn) { const out = []; for (const x of arr(L)) { if (!x || !x.name) continue; const i = out.findIndex(o => simText(o.name, x.name) >= 0.55 || o.name.includes(x.name) || x.name.includes(o.name)); if (i >= 0) { if ((x.at || 0) >= (out[i].at || 0)) out[i] = x; } else out.push(x); }
+  const closed = out.filter(x => /成了|败了|停了|搁下/.test(x.status || '')), open = out.filter(x => !/成了|败了|停了|搁下/.test(x.status || '') && (turn == null || (x.at || 0) >= turn - 20));
+  const keepOpen = open.sort((a, b) => (a.at || 0) - (b.at || 0)).slice(-12); return closed.sort((a, b) => (a.at || 0) - (b.at || 0)).slice(-6).concat(keepOpen); }
+/** 严象五十回：八年前黄巾的「渠帅帐下两屯，李司马，漳水旧渡，休整」一直挂在兵马表上；周孝押车去了长安又回来，「周孝所部，行军」还挂着。
+ *  别家的兵：记账三十回没再提、也不在程序的行军里，撤掉；自家分出去的一支说是在行军，带队的人这一回已在主角跟前，就算回营驻守 */
+function forcesFade(s, d) { if (!s || !Array.isArray(s.forces)) return; const t = s.turn || 0, here = String((s.place && s.place.full) || '');
+  const back = new Set(arr(d && d.presentNpcs).filter(p => p && p.name && (!p.where || here.includes(String(p.where).slice(0, 2)) || String(p.where).includes(here.slice(-2)))).map(p => String(p.name)));
+  const main = arr(s.forces).find(f => f && myForce(s, f) && String(f.leader || '').replace(/[（(].*$/, '') === (s.protagonist || {}).name);
+  s.forces = s.forces.filter(f => { if (!f || f.foe || f.src !== 'AI记账') return true; const inCamp = arr(s.campaigns).some(c => c && c.force === f.name && /待发|行军|围城/.test(c.state || ''));
+    const me = (s.protagonist || {}).name, own = [f.leader, f.owner].some(v => { const z = String(v || '').replace(/[（(].*$/, '').trim(); return z === me || /^(你|主角|本人|自己)$/.test(z); }) || (isRuler(s) && myForce(s, f));   /* 一方之主：没写归属的就是本国的兵，不撤 */
+    if (!inCamp && !own && (f.seen || 0) < t - 30) return false;
+    if (!inCamp && myForce(s, f) && f !== main && /行军|在途/.test(f.status || '') && back.has(String(f.leader || '').replace(/[（(].*$/, '')) && (f.seen || 0) < t) { f.status = '驻守'; if (main && main.at) f.at = main.at; }
+    return true; }); }
+/** 严象第50回：武功县令「姓王，名唤王昌」，下一段他自称「我王方守土有责」、再下一句「王方遣人出城」——新引出的人，后文同姓的另一个名字接着做他的事 */
+function nameDrift(s, text) { const t = String(text || ''), out = [], P = s && s.people || {};
+  const intro = [...t.matchAll(/(?:姓([\u4e00-\u9fa5])，?(?:名唤|名叫|叫做|叫)|名唤|名叫)(([\u4e00-\u9fa5])[\u4e00-\u9fa5]{1,2}?)(?=[，。、；：！？\s]|是|的)/g)].map(m => ({ n: m[2], sn: m[2][0], at: m.index }));
+  const named = new Set(intro.map(x => x.n));
+  for (const x of intro) { const tail = t.slice(x.at + 6, x.at + 700); const re = new RegExp(x.sn + '([\\u4e00-\\u9fa5])(?=遣人|说|道|答|笑|守|把|叫|带|领|站|坐|回|又|便|只|也|在城|出城|开城)', 'g');
+    for (const m of tail.matchAll(re)) { const o = x.sn + m[1]; if (o === x.n || x.n.startsWith(o) || named.has(o) || P[o] || P[x.n] || /[兄弟子父叔伯侄妻家]$/.test(tail.slice(Math.max(0, m.index - 1), m.index))) continue; if (x.n.length === 2) { out.push(`${x.n}／${o}`); break; } }
+    if (out.length >= 2) break; }
   return out; }
 const LED_VERB = /(?:我|自己|亲自)(?:来)?(?:带|领|率|统|管)|归我|跟我|随我|收编|编进|编入|交给我|交我|拨给我|拨我/;
 function ledForce(s, said, rc) {
@@ -17967,6 +17995,7 @@ function commandFaults(said, text) {
   for (const p of parts) {
     const grams = []; for (let i = 0; i < p.length - 1; i++) { const g = p.slice(i, i + 2); if (/^[\u4e00-\u9fa5]{2}$/.test(g) && !STOP.test(g) && !/^我|我$/.test(g)) grams.push(g); }
     if (grams.length < 2) continue;
+    if (/(?:到了|来了|下来了|定了|有了|没了|是了)$|^(?:既然|既|眼下|如今|现在|这回)/.test(p) && !/[叫令派让命遣带去把]/.test(p)) continue;   /* 「校尉的名分到了」是交代处境，不是吩咐（严象第48回） */
     if (!grams.some(g => String(text).includes(g))) return p;
   }
   return '';
@@ -17991,6 +18020,9 @@ function nameFaults(s, text) {
   // 地方、时日、事物也不许写「某」（2026-10-30 玩家：「不允许出现某任何人，任何事都要具体的名字和数据」）
   const ph2 = nar.match(/某(?:地|处|县|府|州|镇|村|乡|街|巷|寺|庙|店|铺|日|天|年|月|时|事|物|件|样|些|种|位|个|家|衙|部|营|号|条|项|笔|批)/g);
   if (ph2) out.push(`叙述里有含糊的「${[...new Set(ph2)].slice(0, 4).join('、')}」：地方写真名（照【县级地理】【地理册】），时日写农历几月几日，事情、东西、数目都写具体的——不知道的照那个年代合理推断，不写「某」`);
+  /* 严象五十回：陈仓县令起名「冯翊」——冯翊是郡名（左冯翊），当人名读着像地名；新起的人不用郡国名（已在人物账上的不改，免得前后对不上） */
+  { const JUN = /^(冯翊|扶风|京兆|河内|河东|河南|弘农|汝南|颍川|南阳|陈留|东郡|魏郡|巨鹿|常山|中山|渤海|平原|北海|琅邪|东海|下邳|彭城|九江|庐江|丹阳|会稽|吴郡|豫章|长沙|零陵|桂阳|武陵|南郡|江夏|汉中|巴郡|蜀郡|广汉|犍为|陇西|天水|安定|北地|武威|张掖|酒泉|敦煌|金城|上郡|西河|五原|云中|定襄|雁门|太原|上党|代郡|涿郡|渔阳|辽西|辽东|玄菟|乐浪|济南|济阴|山阳|泰山|东莱|齐国|乐安|任城|梁国|鲁国|沛国|陈国|汝阴|江陵|襄阳|洛阳|长安|邺城|许昌|寿春)$/;
+    for (const m of nar.matchAll(/(?:县令|县长|县尉|县丞|太守|都尉|校尉|司马|主簿|功曹|督邮|门候|亭长|里正|姓[\u4e00-\u9fa5]，?名唤|名唤|名叫)([\u4e00-\u9fa5]{2})(?=[，。、；：！？\s]|道|说|笑|问|答|应|点头|摇头|站|坐|看|把|在|是|的)/g)) { const n = m[1]; if (JUN.test(n) && !(s.people || {})[n] && !nar.includes(n + '郡')) { out.push(`把郡名「${n}」当成了人名：新出场的人起一个合乎时代的全名，不用地名`); break; } } }
   for (const o of officialsHere(s)) {
     const post = String(o.post || '').replace(/[（(].*$/, ''); if (post.length < 2 || !o.name || rosterLoose(s, o)) continue;   /* 名册里没查实、正文也还没写过的名字，正文写了别的人（多半是史书上的真任者，R-291 乾隆杭州知府）不打回，交稿后改名册 */
     const m = String(text || '').match(new RegExp(post + '([\u4e00-\u9fa5]{2,3})(?=[，。、；：！？」\s]|大人|老爷|道|说|笑|拍|坐|看|站|一|升|问|到|来|走|喝|命|叫|吩|亲|便|又|也|正|已|在|把|将|从|带|让|请|见|接|听|派|传|差)'));
@@ -17998,6 +18030,7 @@ function nameFaults(s, text) {
   }
   { const ab = nar.match(/(?:道众|道人|弟子|兵|兵丁|士卒|士兵|军士|卒|亲兵|百姓|村民|乡人|乡民|差役|衙役|随从|侍卫|小厮|仆人|家丁|使者|信使|探子|什长|伍长|屯长|将领|头目|喽啰|贼|贼人|渠帅|宾客|商人|客商|书生)[甲乙丙丁](?![子丑寅卯辰巳午未申酉戌亥士兵胄衣第等])/g);   /* 「道众甲」拿甲乙丙当名字（严象五十回） */
     if (ab) out.push(`叙述里拿甲乙丙当人名（${[...new Set(ab)].slice(0, 3).join('、')}）：这个人要有真名全名，照时代、乡里起，前后一直叫这个名字`); }
+  { const dr = nameDrift(s, text); if (dr.length) out.push(`同一个人前后名字不一：${dr.join('；')}——一个人从头到尾用同一个名字`); }
   { const nm = eraClash(s, text); if (nm.length) out.push(`起的名字撞了别朝名人：${nm.join('、')}——这一朝的人不能叫这个名字，换一个合乎时代的全名`); }
   return out.slice(0, 4);
 }
@@ -18845,7 +18878,10 @@ function dedupSent(t) { const x = String(t == null ? '' : t), seen = new Set(); 
 /** R-280 真玩：写戏在正文末尾自己加了一段「【戏外】这里得停一下……请玩家定夺」——戏里的正文不留戏外的话（整段是戏外答话的不动） */
 const stripOOC = t => String(t == null ? '' : t).replace(/^([\s\S]*?\S)\s*[（(]?【戏外】[\s\S]*$/, '$1');
 /** R-281：写完以后的收尾合成一道——戏外话、开头照抄的时刻、整句重复、删句留下的标点残渣（空引号、「，。」），一次理完；只删整句整段，不改字 */
-const tidyText = t => String(t == null ? '' : t).replace(/([^，。！？；、\n「」]{4,24})[，,]\1(?=[，。！？；」\n])/g, '$1')   /* 「如今剩的不多，如今剩的不多」紧挨着的同一小半句删一个（严象五十回） */.replace(/「\s*」/g, '').replace(/([，、；])\s*([。！？])/g, '$2').replace(/([。！？])\s*[，、；]+(?=\S)/g, '$1').replace(/。{2,}/g, '。').replace(/[ \t　]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+/* 严象第50回：「追兵没再來」——简体正文里夹了繁体字；常见几十个照简体改（人名地名里的异体不在此列） */
+const TRAD_MAP = { 來: '来', 們: '们', 個: '个', 這: '这', 說: '说', 為: '为', 無: '无', 與: '与', 過: '过', 還: '还', 進: '进', 開: '开', 關: '关', 門: '门', 將: '将', 軍: '军', 馬: '马', 時: '时', 兒: '儿', 會: '会', 對: '对', 從: '从', 後: '后', 聽: '听', 長: '长', 東: '东', 間: '间', 頭: '头', 見: '见', 問: '问', 讓: '让', 實: '实', 錢: '钱', 糧: '粮', 歲: '岁', 縣: '县', 營: '营', 兵器: '兵器', 戰: '战', 敵: '敌', 陣: '阵', 騎: '骑', 傳: '传', 報: '报', 處: '处', 樣: '样', 卻: '却', 麼: '么', 裡: '里', 邊: '边', 點: '点', 書: '书', 讀: '读', 寫: '写', 學: '学', 齊: '齐', 爾: '尔', 臉: '脸' };
+const TRAD_RE = new RegExp('[' + Object.keys(TRAD_MAP).filter(k => k.length === 1).join('') + ']', 'g');
+const tidyText = t => String(t == null ? '' : t).replace(TRAD_RE, c => TRAD_MAP[c] || c).replace(/([^，。！？；、\n「」]{4,24})[，,]\1(?=[，。！？；」\n])/g, '$1')   /* 「如今剩的不多，如今剩的不多」紧挨着的同一小半句删一个（严象五十回） */.replace(/「\s*」/g, '').replace(/([，、；])\s*([。！？])/g, '$2').replace(/([。！？])\s*[，、；]+(?=\S)/g, '$1').replace(/。{2,}/g, '。').replace(/[ \t　]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 /** 正文开头吊着半截括号（「九月初二天明）」）、正文里漏出账房的话（「不记进现钱」「回执」「存档」）：删掉（刘继元三十回第五、二十八回） */
 const stripLeak = t => String(t == null ? '' : t).replace(/^\s*[^（(「」\n。]{1,24}[）)]\s*/, '').replace(/[（(](?:按|照|依)?本局[^（）()]{0,12}[）)]|[（(](?:照史|已变|新出|按设定|设定如此)[）)]/g, '')   /* 「（按本局设定）」「（照史）」推演的内部标记不进正文（严象五十回） */.replace(/[，,]?[^，。！？\n「」]{0,16}(?:不记进(?:你的)?现钱|记进(?:你的)?现钱|行动单|回执|存档里|程序)[^，。！？\n「」]{0,10}(?=[，。！？\n])/g, '');
 /** 整段用括号包着的叙事（「（帐外忽然传来一阵急促的脚步声……）」「（同一日，营外道上来了个货郎……）」）像后台旁白：去掉括号，照正文排（严象五十回） */
@@ -19457,8 +19493,9 @@ function applyReply(s, d, said) {
       for (const k of ['assets', 'income', 'expense', 'projects']) if (Array.isArray(d.estate[k])) {
         const rows = d.estate[k].filter(x => x && (x.name || x.item)).slice(0, 30).map(x => Object.fromEntries(Object.entries(x).map(([a, b]) => [a, typeof b === 'number' || typeof b === 'boolean' ? b : one(b, 80)])));
         const key = x => one(x.name || x.item, 24), m = new Map(arr(e[k]).map(x => [key(x), x]));
-        for (const x of rows) { const kk = key(x); if (x.gone === true || /^(gone|删|没了|卖了|停了)$/.test(String(x.gone || '')) || (k === 'income' || k === 'expense') && N0(x.amount) === 0) m.delete(kk); else m.set(kk, { ...(m.get(kk) || {}), ...x }); }
+        for (const x of rows) { const kk = key(x); if (x.gone === true || /^(gone|删|没了|卖了|停了)$/.test(String(x.gone || '')) || (k === 'income' || k === 'expense') && N0(x.amount) === 0) m.delete(kk); else m.set(kk, { ...(m.get(kk) || {}), ...x, ...(k === 'projects' ? { at: s.turn } : {}) }); }
         e[k] = [...m.values()].slice(-40);
+        if (k === 'projects') e[k] = projTidy(e[k], s.turn);
       }
       if (s.money.cash == null && N0(d.estate.cash) != null) s.money.cash = N0(d.estate.cash);
     }
@@ -19772,7 +19809,8 @@ function applyReply(s, d, said) {
   const keepMen = x => { const f = arr(s.forces).find(f => f && f.name === (x.name || x.leader)), o = f && N0(f.troops), n = N0(x.troops); if (o == null || n == null || o <= 0 || n >= o * 0.85) return x; const fought = arr(s.battles).some(b => b && b.turn === s.turn); if (fought) return x; noteErr('记账兵马大减没战报', `${f.name} ${o}→${n}，照记${Math.round(o * 0.85)}`); return { ...x, troops: Math.round(o * 0.85), status: f.status }; };
   /* 在途的兵（待发、行军、围城）在哪、什么状态只归程序照日子算，记账改不动（R-269 真玩：张敬达一回在太原交战、下一回又回到河阳巩县间、再下一回在晋州城西） */
   const keepMarch = x => { const nm = x.name || x.leader, c = arr(s.campaigns).find(c => c.force === nm && /待发|行军|围城/.test(c.state)); if (!c) return x; const y = { ...x }; delete y.at; delete y.status; return y; };
-  if (Array.isArray(d.forces) && d.forces.length) s.forces = mergeRows(s.forces, rows(d.forces, 20).map(x => forceAlias(s, x)).map(keepLead).map(keepMen).map(keepMarch).map(x => ({ ...x, src: 'AI记账', name: x.name || x.leader, ...(N0(x.troops) != null ? { troops: String(Math.max(0, Math.round(N0(x.troops)))) } : {}) })), 'name', 30); forcesDedupe(s);
+  if (Array.isArray(d.forces) && d.forces.length) s.forces = mergeRows(s.forces, rows(d.forces, 20).map(x => forceAlias(s, x)).map(keepLead).map(keepMen).map(keepMarch).map(x => ({ ...x, src: 'AI记账', seen: s.turn, name: x.name || x.leader, ...(N0(x.troops) != null ? { troops: String(Math.max(0, Math.round(N0(x.troops)))) } : {}) })), 'name', 30); forcesDedupe(s);
+  forcesFade(s, d);
   if (play) { const lf = ledForce(s, said, extra.acts); if (lf) extra.ledForce = lf.name; }
   if (play) { const tl = takeLand(s, extra.acts, d.reply); if (tl.length) extra.tookLand = tl; }
   if (play && kinFetched(s, said, extra.acts, d.reply)) extra.kinWithMe = true;
@@ -21060,6 +21098,7 @@ async function send(said, span, note, resume) {
       if (!next.talk) try { rosterAdopt(S, next.text); mainTrack(S, next.text); threadAdvance(S, said, next.text); } catch (e) {}
       if (!next.talk) { const t0 = next.text, t1 = stripDecide(said, t0); if (t1 !== t0) next = { ...next, text: t1, audit: arr(next.audit).concat([{ wrong: '（替主角定的数）', right: '（删去）', why: '替主角拿了主意' }]) }; }   /* R-289：重写一次后还留着「你说了数目」的，成稿里直接删这一句 */
       if (!next.talk) { const t0 = next.text, t1 = stripOwnLines(said, t0); if (t1 !== t0 && t1.length > t0.length * 0.6) { next = { ...next, text: t1, audit: arr(next.audit).concat([{ wrong: '（主角台词）', right: '（删去）', why: '替主角说了玩家没说的话' }]) }; } }
+      if (!next.talk) { const fc = futureCut(S, said, next.text); if (fc.cut.length) { next = { ...next, text: fc.text }; noteErr('改稿后还提前写了史事，已删那一句', fc.cut.map(x => one(x, 40)).join(' / ')); } }
       if (!next.talk) { const sf = stripFacts(S, said, next.text, ruling); if (sf.cut.length) { next = { ...next, text: sf.text, audit: arr(next.audit).concat(sf.cut.map(c => ({ wrong: one(c.sent, 40), right: '（删去）', why: c.kind === 'gain' ? '没有凭据的官爵功名' : '此人这一年还在世' }))) }; noteErr('正文里没凭据的大事已删', sf.cut.map(c => c.kind + ':' + c.who).join(' / '), { said: cut(said, 60) }); } }
       st = next;
       if (!st.talk) pend({ story: st, ruling });

@@ -204,7 +204,7 @@ const path = require('path');
       s.forces = F0; s.protagonist = P0; }
     // ㊳ 新引出来的小官撞了史书真人（严象第50回：郿县令「姓李，名唤李肃」，李肃 192 年已死；本地史料表里有的才拦得住，测试用表里有的鲍信）
     { const C0 = s.clock; s.clock = { y: 194, m: 6, d: 5, h: 8, yearLabel: '兴平元年' }; const nm = eraClash(s, '先到郿县。郿县令姓鲍，名唤鲍信，是个五十来岁的老吏。武功县令姓王，名唤王昌，是个硬气的。');
-      if (!nm.some(x => /鲍信/.test(x))) bad.push('郿县令起名鲍信没拦：' + JSON.stringify(nm)); if (nm.some(x => /王昌/.test(x))) bad.push('王昌不是这时候的名人，不该拦'); s.clock = C0; }
+      if (!nm.some(x => /鲍信/.test(x))) bad.push('郿县令起名鲍信没拦：' + JSON.stringify(nm)); { const n2 = eraClash(s, '郿县令姓李，名唤李肃，是个老吏。'); if (!n2.some(x => /李肃/.test(x))) bad.push('李肃（192年死）当郿县令没拦'); } if (nm.some(x => /王昌/.test(x))) bad.push('王昌不是这时候的名人，不该拦'); s.clock = C0; }
     // ㊴ 号令收几个县办成了、正文写到那几县交粮开仓：记进地盘（严象第50回：三县都交了粮，地盘账一条没有）
     { const T0 = s.territory, P0 = s.protagonist; s.protagonist = { ...P0, name: '严象' }; s.territory = [];
       const rc = [{ type: '试', what: '趁长安顾不上西边，带一千人东进郿县、武功、雍县，收县寺、换不认者，自称行右扶风事', state: '办成' }];
@@ -215,6 +215,31 @@ const path = require('path');
         s.clock = C0; s.forces = F0; s.idm = M0; s.career = CA; ID_MEMO = null; }
       s.territory = []; if (takeLand(s, [{ ...rc[0], state: '受阻' }], '郿县开了仓').length) bad.push('受阻的也记了地盘');
       s.territory = T0; s.protagonist = P0; }
+    // ㊵ 在做的事业不再攒四十条：同一件事并成一条，二十回没人提的搁下（严象五十回）
+    { const L = [{ name: '整编降众二百二十三人入官营', status: '在做', at: 18 }, { name: '城西荒地屯田', status: '在做', at: 47 }, { name: '城西荒地屯田（新兵半种半操）', status: '在做', at: 49 }, { name: '接父母来营', status: '成了', at: 30 }, { name: '整军练骑射至两千', status: '在做', at: 50 }, { name: '旧账', status: '在做' }];
+      const r = projTidy(L, 51), nm = r.map(x => x.name).join('、');
+      if (r.some(x => /整编降众|旧账/.test(x.name)) || r.filter(x => /城西荒地/.test(x.name)).length !== 1 || !/练骑射/.test(nm) || !/接父母/.test(nm)) bad.push('在做的事业没理清：' + nm); }
+    // ㊶ 兵马表里八年前的别家兵撤掉；押车回来的自家一支算回营（严象五十回）
+    { const F0 = s.forces, P0 = s.protagonist, T0 = s.turn, PL = s.place, M0 = s.idm, ID0 = ID_MEMO; s.protagonist = { ...P0, name: '严象', role: '校尉（李傕承制），守陈仓道' }; s.idm = ''; ID_MEMO = null; s.turn = 51; s.place = { ...PL, full: '右扶风陈仓' };
+      s.forces = [{ name: '渠帅帐下两屯', leader: '李司马', troops: '321', at: '漳水旧渡', status: '休整', src: 'AI记账', seen: 12 }, { name: '降众一曲', leader: '严象', owner: '你', troops: '1195', at: '陈仓城西', status: '驻守', src: 'AI记账', seen: 51 }, { name: '周孝所部', leader: '周孝', owner: '你', troops: '181', at: '长安道', status: '行军', src: 'AI记账', seen: 47 }, { name: '马腾部', leader: '马腾', troops: '9000', status: '驻守', src: 'AI记账', seen: 45 }];
+      forcesFade(s, { presentNpcs: [{ name: '周孝', where: '陈仓营中' }] }); const nm = s.forces.map(f => f.name + ':' + f.status).join('、');
+      if (/渠帅帐下/.test(nm) || !/马腾部/.test(nm) || !/周孝所部:驻守/.test(nm)) bad.push('兵马表没理清：' + nm);
+      s.forces = F0; s.protagonist = P0; s.turn = T0; s.place = PL; s.idm = M0; ID_MEMO = ID0; }
+    // ㊷ 新起的人名不用郡名（严象五十回：陈仓县令叫「冯翊」）
+    { const PP = s.people; s.people = { ...(PP || {}) }; delete s.people['冯翊'];
+      if (!nameFaults(s, '你进了县寺。县令冯翊把笔搁下，说：「校尉来了。」').some(x => /郡名/.test(x))) bad.push('县令叫冯翊没拦');
+      if (nameFaults(s, '你进了县寺。县令冯宽把笔搁下，说：「校尉来了。」').some(x => /郡名/.test(x))) bad.push('冯宽也被当成郡名');
+      s.people['冯翊'] = { name: '冯翊' }; if (nameFaults(s, '县令冯翊把笔搁下。').some(x => /郡名/.test(x))) bad.push('人物账上已有的冯翊也被拦'); s.people = PP; }
+    // ㊸ 同一个人一回里换了名字（严象第50回：武功县令王昌，后文成了王方）
+    { const tx = '武功县令姓王，名唤王昌，是个硬气的，说：「我王方守土有责，不敢从命。」\n\n第二日，王方遣人出城，说愿交粮五百石。';
+      if (!nameDrift(s, tx).length) bad.push('王昌成了王方没拦');
+      if (nameDrift(s, '武功县令姓王，名唤王昌。第二日，王昌遣人出城，他弟王平也跟着。').length) bad.push('名字一致也被拦'); }
+    // ㊹ 成稿里还留着几年后的史事：删那一句（严象第49回：初平四年腊月写李傕郭汜又相攻）
+    { const C0 = s.clock; s.clock = { y: 193, m: 7, d: 5, h: 8, yearLabel: '初平四年' }; const said = '就这么一直过到兴平元年春天';
+      const tx = '十一月，营中兵练到一千八百余。十二月，长安传来消息：李傕、郭汜又相攻，城中大乱，天子东迁之意甚急。驿书到陈仓，字句含糊。\n\n转过年来，营门口来了一个人。';
+      const r = futureCut(s, said, tx); if (/又相攻/.test(r.text) || !/营门口来了一个人/.test(r.text) || !/一千八百/.test(r.text)) bad.push('几年后的史事没删干净或删多了：' + r.text); s.clock = C0; }
+    { const x = tidyText('追兵没再來。他們點了頭。'); if (x !== '追兵没再来。他们点了头。') bad.push('繁体字没改：' + x); }
+    { if (commandFaults('校尉的名分到了，我拿着承制文书到县寺调张猛。', '你拿着承制文书进了县寺，当着冯翊调张猛。')) bad.push('「名分到了」被当成吩咐'); if (!commandFaults('我去县寺调张猛，再派人去汉中送信。', '你进了县寺调张猛。')) bad.push('漏写的吩咐没拦'); }
     // ㉞ 要过好几个月：收尾几句不许再叫「时间只推进到这一步做完」「停在压力最紧的那一刻」「写完这件事就停」（严象第48回停在开头一个月）
     { const C0 = s.clock; s.clock = { y: 193, m: 6, d: 5, h: 8, yearLabel: '初平四年' }; const said = '写信给张鲁。就这么一直过到兴平元年春天。';
       const t = jumpFix(s, said, IRON_TAIL + '\n【字数】正文六百到一千字，不超出；写完这件事就停（要交账的）') + jumpFix(s, said, '照这一折写成一场戏，停在压力最紧的那一刻。');
