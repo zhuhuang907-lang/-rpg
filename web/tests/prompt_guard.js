@@ -40,7 +40,7 @@ const checks = [
   ['不替主角说话、对话路途归玩家', /主角只做玩家说的/.test(rules) && /对话和路途归玩家自己/.test(rules)],
   ['一句几件事照先后写完、办到有结果再停（不拖）', /照先后一件件都写出来/.test(rules) && /办到有了结果/.test(rules)],
   ['官职写清本官差遣上司', /本官/.test(rules) && /差遣/.test(rules)],
-  ['铁律卡在请求最前、结尾重述', /IRON_HEAD \+ what/.test(src) && /IRON_TAIL \+ recapTail\(s, said, span\) \+ '\\n\\n照规则写正文/.test(src)],
+  ['铁律卡在请求最前、结尾重述', /IRON_HEAD \+ what/.test(src) && /IRON_TAIL \+ recapTail\(s, said, span\)\) \+ '\\n\\n照规则写正文/.test(src)],
   ['写正文、推演要紧的步子开深度思考（DeepSeek；家常步子不思考，快）', /plain && kind === '写戏' && !\(extra && extra\.thinking === false\) \|\| \(kind === '裁定' && !\(extra && extra\.light\)\) \|\| \(kind === '推演' && !\(extra && extra\.thinking === false\)\)\)\) extra = \{ \.\.\.extra, thinking: true \}/.test(src)],
   ['篇幅收短（默认六百到一千字，不拖沓）、赶路一路写到地方', /normal: '六百到一千字'/.test(src) && /主角上路去哪里，就照路程日子一路写到那里/.test(rules)],
   ['首行和当前情况由程序生成（2026-10-30 起【当前情况】只给写正文的看，不摆给玩家）', /function curStatus/.test(src) && !/curHtml\(c\.cur\)/.test(src)],

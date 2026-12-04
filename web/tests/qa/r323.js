@@ -188,6 +188,22 @@ const path = require('path');
       if (!/校尉/.test(String((s.career || {}).office || ''))) bad.push('长安许了校尉，官职还是 ' + (s.career || {}).office);
       s.clock = C0; s.protagonist = P0; s.career = CA; ID_MEMO = ID0; }
     { const x = stutterFix(s, '周孝在车车骑将军府门前递了表，司司徒府也去过，老太太守着门。'); if (x !== '周孝在车骑将军府门前递了表，司徒府也去过，老太太守着门。') bad.push('官名叠字没改：' + x); }
+    // ㉟ 官职账换了，抬头身份跟着换（严象第48回：官职校尉，抬头还是军司马）
+    { const P0 = s.protagonist, CA = s.career; s.protagonist = { ...P0, role: '军司马（真除），守陈仓道' }; s.career = { office: '校尉（李傕承制）' }; roleSync(s);
+      if (s.protagonist.role !== '校尉（李傕承制），守陈仓道') bad.push('官职成了校尉，抬头还是 ' + s.protagonist.role);
+      s.protagonist = { ...P0, role: '北汉皇帝' }; s.career = { office: '太原尹' }; roleSync(s); if (s.protagonist.role !== '北汉皇帝') bad.push('皇帝的身份被官职盖了');
+      s.protagonist = P0; s.career = CA; }
+    // ㊱ 审稿误报：照玩家吩咐说的话不算改话；同一年早先的事不当成几年后的事（严象第48回）
+    { if (quoteFaults('校尉的名分到了，我拿着文书到县寺调张猛：「张县尉，散关缺人，这回有文书了。」他要是还不去，就以抗命论，先夺了他手下的县兵，人留在县寺吃闲饭。陈仓到长安的粮道就得「查一查」郑家的商队。', '张猛不去。你说：「县兵我今日就点。你人留在县寺，闲住。」')) bad.push('照玩家吩咐说的话被当成改了原话');
+      if (!quoteFaults('我对他说：「把粮先运过来，钱后面再算。」', '你说：「我们明日就拔营东去，粮不要了。」')) bad.push('真改了原话没拦');
+      const C0 = s.clock; s.clock = { y: 193, m: 6, d: 5, h: 8, yearLabel: '初平四年' }; const fl = futureLeak(s, '六月末，长安传来消息：袁术在淮南杀了扬州刺史陈温，占了寿春。', '写信给张鲁');
+      if (fl.some(x => /称帝|僭号/.test(x))) bad.push('袁术据寿春被当成四年后称帝：' + fl.join('；')); s.clock = C0; }
+    // ㉞ 要过好几个月：收尾几句不许再叫「时间只推进到这一步做完」「停在压力最紧的那一刻」「写完这件事就停」（严象第48回停在开头一个月）
+    { const C0 = s.clock; s.clock = { y: 193, m: 6, d: 5, h: 8, yearLabel: '初平四年' }; const said = '写信给张鲁。就这么一直过到兴平元年春天。';
+      const t = jumpFix(s, said, IRON_TAIL + '\n【字数】正文六百到一千字，不超出；写完这件事就停（要交账的）') + jumpFix(s, said, '照这一折写成一场戏，停在压力最紧的那一刻。');
+      if (/时间只推进到这一步做完|写完这件事就停/.test(t) || !/末尾演/.test(t)) bad.push('要过好几个月，收尾还叫写完这件事就停：' + t.slice(-200));
+      if (jumpFix(s, '写信给张鲁', IRON_TAIL) !== IRON_TAIL) bad.push('没要过日子也改了收尾');
+      s.clock = C0; }
     // ㉜ 要过的日子里的大事写错了年份（严象五十回：董卓初平三年被诛，写成初平二年）
     { const C0 = s.clock, H0 = s.place; s.clock = { y: 190, m: 10, d: 1, h: 8, yearLabel: '初平元年' };
       const said = '一直过到初平三年夏天', bad1 = '腊月里，营里粮只够三日。\n\n转过年初平二年，关东的兵散了。四月里，长安传来消息：董卓入朝，为吕布所杀，王允录尚书事。';
