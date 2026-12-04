@@ -8436,7 +8436,7 @@ function nameDrift(s, text) { const t = String(text || ''), out = [], P = s && s
   const intro = [...t.matchAll(/(?:姓([\u4e00-\u9fa5])，?(?:名唤|名叫|叫做|叫)|名唤|名叫)(([\u4e00-\u9fa5])[\u4e00-\u9fa5]{1,2}?)(?=[，。、；：！？\s]|是|的)/g)].map(m => ({ n: m[2], sn: m[2][0], at: m.index }));
   const named = new Set(intro.map(x => x.n));
   for (const x of intro) { const tail = t.slice(x.at + 6, x.at + 700); const re = new RegExp(x.sn + '([\\u4e00-\\u9fa5])(?=遣人|说|道|答|笑|守|把|叫|带|领|站|坐|回|又|便|只|也|在城|出城|开城)', 'g');
-    for (const m of tail.matchAll(re)) { const o = x.sn + m[1]; if (o === x.n || x.n.startsWith(o) || named.has(o) || P[o] || P[x.n] || /[兄弟子父叔伯侄妻家]$/.test(tail.slice(Math.max(0, m.index - 1), m.index))) continue; if (x.n.length === 2) { out.push(`${x.n}／${o}`); break; } }
+    for (const m of tail.matchAll(re)) { const o = x.sn + m[1]; if (o === x.n || x.n.startsWith(o) || named.has(o) || P[o] || P[x.n] || (() => { try { const xy = placeXY(s, o, s.clock && s.clock.y); return !!(xy && xy.lat != null); } catch (_) { return false; } })() || /[兄弟子父叔伯侄妻家]$/.test(tail.slice(Math.max(0, m.index - 1), m.index))) continue; if (x.n.length === 2) { out.push(`${x.n}／${o}`); break; } }
     if (out.length >= 2) break; }
   return out; }
 const LED_VERB = /(?:我|自己|亲自)(?:来)?(?:带|领|率|统|管)|归我|跟我|随我|收编|编进|编入|交给我|交我|拨给我|拨我/;
@@ -21104,8 +21104,10 @@ async function send(said, span, note, resume) {
             const fx = applyFixes(t3.text, vr.rawFixes, said); let t = fx.text;
             const nf = nameFixes(S, t).sort((x, y) => y.wrong.length - x.wrong.length); for (const x of nf) t = t.split(x.wrong).join(x.right);
             next = { ...next, text: t, hidden: t3.hidden || st.hidden, rewrote: true, sameNums: local && numKey(t) === numKey(st.text), audit: [{ wrong: '（整段改写）', right: probs.map(x => one(x, 40)).join('；'), why: '审读' }].concat(fx.done, nf) };
-          }
-        } catch (e) { if (e && e.code === 'cancelled') throw e; }
+          } else noteErr('改稿没改成', local ? '照问题改几处：模型没给出能用的改法' : '整段改稿：新稿太短或是空的', { probs: probs.map(x => one(x, 40)).join(' / ') });
+        } catch (e) { if (e && e.code === 'cancelled') throw e; noteErr('改稿出错', String((e && (e.message || e.code)) || e), { probs: probs.map(x => one(x, 40)).join(' / ') }); }   /* 严象第53回：审稿查出死了的李肃当县令、判了大毛病，改稿一声不响没改成，原稿照发——出错要记下来，再整段改一次 */
+        if (!next.rewrote) try { const r4 = await callClaude(storyInput(S, said, span, note, sysR, ruling, { draft: st.text, why: probs.map((x, i) => `${i + 1}. ${x}`).join('\n') }), draftCb, { json: false, temperature: STORY_T, maxTokens: 6000, system: sysR ? storyRules() : '', kind: '改稿' }); const t4 = splitStory(r4.text);
+          if (t4.text && t4.text.length > 200 && !t4.talk) { const fx = applyFixes(t4.text, vr.rawFixes, said); let t = fx.text; const nf = nameFixes(S, t).sort((x, y) => y.wrong.length - x.wrong.length); for (const x of nf) t = t.split(x.wrong).join(x.right); next = { ...next, text: t, hidden: t4.hidden || st.hidden, rewrote: true, sameNums: false, audit: [{ wrong: '（整段改写）', right: probs.map(x => one(x, 40)).join('；'), why: '审读' }].concat(fx.done, nf) }; } } catch (e) { if (e && e.code === 'cancelled') throw e; noteErr('整段改稿也出错', String((e && (e.message || e.code)) || e)); }
       }
       if (!next.talk) try { rosterAdopt(S, next.text); mainTrack(S, next.text); threadAdvance(S, said, next.text); } catch (e) {}
       if (!next.talk) { const t0 = next.text, t1 = stripDecide(said, t0); if (t1 !== t0) next = { ...next, text: t1, audit: arr(next.audit).concat([{ wrong: '（替主角定的数）', right: '（删去）', why: '替主角拿了主意' }]) }; }   /* R-289：重写一次后还留着「你说了数目」的，成稿里直接删这一句 */
