@@ -250,6 +250,8 @@ const path = require('path');
       { const s7 = Object.assign({}, s, { turn: 63, protagonist: Object.assign({}, s.protagonist, { name: '严象' }), forces: [{ name: '降众一曲', owner: '严象', leader: '严象', troops: '2206', status: '驻守', prevT: { turn: 62, n: 2206 } }] });
         const r = syncOwnTroops(s7, '十月末，营里又添了流民一百余口，青壮四十余，编进营里操练。白叔宝打下漆县北山，降了六十余，编进营里。'); if (!r || s7.forces[0].troops !== '2306') bad.push('添了青壮、降卒编进营里，兵数没加：' + s7.forces[0].troops);
         const s8 = Object.assign({}, s7, { forces: [{ name: '降众一曲', owner: '严象', leader: '严象', troops: '2306', status: '驻守', prevT: { turn: 62, n: 2206 } }] }); syncOwnTroops(s8, '青壮四十余，编进营里。降了六十余，编进营里。'); if (s8.forces[0].troops !== '2306') bad.push('账房已加过又重复加：' + s8.forces[0].troops); }
+      { const s9 = Object.assign({}, s, { clock: { y: 196, m: 11, d: 5, h: 6, yearLabel: '建安元年' } }); const v = lastStoryDay(s9, '十一月十五，母亲挑了日子。婚期定在开春二月。\n\n十一月二十，你回槐里。\n\n十二月廿三，陈仓来人。');
+        if (!(v > 40 && v < 60)) bad.push('「婚期定在开春」当成过了年，钟跳了一年：' + v); const v2 = lastStoryDay(s9, '十二月里雪大。\n\n到了开春，营里又下地。'); if (!(v2 > 50)) bad.push('「到了开春」不再走钟：' + v2); }
     // ㊹ 成稿里还留着几年后的史事：删那一句（严象第49回：初平四年腊月写李傕郭汜又相攻）
     { const C0 = s.clock; s.clock = { y: 193, m: 7, d: 5, h: 8, yearLabel: '初平四年' }; const said = '就这么一直过到兴平元年春天';
       const tx = '十一月，营中兵练到一千八百余。十二月，长安传来消息：李傕、郭汜又相攻，城中大乱，天子东迁之意甚急。驿书到陈仓，字句含糊。\n\n转过年来，营门口来了一个人。';
