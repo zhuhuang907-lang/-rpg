@@ -361,6 +361,12 @@ const path = require('path');
       applyArmy(s, { armyResults: [{ act: '裁撤', force: '降众一曲', ok: true, why: '老弱五百出营编屯户，名册除掉' }] });
       const f = s.forces.find(x => x.name === '降众一曲'); if (!f || N0(f.troops) !== 1996) bad.push('裁老弱五百，整支两千五的兵马成了 ' + (f ? f.troops : '没了'));
       s.forces = F0; s.protagonist = P0; ID_MEMO = ID0; }
+    // 账上快断粮，正文照旧两餐（严象七十八、七十九回）
+    { const F0 = s.forces, P0 = s.protagonist, ID0 = ID_MEMO; s.protagonist = { ...P0, name: '严象' }; ID_MEMO = null;
+      s.forces = [{ name: '降众一曲', leader: '严象', owner: '你', troops: '1996', grain: '300' }];
+      if (typeof grainDenial !== 'function' || !grainDenial(s, '二月廿八夜，营里照旧两餐。周孝进来。')) bad.push('账上粮只够几天，正文写「照旧两餐」没拦');
+      else if (grainDenial(s, '营里照旧两餐，可粥一日比一日稀。') || grainDenial(s, '周孝借得粟一千五百石，运回入仓，营里照旧两餐。')) bad.push('写了缺粮、或写了新借进粮，也被拦');
+      s.forces = F0; s.protagonist = P0; ID_MEMO = ID0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);

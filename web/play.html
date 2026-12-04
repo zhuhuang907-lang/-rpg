@@ -1807,7 +1807,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261204232141';
+const BUILD = '20261204232434';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -7519,6 +7519,14 @@ function postClash(n, post, place, y) { if (y == null) return null; const f = fi
   return null; }
 /** 史书上已经死了的真人还在正文里行事（严象七十二回：建安三年五月写「李傕府的移文又到了」「李傕、郭汜的兵在街上抢人」，郭汜建安二年已死、李傕建安三年四月已被斩）：
  *  主角亲手救下、改了命的（fateSaved）不算；提到他死、旧部、生前的不算 */
+/** 严象七十八、七十九回：账上营里的粮只够几天（写戏材料里写着「要断粮了」），正文照旧「两餐粟饭」「粮接上了」，月结却判断粮、士气掉到十几——
+ *  主角的兵粮不够半个月、正文又写粮够吃饱、一句缺粮没提（也没写新收进粮）的，拦下 */
+function grainDenial(s, text) { const t = String(text || ''); let low = null;
+  for (const f of arr(s && s.forces)) { if (!myForce(s, f) || !(N0(f.troops) > 0)) continue; const d = Math.floor((N0(f.grain) || 0) / (N0(f.troops) * 0.02)); if (low == null || d < low.d) low = { d, n: f.name }; }
+  if (!low || low.d >= 15) return null;
+  if (!/照旧两餐|两餐照旧|一日两餐|两餐粟饭|粮接上了|粮也接上|吃得饱|粮够|够支到|够吃到|不缺粮/.test(t) || /断粮|缺粮|粮尽|粮少|饿|饥|减食|减粮|半饱|稀粥|粥|野菜|吃不饱|省着吃|勒紧/.test(t)) return null;
+  if (t.split(/[。！？\n]/).some(sen => GRAIN_IN.test(sen) && /[0-9零〇一二两三四五六七八九十百千万]{1,8}(?:余|多)?(?:石|斛)/.test(sen))) return null;
+  return `${low.n}账上的粮只够${Math.max(0, low.d)}天`; }
 /** 严象七十八回：新来的「远房侄女，名叫素云」——主角已故的母亲就叫严素云。新人物照「名叫、唤作」出场，名字跟已故家人、亲人重了的拦下 */
 function kinNameReuse(s, text) { const out = [], kin = arr(s && s.household).map(h => ({ name: String(h.name || ''), rel: h.relation || '', dead: !!h.dead }))
     .concat(Object.entries((s && s.people) || {}).filter(([, p]) => p && p.dead && (p.relation || /父|母|兄|弟|姊|妹|妻|夫|子|女|祖|叔|伯|姑|舅|姨/.test(String(p.tie || '')))).map(([n, p]) => ({ name: n, rel: p.relation || p.tie || '', dead: true })));
@@ -19422,6 +19430,7 @@ function draftFaults(s, said, text, span) {
     if (lab) { let hi = 0, back = null; for (const m of nar.matchAll(new RegExp(lab[1] + '([元一二三四五六七八九十]{1,3})年', 'g'))) { const n = m[1] === '元' ? 1 : zhNum(m[1]); if (!n) continue; if (n < hi && !/^[^。]{0,6}(?:时|那年|那时|以前|之前|旧事|往事)/.test(nar.slice(m.index + m[0].length, m.index + m[0].length + 8))) back = [hi, n]; hi = Math.max(hi, n); }
       if (back) out.push(`时间倒回去了：前面已经写到${lab[1]}${back[0]}年，后面又写${lab[1]}${back[1]}年的事——照先后顺序写，最后一段停在最晚的日子`); } }
   { const ew = eventYearWrong(s, text, said); if (ew.length) out.push(`史事的年份写错了：${ew.join('；')}——照史书的年月写，该在哪一年就写在哪一年，前后的事跟着挪`); }
+  { const gd = grainDenial(s, text); if (gd) out.push(`${gd}，正文却写粮够、照旧吃饱——照账写营里缺粮（减食、喝粥、人心浮动），或写清这些天从哪儿弄来了粮`); }
   { const kr = kinNameReuse(s, text); if (kr.length) out.push(`新出场的人跟主角的亲人重了名：${kr.join('、')}——换一个名字`); }
   { const da = deadActing(s, text); if (da.length) out.push(`史书上已经死了的人还在行事：${da.join('、')}——照史书他已不在，改写成他的旧部、余众或接替他的人`); }
   { const sn = staleNews(s, text); if (sn.length) out.push(`把早过去的事当刚传来的消息：${sn.join('；')}——消息照这时已经发生的写`); }
