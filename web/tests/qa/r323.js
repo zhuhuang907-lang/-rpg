@@ -253,6 +253,8 @@ const path = require('path');
       { const s13 = Object.assign({}, s, { turn: 74, protagonist: Object.assign({}, s.protagonist, { name: '严象' }), forces: [{ name: '降众一曲', owner: '严象', leader: '严象', troops: '2206', status: '驻守', prevT: { turn: 73, n: 2206 } }] });
         syncOwnTroops(s13, '白叔宝的骑卒在前，一路清散兵，收降三十余人。使者回来：「将军，城下散兵听说愿归的编营，来投的二百余人，都带兵器。」流民来投的一百余口，给地给种。'); { const s14 = Object.assign({}, s, { clock: { y: 198, m: 7, d: 5 }, territory: [{ place: '槐里县', ruler: '严象' }], protagonist: Object.assign({}, s.protagonist, { name: '严象' }) });
         const got = takeLand(s14, [{ text: '带一千五百人东进，先收槐里以东、渭水南北几个没人管的县', state: '办成' }], '七月十二，点兵一千五百，出槐里往东。七月十五到池阳，城门开着，几个大族的坞主出城相见，愿归营里节制。', '我就带一千五百人东进，先收槐里以东、渭水南北几个没人管的县。');
+        { const s15 = Object.assign({}, s, { clock: { y: 198, m: 9, d: 1 }, territory: [{ place: '右扶风陈仓县', pop: 2100 }, { place: '道中亭障', pop: 800 }, { place: '美阳县' }, { place: '池阳县' }], forces: [{ name: '降众一曲', troops: '2436' }], dossiers: {}, people: {}, money: { cash: 0 } });
+          if (logicFaults(s15).some(x => /超过地盘户口/.test(x))) bad.push('新收的县没记户口，就说兵比户口多'); }
         if (!got.includes('池阳')) bad.push('号令只说「几个没人管的县」，正文到池阳归附了，地盘没记：' + got.join('、')); }
       if (s13.forces[0].troops !== '2436') bad.push('收降、来投的散兵没算进兵数（或把流民家口也算了）：' + s13.forces[0].troops); }
       { const s9 = Object.assign({}, s, { clock: { y: 196, m: 11, d: 5, h: 6, yearLabel: '建安元年' } }); const v = lastStoryDay(s9, '十一月十五，母亲挑了日子。婚期定在开春二月。\n\n十一月二十，你回槐里。\n\n十二月廿三，陈仓来人。');
