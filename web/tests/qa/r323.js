@@ -320,6 +320,18 @@ const path = require('path');
       try { armyMonthly(s, 1); } catch (e) { bad.push('月结出错：' + e.message); }
       const f = s.forces[0]; if (N0(f.owed) > 0) bad.push('营里有三千石粮，现钱发不出就记欠饷 ' + f.owed + '（应折粮发饷）');
       s.forces = F0; s.protagonist = P0; s.econ = E0; s.money = M0; ID_MEMO = ID0; }
+    // 「降的六十余人，编进队里」没加兵（严象七十六回）
+    { const F0 = s.forces, P0 = s.protagonist, T0 = s.turn, ID0 = ID_MEMO; s.protagonist = { ...P0, name: '严象' }; ID_MEMO = null;
+      s.forces = [{ name: '降众一曲', leader: '严象', owner: '你', troops: 2436, prevT: { turn: s.turn - 1, n: 2436 } }];
+      syncOwnTroops(s, '白叔宝掀帘进来：「将军，池阳北界降的六十余人，编进队里，可营仓的粮只够半月。不降的三十来个往北走了。」');
+      if (N0(s.forces[0].troops) !== 2496) bad.push('降的六十余人编进队里，兵数应 2496，实是 ' + s.forces[0].troops);
+      s.forces = F0; s.protagonist = P0; s.turn = T0; ID_MEMO = ID0; }
+    // 记账把自家随军粮写成 0（严象七十六回：两千六百石一回没了，下一月断粮）
+    { const F0 = s.forces, P0 = s.protagonist, ID0 = ID_MEMO; s.protagonist = { ...P0, name: '严象' }; ID_MEMO = null;
+      s.forces = [{ name: '降众一曲', leader: '严象', owner: '你', troops: 2436, grain: '1136' }];
+      const d = { forces: [{ name: '降众一曲', leader: '严象', troops: 2436, grain: 0 }] }; ledgerGuard(s, d, null);
+      if (N0(d.forces[0].grain) !== 1136) bad.push('记账把自家随军粮 1136 石改成 ' + d.forces[0].grain);
+      s.forces = F0; s.protagonist = P0; ID_MEMO = ID0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
