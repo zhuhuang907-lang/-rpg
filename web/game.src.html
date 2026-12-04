@@ -8432,6 +8432,20 @@ function forcesFade(s, d) { if (!s || !Array.isArray(s.forces)) return; const t 
     if (!inCamp && myForce(s, f) && f !== main && /行军|在途/.test(f.status || '') && back.has(String(f.leader || '').replace(/[（(].*$/, '')) && (f.seen || 0) < t) { f.status = '驻守'; if (main && main.at) f.at = main.at; }
     return true; }); }
 /** 严象第50回：武功县令「姓王，名唤王昌」，下一段他自称「我王方守土有责」、再下一句「王方遣人出城」——新引出的人，后文同姓的另一个名字接着做他的事 */
+/** 「姓＋官称」的称呼对不上这一年的官（严象五十四回：建安元年正月叫钟繇「钟司隶」，他做司隶校尉是好几年以后的事）：同姓真人这一年都不任这官、却有人往后才任，就是拿后来的官称提前叫 */
+const TITLE_ADDR = ['司隶', '令君', '仆射', '中丞', '司徒', '司空', '太尉', '丞相', '大司马', '骠骑', '车骑', '尚书'];
+function titleAddr(s, text) { const t = String(text || ''), y = s && s.clock && s.clock.y, out = []; if (y == null) return out; const seen = new Set();
+  for (const m of t.matchAll(new RegExp('([\\u4e00-\\u9fa5])(' + TITLE_ADDR.join('|') + ')', 'g'))) { const sur = m[1], ti = m[2], key = sur + ti; if (seen.has(key)) continue; seen.add(key);
+    if (arr(s.offices).some(o => o && String(o.name || '').startsWith(sur) && String(o.post || '').includes(ti))) continue;
+    const figs = []; for (const R of FIGLIB) for (const f of arr(R && R.people)) if (f && String(f.n || '').startsWith(sur) && String(f.n).length >= 2) figs.push({ n: f.n, b: f.b, d: f.d, po: arr(f.po) });
+    for (const h of HIST) for (const f of arr(h && h.figures)) if (f && String(f.name || '').startsWith(sur)) figs.push({ n: f.name, b: num(f.born), d: num(f.died), po: arr(f.posts).filter(r => Array.isArray(r) && r.length >= 3).map(r => [r[2], num(r[0]), num(r[1])]) });
+    const live = figs.filter(f => (f.b == null || y >= f.b) && (f.d == null || y <= f.d)); if (!live.length) continue;
+    const has = (f, now) => f.po.some(r => r && String(r[0] || '').includes(ti) && r[1] != null && (now ? r[1] <= y && (r[2] == null ? r[1] : r[2]) >= y : r[1] > y));
+    if (live.some(f => has(f, true))) continue;
+    const later = live.find(f => has(f, false)); if (!later) continue;
+    const r = later.po.filter(r => String(r[0] || '').includes(ti) && r[1] > y).sort((a, b) => a[1] - b[1])[0];
+    out.push(`「${key}」——${later.n}到${r[1]}年才任${r[0]}，这一年还不能这么称呼`); }
+  return out; }
 function nameDrift(s, text) { const t = String(text || ''), out = [], P = s && s.people || {};
   const intro = [...t.matchAll(/(?:姓([\u4e00-\u9fa5])，?(?:名唤|名叫|叫做|叫)|名唤|名叫)(([\u4e00-\u9fa5])[\u4e00-\u9fa5]{1,2}?)(?=[，。、；：！？\s]|是|的)/g)].map(m => ({ n: m[2], sn: m[2][0], at: m.index }));
   const named = new Set(intro.map(x => x.n));
@@ -18038,6 +18052,7 @@ function nameFaults(s, text) {
   { const ab = nar.match(/(?:道众|道人|弟子|兵|兵丁|士卒|士兵|军士|卒|亲兵|百姓|村民|乡人|乡民|差役|衙役|随从|侍卫|小厮|仆人|家丁|使者|信使|探子|什长|伍长|屯长|将领|头目|喽啰|贼|贼人|渠帅|宾客|商人|客商|书生)[甲乙丙丁](?![子丑寅卯辰巳午未申酉戌亥士兵胄衣第等])/g);   /* 「道众甲」拿甲乙丙当名字（严象五十回） */
     if (ab) out.push(`叙述里拿甲乙丙当人名（${[...new Set(ab)].slice(0, 3).join('、')}）：这个人要有真名全名，照时代、乡里起，前后一直叫这个名字`); }
   { const dr = nameDrift(s, text); if (dr.length) out.push(`同一个人前后名字不一：${dr.join('；')}——一个人从头到尾用同一个名字`); }
+  { const ta = titleAddr(s, text); if (ta.length) out.push(`称呼用了后来的官：${ta.join('；')}——照这一年他实任的官称呼，或只称字、称姓加「君」`); }
   { const nm = eraClash(s, text); if (nm.length) out.push(`起的名字撞了别朝名人：${nm.join('、')}——这一朝的人不能叫这个名字，换一个合乎时代的全名`); }
   return out.slice(0, 4);
 }
