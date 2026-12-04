@@ -245,6 +245,8 @@ const path = require('path');
       if (tidyText('陈仓、郿、武功、雍陈仓、郿、武功、雍四县县寺门口一并贴。') !== '陈仓、郿、武功、雍四县县寺门口一并贴。') bad.push('一串地名连写两遍没去掉');
       if (tidyText('一步一步走，张三、李四都来了。') !== '一步一步走，张三、李四都来了。') bad.push('正常叠词被误删');
       { const s5 = Object.assign({}, s, { clock: { y: 196, m: 6, d: 1 }, offices: [{ post: '郡功曹/名士', place: '汝南', name: '许劭', src: '史料', since: '196' }] }); officeSweep(s5); if (s5.offices.length) bad.push('「郡功曹/名士」这种拿不准的官还挂着'); }
+      { const s6 = Object.assign({}, s, { clock: { y: 196, m: 8, d: 1, yearLabel: '建安元年' } }); const tx = '七月末，探子从长安回来，报说天子已出了长安，往东去，李傕、郭汜的兵在长安城里相攻。';
+        if (!staleNews(s6, tx).length) bad.push('建安元年八月还把天子出长安当新消息'); if (staleNews(s6, '去年天子出了长安往东去，如今听说已到了洛阳。').length) bad.push('回溯旧事也被拦'); }
     // ㊹ 成稿里还留着几年后的史事：删那一句（严象第49回：初平四年腊月写李傕郭汜又相攻）
     { const C0 = s.clock; s.clock = { y: 193, m: 7, d: 5, h: 8, yearLabel: '初平四年' }; const said = '就这么一直过到兴平元年春天';
       const tx = '十一月，营中兵练到一千八百余。十二月，长安传来消息：李傕、郭汜又相攻，城中大乱，天子东迁之意甚急。驿书到陈仓，字句含糊。\n\n转过年来，营门口来了一个人。';
