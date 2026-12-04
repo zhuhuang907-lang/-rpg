@@ -163,6 +163,11 @@ const path = require('path');
       if (k !== k0) bad.push('中平五年冬月没算对：' + k + ' 应 ' + k0);
       s.clock = C0; }
     if (!/「皇甫将军已受命」/.test(stutterFix(s, '麴义接了一句：「皇皇甫将军已受命」。'))) bad.push('复姓叠字「皇皇甫」没收回');
+    // ㉘ 换了年号：「一直过到初平元年冬天」「初平元年春」（严象五十回）
+    { const C0 = s.clock; s.clock = { y: 189, m: 8, d: 1, h: 8, yearLabel: '永汉元年' };
+      const k = aheadSeason(s, '一直过到初平元年冬天'), k0 = dayIdx({ y: 190, m: 10, d: 1 }) - dayIdx(s.clock); if (k !== k0) bad.push('「到初平元年冬天」没算对：' + k + ' 应 ' + k0);
+      const k2 = lastStoryDay(s, '九月，董卓废了少帝。\n\n初平元年春，董卓迁都长安。'), k3 = dayIdx({ y: 190, m: 1, d: 1 }) - dayIdx(s.clock); if (k2 !== k3) bad.push('「初平元年春」抬头没换：' + k2 + ' 应 ' + k3);
+      s.clock = C0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
