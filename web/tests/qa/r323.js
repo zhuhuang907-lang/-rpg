@@ -205,6 +205,16 @@ const path = require('path');
     // ㊳ 新引出来的小官撞了史书真人（严象第50回：郿县令「姓李，名唤李肃」，李肃 192 年已死；本地史料表里有的才拦得住，测试用表里有的鲍信）
     { const C0 = s.clock; s.clock = { y: 194, m: 6, d: 5, h: 8, yearLabel: '兴平元年' }; const nm = eraClash(s, '先到郿县。郿县令姓鲍，名唤鲍信，是个五十来岁的老吏。武功县令姓王，名唤王昌，是个硬气的。');
       if (!nm.some(x => /鲍信/.test(x))) bad.push('郿县令起名鲍信没拦：' + JSON.stringify(nm)); if (nm.some(x => /王昌/.test(x))) bad.push('王昌不是这时候的名人，不该拦'); s.clock = C0; }
+    // ㊴ 号令收几个县办成了、正文写到那几县交粮开仓：记进地盘（严象第50回：三县都交了粮，地盘账一条没有）
+    { const T0 = s.territory, P0 = s.protagonist; s.protagonist = { ...P0, name: '严象' }; s.territory = [];
+      const rc = [{ type: '试', what: '趁长安顾不上西边，带一千人东进郿县、武功、雍县，收县寺、换不认者，自称行右扶风事', state: '办成' }];
+      const got = takeLand(s, rc, '先到郿县。郿县令见你到，叫人开了仓，点出粟八百石。武功县令把县兵集合在城头，不肯。第二日，武功遣人出城，说愿交粮五百石。雍县最顺，县令叫人把仓簿捧出来。');
+      if (got.length !== 3) bad.push('三县都认了，地盘只记了：' + got.join('、'));
+      { const C0 = s.clock, F0 = s.forces, M0 = s.idm, CA = s.career; s.clock = { y: 194, m: 6, d: 1, h: 8, yearLabel: '兴平元年' }; s.forces = [{ name: '降众一曲', leader: '严象', owner: '你', troops: '1800' }]; s.career = { office: '校尉（李傕承制）' }; s.protagonist.role = '校尉（李傕承制），守陈仓道'; s.territory = []; s.idm = ''; ID_MEMO = null;
+        takeLand(s, rc, '郿县令开了仓。武功愿交粮五百石。雍县县令把仓簿捧出来。'); ID_MEMO = null; const d0 = identityOf(s); if (d0.power !== 'independent') bad.push('乱世里带兵收了三县，身份还是 ' + d0.power);
+        s.clock = C0; s.forces = F0; s.idm = M0; s.career = CA; ID_MEMO = null; }
+      s.territory = []; if (takeLand(s, [{ ...rc[0], state: '受阻' }], '郿县开了仓').length) bad.push('受阻的也记了地盘');
+      s.territory = T0; s.protagonist = P0; }
     // ㉞ 要过好几个月：收尾几句不许再叫「时间只推进到这一步做完」「停在压力最紧的那一刻」「写完这件事就停」（严象第48回停在开头一个月）
     { const C0 = s.clock; s.clock = { y: 193, m: 6, d: 5, h: 8, yearLabel: '初平四年' }; const said = '写信给张鲁。就这么一直过到兴平元年春天。';
       const t = jumpFix(s, said, IRON_TAIL + '\n【字数】正文六百到一千字，不超出；写完这件事就停（要交账的）') + jumpFix(s, said, '照这一折写成一场戏，停在压力最紧的那一刻。');

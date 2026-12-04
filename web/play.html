@@ -1807,7 +1807,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261204110915';
+const BUILD = '20261204111107';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -9501,6 +9501,19 @@ function syncOwnTroops(s, reply) {
   if (n == null || n < o * 0.3 || n > o * 5 || Math.abs(n - o) < Math.max(5, o * 0.1)) return null;
   f.troops = String(n); f.troops0 = Math.max(N0(f.troops0) || 0, n); return `${f.name}照正文改为${n}人（原${o}）`;
 }
+/** 严象第50回：「带一千人东进郿县、武功、雍县，收县寺……自称行右扶风事」办成了，正文三县都开仓交粮，地盘账一条没有，身份还是受任的官——
+ *  号令里要收、占、取、据哪几个县，行动单判办成、正文写到那个县认了（交粮、开城、开仓、归附），程序记进地盘 */
+const TAKE_VERB = /收|占|取|据|拿下|接管|兼并|归我|归营|夺/, TAKE_OK = /交粮|交|开城|开了城|开仓|开了仓|认了|愿认|归附|降|献|应了|照旧当|仓簿/;
+function takeLand(s, rc, reply) { const out = [], nar = String(reply || '').replace(/「[^」]*」/g, ''), me = (s.protagonist || {}).name || '你';
+  for (const a of arr(rc)) { if (!a || !/办成/.test(String(a.state || a[2] || '')) ) continue; const tx = String(a.text || a.what || a[1] || ''); if (!TAKE_VERB.test(tx)) continue;
+    for (const seg of tx.split(/[，。；]/)) { if (!/县|城|郡/.test(seg)) continue;
+      for (let nm of seg.split(/、|和|及/)) { nm = nm.replace(/^.*?(?:东进|西进|南下|北上|进|到|往|把|取|收|占|据|拿下)/, '').replace(/(?:县寺|县城|的县寺).*$/, '').replace(/(县|城)$/, '').trim(); if (nm.length < 1 || nm.length > 3 || /[一二三四五六七八九十百千\d]|人|兵/.test(nm)) continue;
+        const full = nm.length === 1 ? nm + '县' : nm; let i = nar.indexOf(nm), ok = false; while (i >= 0 && !ok) { if (TAKE_OK.test(nar.slice(i, i + 160))) ok = true; i = nar.indexOf(nm, i + nm.length); }
+        if (!ok) continue; if (arr(s.territory).some(t => t && geoStem(String(t.place || '')) === geoStem(full))) continue;
+        s.territory = arr(s.territory).concat([{ place: full + (/县$/.test(full) ? '' : '县'), ruler: me, loyalty: 40, note: '照号令收来', src: '照号令' }]); out.push(full); } } }
+  /* 乱世里带着自家兵、自己收了县的，就是割据一方的军头：身份照此认（不再算受朝廷任命的官） */
+  if (out.length && s.clock && bandLoose(s.clock.y) && myTroopsAll(s) >= 200 && !['emperor', 'noble'].includes(s.idm)) s.idm = 'warlord';
+  return out; }
 const LED_VERB = /(?:我|自己|亲自)(?:来)?(?:带|领|率|统|管)|归我|跟我|随我|收编|编进|编入|交给我|交我|拨给我|拨我/;
 function ledForce(s, said, rc) {
   const w = String(said || ''); if (!s || !s.protagonist || !LED_VERB.test(w)) return null;
@@ -20866,6 +20879,7 @@ function applyReply(s, d, said) {
   const keepMarch = x => { const nm = x.name || x.leader, c = arr(s.campaigns).find(c => c.force === nm && /待发|行军|围城/.test(c.state)); if (!c) return x; const y = { ...x }; delete y.at; delete y.status; return y; };
   if (Array.isArray(d.forces) && d.forces.length) s.forces = mergeRows(s.forces, rows(d.forces, 20).map(x => forceAlias(s, x)).map(keepLead).map(keepMen).map(keepMarch).map(x => ({ ...x, src: 'AI记账', name: x.name || x.leader, ...(N0(x.troops) != null ? { troops: String(Math.max(0, Math.round(N0(x.troops)))) } : {}) })), 'name', 30); forcesDedupe(s);
   if (play) { const lf = ledForce(s, said, extra.acts); if (lf) extra.ledForce = lf.name; }
+  if (play) { const tl = takeLand(s, extra.acts, d.reply); if (tl.length) extra.tookLand = tl; }
   if (play && kinFetched(s, said, extra.acts, d.reply)) extra.kinWithMe = true;
   if (play) { const st = syncOwnTroops(s, d.reply); if (st) extra.ownTroops = st; }
   // 兵马、地盘这一回的增减：记进账目，并摆到正文下面（不用翻册子也看得见）
