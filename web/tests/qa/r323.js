@@ -305,7 +305,10 @@ const path = require('path');
         s.turn += 1; syncOwnGrain(s, '池阳借的九百石粟，运到槐里，路上损耗了些。营中减食，每人一月吃一石。秋后要还四百石。');
         if (N0(s.forces[0].grain) !== 2900) bad.push('提旧账、每月吃、要还的粮也被记成收进来：' + s.forces[0].grain);
         s.turn += 1; syncOwnGrain(s, '冯则叫人送来秋粮三成，共一千二百石。');
-        if (N0(s.forces[0].grain) !== 4100) bad.push('郡府送来一千二百石没记进：' + s.forces[0].grain); }
+        if (N0(s.forces[0].grain) !== 4100) bad.push('郡府送来一千二百石没记进：' + s.forces[0].grain);
+        s.turn += 1; s.forces[0].grain = '1000'; delete s.forces[0].prevG;
+        syncOwnGrain(s, '池阳三坞的粟，王闳早备好了，九百石。\n\n周孝回槐里报账：「五县加池阳，收上来的，美阳三百石、汧县一百八十石，池阳九百石。合计一千三百八十石，路上损耗了些，入仓一千三百石上下。」\n\n苏信回来：「段都尉只肯按一匹换粟二十石，二十匹换了一百六十石。」');
+        if (Math.abs(N0(s.forces[0].grain) - 1000 - 1460) > 100) bad.push('逐县数加合计、一匹二十石的价钱都算进去，收进应约 1460 石，记成 ' + (N0(s.forces[0].grain) - 1000)); }
       s.forces = F0; s.protagonist = P0; s.turn = T0; ID_MEMO = ID0; }
     // 「够吃到开春」被当成过了年，后面「腊月三十」算成第二年腊月（严象七十六回：抬头从建安三年跳到建安五年，十三个月的饷粮一次扣光）
     { const C0 = s.clock; s.clock = { ...C0, y: 198, m: 11, d: 28, leap: false, yearLabel: '建安三年' };
@@ -326,6 +329,13 @@ const path = require('path');
       syncOwnTroops(s, '白叔宝掀帘进来：「将军，池阳北界降的六十余人，编进队里，可营仓的粮只够半月。不降的三十来个往北走了。」');
       if (N0(s.forces[0].troops) !== 2496) bad.push('降的六十余人编进队里，兵数应 2496，实是 ' + s.forces[0].troops);
       s.forces = F0; s.protagonist = P0; s.turn = T0; ID_MEMO = ID0; }
+    // 正文收进的粮要在按月吃粮之前入账（严象七十七回：正月收进一千七百石，月结先判了断粮，士气掉十二）
+    { const F0 = s.forces, P0 = s.protagonist, C0 = s.clock, T0 = s.turn, ID0 = ID_MEMO; s.protagonist = { ...P0, name: '严象' }; ID_MEMO = null;
+      const M0 = s.money; s.money = { ...(M0 || {}), cash: 10000000 }; s.clock = { ...C0, y: 198, m: 12, d: 29, leap: false, yearLabel: '建安三年' };
+      s.forces = [{ name: '降众一曲', leader: '严象', owner: '你', troops: 2000, grain: '100', morale: 50, raised: true, at: s.protagonist.at || '' }];
+      try { applyReply(s, { elapsedDays: 32, ledger: [], reply: '正月二十，周孝回营报账：「五县收上来的粮，合计一千七百石，入仓一千七百石。」' }, '派周孝去五县收粮'); } catch (e) { bad.push('applyReply 出错：' + e.message); }
+      const f = s.forces.find(x => x.name === '降众一曲') || {}; if ((num(f.morale) ?? 50) < 45 || !(N0(f.grain) > 0)) bad.push('正文收进一千七百石，月结仍判断粮：粮 ' + f.grain + '，士气 ' + f.morale);
+      s.forces = F0; s.protagonist = P0; s.clock = C0; s.turn = T0; s.money = M0; ID_MEMO = ID0; }
     // 记账把自家随军粮写成 0（严象七十六回：两千六百石一回没了，下一月断粮）
     { const F0 = s.forces, P0 = s.protagonist, ID0 = ID_MEMO; s.protagonist = { ...P0, name: '严象' }; ID_MEMO = null;
       s.forces = [{ name: '降众一曲', leader: '严象', owner: '你', troops: 2436, grain: '1136' }];
