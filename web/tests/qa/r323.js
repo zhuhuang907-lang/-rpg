@@ -150,6 +150,13 @@ const path = require('path');
       if (!draftFaults(s, '守陈仓道', '到中平四年秋，本部凑到七百出头。\n\n中平三年正月，营里起了疫。', '').some(x => /时间倒回去了/.test(x))) bad.push('先写中平四年秋、又写中平三年正月，没拦');
       if (draftFaults(s, '守陈仓道', '中平三年正月，营里起了疫。\n\n到中平四年秋，本部凑到七百出头。', '').some(x => /时间倒回去了/.test(x))) bad.push('顺着写的被误拦');
       s.clock = C0; }
+    // ㉖ 「一直过到中平五年冬天」三年：不当成「五年」，也要打回停在一天的正文（严象五十回）
+    { const C0 = s.clock; s.clock = { y: 186, m: 1, d: 1, h: 8, yearLabel: '中平三年' };
+      const said = '照旧守陈仓道、屯田、操练。一直过到中平五年冬天，凉州叛军若来攻陈仓，写到那一仗打起来为止。';
+      if (spanAsked('', said) >= 48) bad.push('「中平五年」被当成过五年：' + spanAsked('', said));
+      if (!/约(2|3)年|约3[0-9]个月/.test(jumpBlock(s, '', said))) bad.push('写戏没收到「日子往前走约三年」：' + jumpBlock(s, '', said).slice(0, 40));
+      if (!draftFaults(s, said, '白叔宝具了结。周孝扶着帐柱说了一番话。', '').some(x => /一直过到/.test(x))) bad.push('三年的日子写成一天，没拦');
+      s.clock = C0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
