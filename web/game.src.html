@@ -6750,7 +6750,8 @@ function histEvents(s, fromYM, toYM) {
 }
 /** 正文把几年后才发生的史事写成已经发生（刘继元三十回：968 年九月写「潘美下了贺州」，史书在 970 年）：事主和地点挨在一起出现、前头不是「若」「恐」这类假设的 */
 function futureLeak(s, text, said) { const now = ymOf(s.clock), t = String(text || ''), sd = String(said || ''), out = [];
-  let L = []; try { L = histEvents(s, now + 1, now + 60); } catch (_) { return out; }
+  let ahead = 0; try { ahead = Math.max(Math.round((spanAsked(null, sd) || 0) * 30.5), monthDayAhead(s, sd, true) || 0); } catch (_) { }   // 玩家这一步要过的日子里会到的事，写它发生不算提前
+  let L = []; try { L = histEvents(s, now + 1 + Math.ceil(ahead / 29.5), now + 60); } catch (_) { return out; }
   for (const e of L) { const w = String(e.where || '').replace(/[（(].*$/, ''); if (w.length < 2 || sd.includes(w)) continue; const who = arr(e.who).filter(n => n && n.length >= 2);
     let i = t.indexOf(w); while (i >= 0) { const win = t.slice(Math.max(0, i - 24), i + w.length + 16), pre = t.slice(Math.max(0, i - 12), i);
       if (who.some(n => win.includes(n)) && !/若|如果|倘|恐|怕|要是|将要|欲|打算|图谋|想|万一|只怕|担心|传言|谣/.test(pre)) { out.push(`${one(e.text, 20)}（史书在${e.y}年${e.m ? e.m + '月' : ''}）`); break; }
@@ -17045,7 +17046,8 @@ const ROLE_TAGS = [
   [/士|生员|举人|秀才|书生|读书|太学|监生|进士|文人/, /文化|制度|人事|政局/],
   [/农|佃|田|户|民|匠|工|夫|流民|奴|婢|仆/, /灾异|叛乱|财政|战事/],
 ];
-function mainlineBeat(s) {
+function mainlineBeat(s, said, span) {
+  let ahead = 0; try { ahead = Math.max(Math.round((spanAsked(span, said) || 0) * 30.5), monthDayAhead(s, String(said || ''), true) || 0); } catch (_) { }   // 玩家这一步要过的日子（「一直到二月」「过半年」）
   if (!s || !s.clock) return null;
   const now = ymOf(s.clock), who = [s.protagonist.role, (s.career || {}).office, s.idm].join(' ');
   const pl = String(s.place.full || ''), stem = x => String(x || '').replace(/[省道路府州郡县縣城镇]+$/, '');
@@ -17078,10 +17080,12 @@ function mainlineBeat(s) {
   if (!best.loc && best.dm <= 0 && dayIdx(best.e) <= dayIdx(s.clock) && !hk) return null;   // 外地的事已经出了，消息还没传到：书中人不知道
   const e = best.e, when = `${e.y}年${e.m ? (e.leap ? '闰' : '') + e.m + '月' : ''}${e.d ? e.d + '日' : ''}`;
   const days = Math.max(1, Math.round((Math.floor(evYM(e)) - Math.floor(now)) * 29.5 + ((e.d || 15) - (s.clock.d || 1))));
-  const phase = best.dm > 0 ? `还没发生（约${days}天后${e.d ? '，' + (e.m || '') + '月' + e.d + '日' : ''}）：这一回写它的前兆——风声、调动、筹备、物价人心的变化、知情人的举动；书中人只能看到这些，不知道结局`
+  const arrives = ahead > 0 && (days <= ahead || (() => { try { const tg = CAL.addDays(s.clock, ahead); return Math.floor(evYM(e)) <= Math.floor(ymOf(tg)); } catch (_) { return false; } })());   // 「一直到二月」：二月里的事都算到了
+  const phase = best.dm > 0 && arrives ? `玩家这一步要过的日子里就到了（约${days}天后${e.d ? '，' + (e.m || '') + '月' + e.d + '日' : ''}）：正文写到那一天，写它照史书砸下来、落到主角身上；不许停在前兆、跳过它（严象五十回：玩家说过到二月，黄巾起事没写）`
+    : best.dm > 0 ? `还没发生（约${days}天后${e.d ? '，' + (e.m || '') + '月' + e.d + '日' : ''}）：这一回写它的前兆——风声、调动、筹备、物价人心的变化、知情人的举动；书中人只能看到这些，不知道结局`
     : best.dm === 0 ? (e.d && (s.clock.d || 1) < e.d ? `就在本月${e.d}日：这一回写临近那一天的紧张；玩家这一步跨过那一天，就写它砸下来` : '就在这个月：这一回写它发生、消息传来，落到主角身上')
     : (hk === 1 ? '已经发生，此地眼下只有风闻（说法走了样、真假难辨）：' : '刚刚发生过，') + '这一回写它的余波——消息怎样传到这里、走了样；朝局、军情、市面、人心怎样跟着变；跟主角有关的人怎样各自应对';
-  return { key: best.key, days: best.dm >= 0 ? days : 0, upcoming: best.dm > 0 || (best.dm === 0 && e.d && (s.clock.d || 1) < e.d), text: `${when}：${e.text}${e.status && e.status !== '照史' ? '（本局：' + e.status + '）' : ''}`, phase };
+  return { key: best.key, days: best.dm >= 0 ? days : 0, upcoming: (best.dm > 0 && !arrives) || (best.dm === 0 && e.d && (s.clock.d || 1) < e.d), text: `${when}：${e.text}${e.status && e.status !== '照史' ? '（本局：' + e.status + '）' : ''}`, phase };
 }
 /** 大事深挖：这一回的历史主线那件大事，联网查它的经过、人物、兵力、诏令、时人反应、波及哪里，整理成细节卡（每件大事每个阶段查一次） */
 const phaseOf = mb => /还没发生/.test(mb.phase) ? '前兆' : /余波/.test(mb.phase) ? '余波' : '发生';
@@ -17976,7 +17980,7 @@ function stripOwnLines(said, text) {
     const nums = q.match(/[零〇一二两三四五六七八九十百千万\d]{2,}/g) || [], badNum = nums.some(x => /[十百千万\d]/.test(x) && !String(said || '').includes(x));   /* 主角台词里改了玩家说的数目（三万写成一万五千） */
     if (hit / Q.length >= 0.6 && !badNum) return all; cut++; const P = String(pre || '').replace(/[，,]\s*$/, ''); if (P.trim().length <= 4) return ''; return /[，,]/.test(P) || !/[\u4e00-\u9fa5]$/.test(P) ? P.replace(/[，,][^，,]*$/, '') + '。' : ''; });   // 删到上一个逗号为止，不留半截
   /* R-292 真玩：「「不靠。」你说了。」——台词在前、「你说」在后，玩家没说这句（他说的是「拿攒下的钱做买卖」） */
-  let t2 = t.replace(/「([^」]{1,60})」\s*你(?:说了|说|道|答|应道|应了一声|开了口)[。，,]?/g, (all, q) => { const Q = q.replace(/[\s，,。；;：:、！!？?]/g, ''); if (!Q) return all; let hit = 0; for (const ch of Q) if (S0.includes(ch)) hit++; if (hit / Q.length >= 0.6) return all; cut++; return ''; });
+  let t2 = t.replace(/「([^」]{1,60})」\s*你(?:说了|说|道|答|应道|应了一声|开了口)(?![，,：:]?\s*「)[。，,]?/g, (all, q) => {   /* 「郎君从哪来？」你说：「……」——前面那句是别人问的，「你说」引的是后一句，不删（严象五十回：删了留下「：：」） */ const Q = q.replace(/[\s，,。；;：:、！!？?]/g, ''); if (!Q) return all; let hit = 0; for (const ch of Q) if (S0.includes(ch)) hit++; if (hit / Q.length >= 0.6) return all; cut++; return ''; });
   return cut ? t2.replace(/\n{3,}/g, '\n\n').replace(/^\s*\n/, '') : orig;   // 没删的照原样（不把劈开的两截并起来）
 }
 /* 这一回正文归哪一类事（2026-11-24 玩家「剧情极度同质化，动不动就是催收欠款」）：只用于查重与换题，不进界面 */
@@ -18707,7 +18711,7 @@ function dedupSent(t) { const x = String(t == null ? '' : t), seen = new Set(); 
 /** R-280 真玩：写戏在正文末尾自己加了一段「【戏外】这里得停一下……请玩家定夺」——戏里的正文不留戏外的话（整段是戏外答话的不动） */
 const stripOOC = t => String(t == null ? '' : t).replace(/^([\s\S]*?\S)\s*[（(]?【戏外】[\s\S]*$/, '$1');
 /** R-281：写完以后的收尾合成一道——戏外话、开头照抄的时刻、整句重复、删句留下的标点残渣（空引号、「，。」），一次理完；只删整句整段，不改字 */
-const tidyText = t => String(t == null ? '' : t).replace(/「\s*」/g, '').replace(/([，、；])\s*([。！？])/g, '$2').replace(/([。！？])\s*[，、；]+(?=\S)/g, '$1').replace(/。{2,}/g, '。').replace(/[ \t　]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+const tidyText = t => String(t == null ? '' : t).replace(/([^，。！？；、\n「」]{4,24})[，,]\1(?=[，。！？；」\n])/g, '$1')   /* 「如今剩的不多，如今剩的不多」紧挨着的同一小半句删一个（严象五十回） */.replace(/「\s*」/g, '').replace(/([，、；])\s*([。！？])/g, '$2').replace(/([。！？])\s*[，、；]+(?=\S)/g, '$1').replace(/。{2,}/g, '。').replace(/[ \t　]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 /** 正文开头吊着半截括号（「九月初二天明）」）、正文里漏出账房的话（「不记进现钱」「回执」「存档」）：删掉（刘继元三十回第五、二十八回） */
 const stripLeak = t => String(t == null ? '' : t).replace(/^\s*[^（(「」\n。]{1,24}[）)]\s*/, '').replace(/[，,]?[^，。！？\n「」]{0,16}(?:不记进(?:你的)?现钱|记进(?:你的)?现钱|行动单|回执|存档里|程序)[^，。！？\n「」]{0,10}(?=[，。！？\n])/g, '');
 const cleanStory = t => tidyText(dedupSent(stripEcho(stripOOC(stripLeak(t)))));
@@ -19403,16 +19407,17 @@ function applyReply(s, d, said) {
     const beforeYM = { y: s.clock.y, m: s.clock.m, leap: !!s.clock.leap }, beforeDay = dayIdx(s.clock);
     if (!s.yearSnap) { try { s.yearSnap = yearSnap(s); } catch (_) { /* 年终卡底子记不上不耽误 */ } }   /* 钟往前走之前先记年初的底子（R-271：第一回就跨年，第一年的年终卡丢了） */
     // 玩家没说要过日子、正文里也没写时间过去：账房报的天数再多也只推一天（一场谈话、一件事）；写了「次日」「数日后」的最多一个半月；写到几个月、几年的照写的
-    const said2 = String(said || ''), rep2 = String(d.reply || ''), asked = SPANS[d.span] || spanMonths(d.span, said2) || /过|等|歇|熬|守着|守候|守孝|守丧|守制|守岁|赶路|上路|动身|出发|启程|前往|回乡|进京|赶考|赴任/.test(said2.replace(/过问|过目|过堂|过秤|过手|过河|过桥|过江/g, '')) || travelSaid(s, said2);
+    const said2 = String(said || ''), rep2 = String(d.reply || ''), nar2 = rep2.replace(/「[^」]*」|“[^”]*”|『[^』]*』/g, ''), asked = SPANS[d.span] || spanMonths(d.span, said2) || /过|等|歇|熬|守着|守候|守孝|守丧|守制|守岁|赶路|上路|动身|出发|启程|前往|回乡|进京|赶考|赴任/.test(said2.replace(/过问|过目|过堂|过秤|过手|过河|过桥|过江/g, '')) || travelSaid(s, said2);
     const tw = /(数|几|两|三|四|五|六|七|八|九|十|半|一)(日|天|旬|月|个月|年|载)|次日|翌日|第二天|隔日|转眼|一晃|月余|旬日|半月|入夜|天明|次晨/;
-    const capDays = asked ? 1900 : !tw.test(rep2) ? 1 : /(数|几|两|三|四|五|六|七|八|九|十|半)(个)?(月|年|载)|月余|一晃|转眼/.test(rep2) ? 400 : 45;
-    const spanD = Math.round(spanMonths(d.span, said) * 30.5), elD = Math.round(Number(d.elapsedDays) || 0); const passed = !!SPANS[d.span] || /(数|几|两|三|四|五|六|七|八|九|十|半|一)(个)?(月|年|载)|月余|一晃|转眼|此后|这半年|这一年|过了|入冬|入秋|开春|转过年|到了年底|年底/.test(rep2); let days = Math.max(0, Math.min(capDays, spanD > 0 ? (passed ? Math.max(spanD, Math.min(elD, Math.round(spanD * 1.5))) : Math.min(elD, Math.round(spanD * 1.5))) : elD, 1900));   /* 正文停在第二天的一场对话，不照玩家说的半年推（R-257） */   // 删 400 天地板；玩家说了跨度就以玩家为准，账房多报的按 1.5 倍封顶（2026-11-21 扫描：「过一个月」+账房报 400 天会跳 400 天）
+    const capDays = asked ? 1900 : !tw.test(nar2) ? 1 : /(数|几|两|三|四|五|六|七|八|九|十|半)(个)?(月|年|载)|月余|一晃|转眼/.test(nar2) ? 400 : 45;
+    const spanD = Math.round(spanMonths(d.span, said) * 30.5), elD = Math.round(Number(d.elapsedDays) || 0); const passed = !!SPANS[d.span] || /(数|几|两|三|四|五|六|七|八|九|十|半|一)(个)?(月|年|载)|月余|一晃|转眼|此后|这半年|这一年|过了|入冬|入秋|开春|转过年|到了年底|年底/.test(nar2); let days = Math.max(0, Math.min(capDays, spanD > 0 ? (passed ? Math.max(spanD, Math.min(elD, Math.round(spanD * 1.5))) : Math.min(elD, Math.round(spanD * 1.5))) : elD, 1900));   /* 正文停在第二天的一场对话，不照玩家说的半年推（R-257） */   // 删 400 天地板；玩家说了跨度就以玩家为准，账房多报的按 1.5 倍封顶（2026-11-21 扫描：「过一个月」+账房报 400 天会跳 400 天）
     { const sm = spanMonths(d.span, said); if (sm >= 1 && days < sm * 30.5 * 0.7 && (SPANS[d.span] || /(半|数|几|两|三|四|五|六|七|八|九|十)(个)?(月|年|载)|此后|一晃|转眼|光阴|寒来暑往|日复一日/.test(String(d.reply || '')))) { noteErr('日子照玩家说的过', `玩家说要过约${sm}个月，记账只报${days}天，照${Math.round(sm * 30.5)}天`); days = Math.min(1900, Math.round(sm * 30.5)); } }   /* 玩家明说「三年后」「过两个月」，记账报少了照玩家的（R-271） */
-    { const sm = spanAsked(d.span, said); if (sm >= 1 && (!rep2.trim() || /(数|几|两|三|四|五|六|七|八|九|十|半|一)(个)?(月|年|载)|月余|一晃|转眼|此后|这半年|这一年|过了|入冬|入秋|开春|转过年|到了年底|年底/.test(rep2))) days = Math.max(days, Math.min(capDays, Math.round(sm * 30.5 * 0.9))); }   // R-257：玩家说「练半年看」，正文停在第二天的一场对话，钟却过了半年——正文真写了日子过去才照玩家说的推
+    { const sm = spanAsked(d.span, said); if (sm >= 1 && (!rep2.trim() || /(数|几|两|三|四|五|六|七|八|九|十|半|一)(个)?(月|年|载)|月余|一晃|转眼|此后|这半年|这一年|过了|入冬|入秋|开春|转过年|到了年底|年底/.test(nar2))) days = Math.max(days, Math.min(capDays, Math.round(sm * 30.5 * 0.9))); }   // R-257：玩家说「练半年看」，正文停在第二天的一场对话，钟却过了半年——正文真写了日子过去才照玩家说的推
     { const tg = storyDate(s, rep2); if (tg) { const want = dayIdx(tg) - dayIdx(s.clock); if (want > 0 && Math.abs(days - want) > 45 && !(SPANS[d.span] && spanD > 0 && want < spanD * 0.7)) days = Math.min(2200, want);   /* R-279 长考卷：玩家选了「这一年」，正文最后写到的日子只到半个月后，钟就只走半个月——玩家选了跨度的，正文的日子不把钟压到跨度七成以下 */ else if (want <= 0 && want > -40 && days > 60) days = Math.max(1, want + 30); } }   // R-257：正文写到「长兴二年四月」，钟照账房报的天数走，少了停在上一年腊月、多了跳到第二年九月：以正文明写的最后一个年月为准
     { const want = monthDayAhead(s, said2, true); if (want > 0 && want <= 400 && days < want * 0.8) { const told = monthDayAhead(s, rep2, false); days = Math.max(days, told > 0 ? Math.min(want, told) : want); } }   /* 玩家说「一直到二月底」：照他说的那天过（正文写到更早的日子就停在正文那天） */
     { const told = monthDayAhead(s, rep2, false); if (told > days && told <= 120 && asked) days = told; }   /* 正文自己写到了「二月初九」「三月十二」：钟至少走到正文写到的那天，不再让下一回倒回去重写 */
-    { const ld = lastStoryDay(s, rep2); if (ld != null && ld !== days && !(SPANS[d.span] && spanD > 0 && ld < spanD * 0.7)) { noteErr('钟照正文最后写到的日子', `记账 ${days} 天，正文写到第 ${ld} 天`); days = ld; } }   /* 刘继元三十回：「到年底」钟走到次年三月、「过两个月」钟只走一周——抬头的日子一律照正文叙述最后写到的那天 */
+    let pinned = false;
+    { const ld = lastStoryDay(s, rep2); if (ld != null) pinned = true; if (ld != null && ld !== days && !(SPANS[d.span] && spanD > 0 && ld < spanD * 0.7)) { noteErr('钟照正文最后写到的日子', `记账 ${days} 天，正文写到第 ${ld} 天`); days = ld; } }   /* 刘继元三十回：「到年底」钟走到次年三月、「过两个月」钟只走一周——抬头的日子一律照正文叙述最后写到的那天 */
     { const br = CUR_RULING && CUR_RULING.battleResult, bd = br ? arr(br.rounds).length : 0; if (bd > 1) days = Math.max(days, bd); }   // 一仗打了几日，时间就至少过几日（R-254：七日的仗，钟上只过了几个时辰）   // 玩家说了过多久，账房报得少也照玩家说的过（R-254：「过半年」账上只过了几个钟头）   // 玩家说过两年、过五年：照他说的推，最多五年多
     // 赶路：从原来所在到这一回所在，照历史地名库的路程和走法算日子，不会一天就到
     { const from = geoCenter(s), to = one(d.moveTo || d.nowAt, 30).replace(/[（(].*$/, '');
@@ -19422,7 +19427,7 @@ function applyReply(s, d, said) {
           const road = liOf(hav(a, b)) * 1.3, how = said2 + rep2;
           const v = /驿递|急递|加急|八百里/.test(how) ? 300 : /骑马|快马|策马|骑/.test(how) ? 100 : /船|舟|水路|顺流|漕/.test(how) ? 80 : /车|轿|辎重|家眷/.test(how) ? 35 : 50;
           const need = Math.min(150, Math.ceil(road / v));
-          if (need > days) { days = need; extra.travel = { from, to, li: Math.round(road), days: need }; }
+          if (need > days && !pinned) { days = need; extra.travel = { from, to, li: Math.round(road), days: need }; }   // 正文写明了到的日子（「到巨鹿时是四月下旬」），照正文，不再拿路程表往后推（严象五十回）
         }
       } }
     // 不满一天的钟点：每回至少过一个时辰；过了半夜就算下一天
@@ -20792,7 +20797,7 @@ async function send(said, span, note, resume) {
   if (PERF) PERF.light = LIGHT;
   try {
     // 写之前：AI 先看玩家这一步，裁定能不能办、决定要查什么；同时把本地、天下的消息搜一轮；再搜 AI 点名要查的
-    if (!st) { syncArc(S); newsArrive(S); S.mainNow = mainlineBeat(S); }
+    if (!st) { syncArc(S); newsArrive(S); S.mainNow = mainlineBeat(S, said, span); }
     try { await within(ARC.load(S), 8000); } catch (e) { if (e && e.code === 'cancelled') throw e; }   // 档案馆读进来，好翻旧事   // 这一回的历史主线（重试、续写也照算）
     if (!st && !(resume && (resume.job || resume.ruling))) {
       const wantPlan = needRuling(said) && (SETTINGS.ruling !== false || canSearch());

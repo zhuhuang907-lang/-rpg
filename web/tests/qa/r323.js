@@ -70,6 +70,11 @@ const path = require('path');
     s.clock = { y: 968, m: 9, d: 2 };
     if (!futureLeak(s, '南边传来消息，潘美已下了贺州，南汉震动。', '').length) bad.push('968 年写潘美下贺州（史书 970 年），没拦');
     if (futureLeak(s, '只怕潘美日后取贺州。', '').length) bad.push('假设的话被当成写了未来');
+    // ⑪ 玩家要过的日子里会到的大事（严象五十回：「一直到二月」，黄巾二月起事只写了前兆）
+    { const S2 = newSave({ name: '严象', gender: '男', age: 20, role: '京兆书生', real: true, gregorianYear: 183, month: 12, day: 23, place: '冀州巨鹿郡平乡县', polity: '东汉' }); S2.place.polity = '东汉';
+      const mb = mainlineBeat(S2, '过了年，照旧登记道众，一直到二月', null); if (mb && /黄巾|三十六方/.test(mb.text) && /前兆/.test(mb.phase) && !/砸下来/.test(mb.phase)) bad.push('玩家说过到二月，黄巾起事只叫写前兆：' + mb.phase.slice(0, 40));
+      if (futureLeak(S2, '二月里，巨鹿张角三十六方同日起事，平乡亭的道众都裹了黄巾。', '过了年，一直到二月').length) bad.push('玩家要过到二月，写二月的黄巾起事被当成提前写未来'); 
+      try { const lb = eraLabel(S2, 184); } catch (_) { } S2.clock = { y: 184, m: 2, d: 25 }; if (/中平/.test(eraLabel(S2, 184))) bad.push('184 年二月就叫中平（十二月才改元）'); }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
