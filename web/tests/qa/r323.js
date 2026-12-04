@@ -202,6 +202,9 @@ const path = require('path');
     { const F0 = s.forces, P0 = s.protagonist; s.protagonist = { ...P0, name: '严象' }; s.forces = [{ name: '降众一曲', leader: '严象', owner: '你', troops: '1195' }];
       syncOwnTroops(s, '营中马二十余匹，不够分。\n\n十一月，营中兵练到一千八百余，骑射的能上马放箭的，不过百来人。'); if (String(s.forces[0].troops) !== '1800') bad.push('营中兵练到一千八百，账上是 ' + s.forces[0].troops);
       s.forces = F0; s.protagonist = P0; }
+    // ㊳ 新引出来的小官撞了史书真人（严象第50回：郿县令「姓李，名唤李肃」，李肃 192 年已死；本地史料表里有的才拦得住，测试用表里有的鲍信）
+    { const C0 = s.clock; s.clock = { y: 194, m: 6, d: 5, h: 8, yearLabel: '兴平元年' }; const nm = eraClash(s, '先到郿县。郿县令姓鲍，名唤鲍信，是个五十来岁的老吏。武功县令姓王，名唤王昌，是个硬气的。');
+      if (!nm.some(x => /鲍信/.test(x))) bad.push('郿县令起名鲍信没拦：' + JSON.stringify(nm)); if (nm.some(x => /王昌/.test(x))) bad.push('王昌不是这时候的名人，不该拦'); s.clock = C0; }
     // ㉞ 要过好几个月：收尾几句不许再叫「时间只推进到这一步做完」「停在压力最紧的那一刻」「写完这件事就停」（严象第48回停在开头一个月）
     { const C0 = s.clock; s.clock = { y: 193, m: 6, d: 5, h: 8, yearLabel: '初平四年' }; const said = '写信给张鲁。就这么一直过到兴平元年春天。';
       const t = jumpFix(s, said, IRON_TAIL + '\n【字数】正文六百到一千字，不超出；写完这件事就停（要交账的）') + jumpFix(s, said, '照这一折写成一场戏，停在压力最紧的那一刻。');
