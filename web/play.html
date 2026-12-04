@@ -1807,7 +1807,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261204083048';
+const BUILD = '20261204084613';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -7497,7 +7497,10 @@ function famousElsewhere(n, y) { n = String(n || '').trim(); if (n.length < 2 ||
   if (known.some(f => (f.b == null || f.b <= y) && (f.d == null || f.d >= y))) return null;   // 有一位同名的这一年在世：不算撞
   return known.find(f => (f.d != null && f.d < y) || (f.b != null && f.b > y - 12)) || null; }   // 都已死了（李固 147 卒，183 年当国相）或还没长大（严象五十回）
 /** 真人此刻的官职、所在：名臣包里有年表的，拟给他的官对不上年表就不认（严象五十回：皇甫嵩 183 年是北地太守，局里成了长安县尉；董卓成了京兆虎牙都尉） */
+/** 史书上有名有姓的人（名臣包、史料表里有的）：拟名不许用（严象五十回：「史无确载，拟名」写的是吕布、张角、赵云、荀彧） */
+function famedName(n) { n = String(n || '').trim(); if (n.length < 2) return false; if (figByName(n)) return true; for (const h of HIST) for (const f of arr(h && h.figures)) if (f && f.name === n) return true; return false; }
 function postClash(n, post, place, y) { const f = figByName(n, y); if (!f || y == null) return null;
+  { const st = arr(f.po).map(r => r && r[1]).filter(v => v != null); if (st.length && Math.min(...st) > y + 1) return `${n}到${Math.min(...st)}年才出仕`; }   // 名臣年表上还没做官（赵云当 183 年的常山太守）
   const pair = (a, b) => { a = String(a || '').replace(/[（(].*$/, ''); b = String(b || ''); if (!a || !b) return false; if (a.includes(b) || b.includes(a)) return true; for (let i = 0; i < a.length - 1; i++) if (b.includes(a.slice(i, i + 2))) return true; return false; };
   const po = arr(f.po).filter(r => r && r[1] != null && r[1] <= y && (r[2] == null ? r[1] : r[2]) >= y);
   if (po.length) { if (po.some(r => pair(r[0], post) || pair(post, r[0]))) return null; return `${n}这一年是${po.map(r => r[0]).join('、')}`; }
@@ -14564,7 +14567,7 @@ async function prefOffDS(s) {
   const L = L0.filter(n => !pre[n]);
   const B = []; for (let i = 0; i < L.length; i += 60) B.push(L.slice(i, i + 60));
   const res = await Promise.all(B.map(blk => callClaude(`你是精通历代职官与人物年表的史家。替一局历史游戏做一张表：${timeText(s.clock)}，${pol}治下下面这些州府，此刻在任的长官（照这一朝的官名：知府、知州、刺史、太守、郡守、节度使兼的照写……）各是谁。
-照正史、实录、方志职官志、历代职官年表（如《明清进士题名碑录》《清代职官年表》《唐刺史考全编》《宋两浙路郡守年表》）写；真人写 real:true 并写出处；史书确实无载的，照制度和这一地方的情形起一个合乎那时士人身份的名字，写 real:false（会标虚拟），不许写「不知道」「待查」「某」；不许故意写错，宁可写 real:false。
+照正史、实录、方志职官志、历代职官年表（如《明清进士题名碑录》《清代职官年表》《唐刺史考全编》《宋两浙路郡守年表》）写；真人写 real:true 并写出处；史书确实无载的，照制度和这一地方的情形起一个合乎那时士人身份的名字，写 real:false（会标虚拟），不许写「不知道」「待查」「某」；起的名字不许跟史书上任何有名的人（尤其这个年代的名人）同名；不许故意写错，宁可写 real:false。
 ${blk.map((n, i) => `${i + 1}. ${n}`).join('\n')}
 只输出一个 JSON 对象：{"rows":[{"i":序号,"title":"官名","name":"","real":true,"basis":""}]}`, null, { maxTokens: 6000, temperature: 0.1, kind: '研读', detached: true, thinking: false }).then(r => parseJSON(r.text)).catch(e => { if (e && e.code === 'cancelled') throw e; return null; })));
   const map = { ...pre }; res.forEach((d, bi) => { for (const r of arr(d && d.rows)) { const n = B[bi][(num(r && r.i) || 0) - 1], nm = one(r && r.name, 10); if (!n || !nm || nm.length < 2 || /某|不详|待查|不知道|佚名/.test(nm)) continue; map[n] = { title: one(r.title, 12) || '长官', name: nm, real: r.real !== false, basis: one(r.basis, 60) }; } });
@@ -17057,6 +17060,7 @@ function mergeOffices(s, list, src0) {
     x = { ...x, post: String(x.post).replace(/[（(](?:一作|又作|或作|亦作|一说|或云|疑)[^）)]*(?:[）)]|$)/g, '').trim() }; if (!x.post) continue;   // 「枢密副使（一作宣徽使）」只留本名，不把考异注带进官位（刘继元三十回）
     if (s.protagonist && name === s.protagonist.name && isRuler(s)) continue;   // 主角已经即位：不再挂太原府尹这类旧职
     if (!x.data && famousElsewhere(name, s.clock && s.clock.y)) { noteErr('官位表里的人这一年不在世', name + ' ' + x.post); continue; }   // 撞了别朝名人（郭守敬当北汉代州防御使）、这一年早死了的（李固 147 卒当 183 年的国相）：不认
+    if (!x.data && !/史料|史书|确/.test(x.src || '') && !/推/.test(x.src || '') && famedName(name) && !said.includes(name)) { noteErr('拟名用了史书名人', name + ' ' + x.post); continue; }
     if (!x.data) { const pc = postClash(name, x.post, x.place, s.clock && s.clock.y); if (pc) { noteErr('官位表对不上真人年表', `${name}任${x.post}——${pc}`); continue; } }
     if (!x.trust && countyWrong(s, name, x.place)) continue;   // R-304 任期表上的真人不在任上的年份，不认（江盈科万历二十年才中进士，十八年写成在吴县理政）
     const o = { post: one(x.post, 16), rank: one(x.rank, 24), superior: one(x.superior, 24), place: one(x.place, 16), name, since: one(x.since, 10), until: one(x.until, 10), src: /史料|史书|确/.test(x.src || '') ? (x.trust === true || offVerified(s, name) ? '史料' : '推断') : /推/.test(x.src || '') ? '推断' : src0 || '拟', basis: one(x.basis, 60), note: one(x.note, 40), at: s.turn };

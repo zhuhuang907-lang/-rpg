@@ -57,6 +57,8 @@ const path = require('path');
     if (!famousElsewhere('李固', 183)) bad.push('李固 147 年已死，183 年还能当国相');
     if (!postClash('皇甫嵩', '长安县尉', '长安', 183)) bad.push('皇甫嵩 183 年是北地太守，局里成了长安县尉没拦');
     if (postClash('皇甫嵩', '北地太守', '北地', 183)) bad.push('皇甫嵩照年表任北地太守被错拦');
+    if (!postClash('赵云', '常山太守', '常山', 183)) bad.push('赵云 183 年还没出仕，当了常山太守没拦');
+    if (!famedName('吕布')) bad.push('拟名用吕布没认出是史书名人');
     mergeOffices(s, [{ post: '代州防御使', place: '代州', name: '郭守敬', src: '拟' }, { post: '枢密副使（一作宣徽使）', place: '太原府', name: '郑珙', src: '史料' }, { post: '太原府尹', place: '太原府', name: '刘继元', src: '史料' }]);
     if (arr(s.offices).some(o => o.name === '郭守敬')) bad.push('拟的郭守敬进了官位表');
     if (arr(s.offices).some(o => /一作/.test(o.post))) bad.push('官名里带「一作」考异注');
