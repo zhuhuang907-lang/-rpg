@@ -103,6 +103,12 @@ const path = require('path');
       if (!/（约三百人）/.test(cleanStory('他带了兵（约三百人）来。'))) bad.push('句中短括号被误删'); }
     // ⑱ 结尾回回是家里来信报病（严象五十回）
     if (!endKinds('……木牍上是你娘托人写的字，笔画歪斜，末尾一行：「你爹说，别为家里的事分心。」孙姓汉子还站在栅栏外，等你回话。').includes('家里来信、家人托人捎话')) bad.push('结尾家里来信没认出来');
+    // ⑲ 段首只写月份「十月，」：抬头照那个月（严象五十回：正文打到十月，抬头还是九月廿三）
+    { const C0 = s.clock; s.clock = { y: 184, m: 7, d: 10, h: 8 };
+      const k1 = lastStoryDay(s, '九月中，营中传令，各部备云梯。\n\n十月，攻城的鼓从北边响起来。'), k0 = dayIdx({ y: 184, m: 10, d: 1 }) - dayIdx(s.clock);
+      if (k1 !== k0) bad.push('段首「十月，」没认：' + k1 + ' 应 ' + k0);
+      if (lastStoryDay(s, '他说十月，再议。') != null) bad.push('句中「十月，」被当成日子');
+      s.clock = C0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
