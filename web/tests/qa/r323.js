@@ -97,6 +97,10 @@ const path = require('path');
       if (ledForce(s, said, [{ type: '令', what: '整队出城往北', state: '受阻' }])) bad.push('号令受阻也立了兵');
       if (ledForce(s, '我带两个人去借粮', [{ type: '令', what: '借粮', state: '办成' }])) bad.push('带两个人也当成一支兵');
       s.forces = F0; s.protagonist = P0; ID_MEMO = ID0; }
+    // ⑰ 整段括号包着的叙事（严象五十回）
+    { const c3 = cleanStory('卢植看着你。\n\n（帐外忽然传来一阵急促的脚步声，一个军吏掀帘进来，手里捧着一片木牍，低声道：「将军，长安转来的。」）');
+      if (/（帐外/.test(c3) || !/帐外忽然/.test(c3)) bad.push('整段括号叙事没解开：' + c3);
+      if (!/（约三百人）/.test(cleanStory('他带了兵（约三百人）来。'))) bad.push('句中短括号被误删'); }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
