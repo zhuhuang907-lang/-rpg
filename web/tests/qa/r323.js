@@ -120,6 +120,12 @@ const path = require('path');
       s.household = [{ relation: '父', name: '严彦', age: 50 }];
       if (!kinFetched(s, '整训本部', [], '腊月里，营门口来了一队牛车。父亲半卧在车斗里，到了营里，咳了一阵。')) bad.push('正文写爹到了营里，没记家眷在身边');
       s.household = H0; s.protagonist = P0; s.at = A0; }
+    // ㉑ 正文写自家兵募到五百人，账上没跟（严象五十回）
+    { const F0 = s.forces, P0 = s.protagonist, ID0 = ID_MEMO; s.protagonist = { ...P0, name: '严象', role: '京兆书生' }; ID_MEMO = null;
+      s.forces = [{ name: '降众一曲', leader: '严象', owner: '你', troops: 237 }, { name: '渠帅帐下两屯', leader: '李司马', troops: 321 }];
+      syncOwnTroops(s, '到四月中，京兆、扶风两处来投的乡里子弟，连原有的凑到五百人，每人一身冬衣。'); if (N0(s.forces[0].troops) !== 500) bad.push('正文写凑到五百人，账上没改：' + s.forces[0].troops);
+      syncOwnTroops(s, '城里有守军三千人，满城都是人。'); if (N0(s.forces[0].troops) !== 500) bad.push('别人的兵数被当成自家的');
+      s.forces = F0; s.protagonist = P0; ID_MEMO = ID0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
