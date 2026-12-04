@@ -242,6 +242,9 @@ const path = require('path');
         const left = s4.offices.map(o => o.name).join(); if (/曹操|袁术/.test(left)) bad.push('十几年前的史料官、拿不准的官名还挂着：' + left); if (!/赵温/.test(left)) bad.push('这一年在任的史料官被误删'); }
       if (narDaysFloor('信往陈仓送去，第三日冯翊遣人回话。白叔宝歇满十日，带人进山。') < 12) bad.push('正文歇满十日、第三日回话，钟只走两天');
       if (narDaysFloor('使者限三日交齐，次日一早动身。') !== 0) bad.push('限期当成过了的日子');
+      if (tidyText('陈仓、郿、武功、雍陈仓、郿、武功、雍四县县寺门口一并贴。') !== '陈仓、郿、武功、雍四县县寺门口一并贴。') bad.push('一串地名连写两遍没去掉');
+      if (tidyText('一步一步走，张三、李四都来了。') !== '一步一步走，张三、李四都来了。') bad.push('正常叠词被误删');
+      { const s5 = Object.assign({}, s, { clock: { y: 196, m: 6, d: 1 }, offices: [{ post: '郡功曹/名士', place: '汝南', name: '许劭', src: '史料', since: '196' }] }); officeSweep(s5); if (s5.offices.length) bad.push('「郡功曹/名士」这种拿不准的官还挂着'); }
     // ㊹ 成稿里还留着几年后的史事：删那一句（严象第49回：初平四年腊月写李傕郭汜又相攻）
     { const C0 = s.clock; s.clock = { y: 193, m: 7, d: 5, h: 8, yearLabel: '初平四年' }; const said = '就这么一直过到兴平元年春天';
       const tx = '十一月，营中兵练到一千八百余。十二月，长安传来消息：李傕、郭汜又相攻，城中大乱，天子东迁之意甚急。驿书到陈仓，字句含糊。\n\n转过年来，营门口来了一个人。';
