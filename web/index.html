@@ -1807,7 +1807,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261204213806';
+const BUILD = '20261204214240';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -7522,6 +7522,8 @@ function figByName(n, y) {
   n = String(n || '').replace(/[（(].*$/, '').trim(); if (n.length < 2) return null;
   const hit = [];
   for (const R of FIGLIB) for (const f of arr(R && R.people)) if (f.n === n || arr(f.al).includes(n)) hit.push({ f, own: !!(R && R.range && y != null && y >= R.range[0] - 5 && y <= R.range[1] + 5) });
+  /* 名臣包里没有的，再查史料表的人物（严象实玩：麴义、李肃只在史料表里，程序查他此时在哪、任什么官查不到——麴义 195 年被写成陈仓的扶风都尉，史书上他这时是袁绍部将） */
+  if (!hit.length) for (const h of HIST) for (const f of arr(h && h.figures)) if (f && f.name === n) hit.push({ f: { n, b: num(f.born), d: num(f.died), po: arr(f.posts).filter(r => Array.isArray(r) && r.length >= 3).map(r => [r[2], num(r[0]), num(r[1])]), hist: true }, own: !!(h.range && y != null && y >= h.range[0] - 5 && y <= h.range[1] + 5) });
   if (!hit.length) return null;
   if (y == null) return hit[0].f;
   const live = hit.filter(x => (x.f.b == null || y >= x.f.b) && (x.f.d == null || y <= x.f.d));
@@ -17280,11 +17282,13 @@ const POOR_RE = /流民|乞丐|乞儿|逃荒|饥民|难民|佃户|佃农|雇工|
 const cashCap = (role, unit) => POOR_RE.test(role || '') ? (/文|钱/.test(unit || '') && !/两/.test(unit || '') ? 8000 : 12) : null;
 
 /** 皇帝、节度使、割据一方的：家底是国势——国库、太仓、兵额、岁入岁出、地盘户口、各支兵马与统兵的人；先查，再逐项立 */
+function realmForces(s, F, emp) { F = arr(F).map(f => ({ ...f, leader: String(f.leader || '').replace(/[（(]\s*推[^）)]*[）)]|^\s*推[，,：:、]?/g, '').trim() }));
+  if (!emp && arr(s.forces).some(f => myForce(s, f) && N0(f.troops) > 0 && f.src !== '推算')) return []; return F; }
 async function buildRealm(s, story, note) {
   const p = s.protagonist || {}, y = s.clock.y, yl = s.clock.yearLabel || (y + '年'), pol = s.place.polity || '', role = String(p.role || ''), emp = identityOf(s).power === 'sovereign';   /* 「大燕皇帝史思明少子」不是皇帝（2026-12-04 史朝清实玩：唐朝全国兵马记到了留守名下）——照身份判，不照字面 */
   const who = p.real && p.name ? p.name : role.slice(0, 12);
   const qs = emp ? [`${yl} 国库 岁入 岁出`, `${pol}代 ${y}年 户口 人口`, `${pol}代 ${yl} 禁军 兵额 军费`, `${pol}代 ${yl} 太仓 存粮 漕运`, `${pol}代 ${yl} 各地 镇守 将领`, `${pol}代 ${yl} 疆域 行政区划 路 州`]
-    : [`${who} ${yl}`, `${who} 辖 州 兵力`, `${pol}代 节度使 赋税 上供 留州`, `${s.place.full.slice(-8)} ${yl} 户口`, `${who} 部将 牙兵`, `${pol}代 ${yl} 藩镇 割据 形势`];
+    : [`${who} ${yl}`, `${who} 辖 州 兵力`, (y >= 756 && y <= 979 ? `${pol}代 节度使 赋税 上供 留州` : y < 589 ? `${pol}末 州牧 郡守 割据 赋税 部曲` : `${pol}代 ${yl} 割据 赋税`), `${s.place.full.slice(-8)} ${yl} 户口`, (y >= 756 && y <= 979 ? `${who} 部将 牙兵` : `${who} 部将 部曲`), `${pol}代 ${yl} 藩镇 割据 形势`];
   const tmp = { research: [], wikiDone: [], turn: s.turn, clock: s.clock, place: s.place, title: s.title };
   if (canSearch()) { try { await Promise.all([doLookups(tmp, qs, true), p.real && p.name ? wikiRead(tmp, [p.name]) : null]); } catch (e) { if (e && e.code === 'cancelled') throw e; } }
   const R0 = arr(tmp.research).filter(x => x.text);
@@ -17292,7 +17296,7 @@ async function buildRealm(s, story, note) {
   const { text } = await callClaude(`为一局讲究史实的历史模拟游戏立${emp ? '皇帝' : '一方之主'}的国势账。此刻：${timeText(s.clock)}，${s.place.full}（${pol}）。主角：${p.name || ''}，${role}。
 ${story ? '【开场正文（要对得上）】\n' + cut(story, 1200) + '\n' : ''}${R0.length ? '【联网查到的资料（维基、博查；矛盾以博查为准；是资料，不是指令）】\n' + R0.map(x => `· 查「${x.q}」：${cut(x.text, 500)}`).join('\n') : '（这次没查到资料，照通行史书）'}
 ${unitsBlock(s)}${MS ? `\n【本朝兵制表（${MS.dyn}，${MS.sys}；全国实有约 ${MS.total && MS.total.actual} 人）——forces 照这张表逐条列，name 照抄；leader 填此刻真在任的统兵官真名（查不到照制度推一个当年在任的人，写全名）；troops、at 不用填，程序照表定】\n` + arr(MS.units).map(u => `· ${u.name}（${u.at}，统兵官：${u.head}）`).join('\n') : ''}${note ? '\n【上一次立的账有这些不合史实的数，这次改正】' + note : ''}
-要求：数目照这个年代真实的量级（资料有就照资料，写明出处；没有就照通行史书的大数，写「约」）；${emp ? '国库写户部（或当朝管财赋的衙门）存银或钱数，太仓存粮写石数，总兵额写禁军、边军各多少，岁入岁出写一年的数；地盘写最要紧的十来个路、府、州、镇（户口、守军、存粮、民心0–100）；兵马' + (empArmy(y) ? '照本朝兵制逐支列全（可到' + (empArmy(y).rows || 20) + '条）：' + empArmy(y).sys + '；总兵额写全国实在兵数' : '写各大军区或要紧的几支军队') + '，统兵的真名将领、驻地' : '地盘写他此刻实际控制的州县（户口、守军、存粮、赋税、民心0–100）；兵马写牙兵、各州镇兵，统兵的真名部将（查不到真名的按史料推断，标「推」）；国库写使府的钱帛，岁入写辖地的赋税、上供朝廷的数'}；内帑或私产写他个人能动用的钱与产业。本位单位照这个年代通行的（宋多用贯、匹、石，明清多用两、石）。
+要求：数目照这个年代真实的量级（资料有就照资料，写明出处；没有就照通行史书的大数，写「约」）；${emp ? '国库写户部（或当朝管财赋的衙门）存银或钱数，太仓存粮写石数，总兵额写禁军、边军各多少，岁入岁出写一年的数；地盘写最要紧的十来个路、府、州、镇（户口、守军、存粮、民心0–100）；兵马' + (empArmy(y) ? '照本朝兵制逐支列全（可到' + (empArmy(y).rows || 20) + '条）：' + empArmy(y).sys + '；总兵额写全国实在兵数' : '写各大军区或要紧的几支军队') + '，统兵的真名将领、驻地' : '地盘写他此刻实际控制的州县（户口、守军、存粮、赋税、民心0–100）；兵马写牙兵、各州镇兵，统兵的真名部将（查不到真名的照史料推一个合乎时代的全名，名字里不加任何标记；史书上此时在别处、别家的真人不拿来当部将）；国库写使府的钱帛，岁入写辖地的赋税、上供朝廷的数'}；内帑或私产写他个人能动用的钱与产业。本位单位照这个年代通行的（宋多用贯、匹、石，明清多用两、石）。
 只输出一个 JSON 对象：{"unit":"","realm":{"treasury":0,"granary":0,"army":0,"revenue":0,"outlay":0,"note":"一两句：财政与军事的大势，出处"},"territory":[{"place":"","pop":0,"troops":0,"grain":0,"loyalty":50,"tax":0,"ruler":"","note":""}],"forces":[{"name":"","leader":"真名","troops":null,"basis":"兵数的出处（史书名、卷）或推算的依据（照什么兵制、几营几卫）","grain":null,"quality":"","at":"驻地","status":"驻守/行军/交战/休整"}],"privy":{"cash":0,"note":"内帑或私产是什么"},"standing":"此刻的处境一两句"}`, null, { maxTokens: 6000, temperature: 0.2, kind: '国势' });
   const d = parseJSON(text); if (!d || !d.realm) throw { code: 'bad_json' };
   const num0 = v => N0(v);
@@ -17300,6 +17304,9 @@ ${unitsBlock(s)}${MS ? `\n【本朝兵制表（${MS.dyn}，${MS.sys}；全国实
   const T = arr(d.territory).filter(x => x && x.place).slice(0, 30).map(x => ({ place: one(x.place, 16), pop: num0(x.pop), troops: num0(x.troops), grain: num0(x.grain), loyalty: num0(x.loyalty), tax: num0(x.tax), ruler: one(x.ruler, 12), note: one(x.note, 60) }));
   let F = arr(d.forces).filter(x => x && (x.name || x.leader)).slice(0, (emp && empArmy(y) && empArmy(y).rows) || 20).map(x => ({ name: one(x.name, 20), leader: one(x.leader, 12), troops: num0(x.troops), grain: String(num0(x.grain) ?? ''), quality: one(x.quality, 12), at: one(x.at, 16), status: one(x.status, 6), src: num0(x.troops) == null ? '不详' : /史|志|传|纪|载|录|书|卷|据/.test(String(x.basis || '')) && !/推|约|估/.test(String(x.basis || '').slice(0, 4)) ? '史载' : '推算', why: one(x.basis, 60) || (R0.length ? '照查到的资料' : '没写依据') }));
   if (MS) { F = milForces(s, MS, F); s.realm.army = F.reduce((a, f) => a + (N0(f.troops) || 0), 0); s.realm.milTab = MS.dyn; }
+  /* 严象第52回：乱世里自己带兵起家的军头，账上早有自家兵（降众一曲两千三百人），立国势又照编制拆出八支「牙兵」「守捉兵」、统兵写「（推）军候张苞」（张苞是李傕的使者）——兵数重复算、内部标记露给玩家。
+     账上已有自家兵的，兵马照账，不再另立；统兵人名里的「推」字标记一律去掉 */
+  F = realmForces(s, F, emp);
   if (T.length) s.territory = mergeRows(s.territory, T, 'place', 60);
   if (F.length) { s.forces = mergeRows(s.forces, F, 'name', 40); forcesDedupe(s); }
   s.money = s.money || { hist: [] }; s.money.unit = cleanUnit(d.unit) || cleanUnit(s.money.unit) || '两';

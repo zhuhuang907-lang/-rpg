@@ -242,6 +242,14 @@ const path = require('path');
     { if (commandFaults('校尉的名分到了，我拿着承制文书到县寺调张猛。', '你拿着承制文书进了县寺，当着冯翊调张猛。')) bad.push('「名分到了」被当成吩咐'); if (!commandFaults('我去县寺调张猛，再派人去汉中送信。', '你进了县寺调张猛。')) bad.push('漏写的吩咐没拦'); }
     // ㊺ 审稿摘句差几个字也认（严象第51回：死了的李肃出场，审稿查出了，摘句跟正文不一字不差，整条丢了）
     { const tx = '周孝把竹简摊在案上：「郿县李肃交得爽快，册上数目打了折。」'; if (!quoteNear(tx, '郿县李肃遣人来报')) bad.push('摘句差几个字就不认'); if (quoteNear(tx, '洛阳城里大火三日不灭')) bad.push('不相干的摘句也认了'); }
+    // ㊻ 史料表里有任职年表的真人，此时任别处的官，不认他在这儿的官（严象第52回：195 年麴义还是陈仓扶风都尉）
+    { const r = postClash('麴义', '扶风都尉（驻陈仓）', '右扶风陈仓县', 195); if (!r) bad.push('麴义 195 年当扶风都尉没拦'); }
+    // ㊼ 军头立国势：账上已有自家兵就不再照编制拆出一堆；「（推）」标记去掉（严象第52回）
+    { const F0 = s.forces, P0 = s.protagonist; s.protagonist = { ...P0, name: '严象' }; s.forces = [{ name: '降众一曲', leader: '严象', owner: '你', troops: '2300', src: 'AI记账' }];
+      const G = [{ name: '陈仓道屯戍（军候部）', leader: '（推）军候张苞', troops: 400 }, { name: '守捉兵', leader: '李义（推，军候）', troops: 200 }];
+      if (realmForces(s, G, false).length) bad.push('账上已有自家兵，立国势又拆出兵马');
+      s.forces = []; const r = realmForces(s, G, false); if (r.some(f => /推/.test(f.leader))) bad.push('统兵人名里留着推字：' + r.map(f => f.leader).join('、'));
+      s.forces = F0; s.protagonist = P0; }
     // ㉞ 要过好几个月：收尾几句不许再叫「时间只推进到这一步做完」「停在压力最紧的那一刻」「写完这件事就停」（严象第48回停在开头一个月）
     { const C0 = s.clock; s.clock = { y: 193, m: 6, d: 5, h: 8, yearLabel: '初平四年' }; const said = '写信给张鲁。就这么一直过到兴平元年春天。';
       const t = jumpFix(s, said, IRON_TAIL + '\n【字数】正文六百到一千字，不超出；写完这件事就停（要交账的）') + jumpFix(s, said, '照这一折写成一场戏，停在压力最紧的那一刻。');
