@@ -2307,7 +2307,7 @@ async function buildOrg(s) {
   ORGING = true; ORGMSG = '正在联网查制度，分中枢、地方、军事三路整理人事树……'; render();
   try {
     const pol = s.place.polity || '', dy = pol + (/[代朝]$/.test(pol) ? '' : '代'), yl = s.clock.yearLabel || s.clock.y + '年', ruler = isRuler(s), p = s.protagonist, here = geoCenter(s);
-    const emp = s.idm === 'emperor' || /皇帝|天子|官家/.test(String(p.role || ''));
+    const emp = identityOf(s).power === 'sovereign';
     const hereStem = String(here).replace(/(府|州|县|郡).*$/, '$1');
     const found = await searchFirst(s, [`${dy} 中枢 机构 设置`, `${dy} 地方 官制 层级`, `${dy} 军制 兵制 编制`, `${yl} ${pol} 大臣 在任`, `${hereStem} ${yl} 知府 知县`, ruler && !emp ? `${String(p.role || '').slice(0, 10)} 幕府 属官` : `${dy} 六部 属司`, `${dy} 吏役 乡里 保甲`]);
     const ru = rulersAt(s.clock.y, s).find(r => !pol || String(r.polity || '').includes(pol.slice(0, 1)) || pol.includes(String(r.polity || '').slice(0, 1)));
@@ -3088,9 +3088,9 @@ const ID_INDEP = /可汗|单于|赞普|大汗|汗王|部落首领|部族首领|�
 const ID_FANZHEN = /节度使|留后|观察使/;   // 唐中叶到五代（756—979）才是割据一方的藩镇，别的年代是朝廷命官
 const ID_BANDIT = /土匪|山寨|寨主|山大王|大当家|绿林|响马|落草|盗魁|贼首|匪首|海盗|水寇|马贼|流寇|强人|瓢把子/;
 const ID_BANDIT_HEAD = /寨主|山大王|大当家|盗魁|贼首|匪首|瓢把子|首领|头领|当家/;
-const ID_KIN = /第[一二三四五六七八九十]+(子|女)|(长|次|三|四|五|幼|庶|嫡|独|养|义)(子|女)$|(王|帝|主|公|侯|使|帅)[一-鿿]{0,4}(之|的)?(长|次|三|四|五|幼|庶|嫡|独|养|义)?(子|女|弟|孙|侄|婿)$|世子$/;
+const ID_KIN = /第[一二三四五六七八九十]+(子|女)|(长|次|三|四|五|幼|少|季|庶|嫡|独|养|义|爱|宠)(子|女)$|(王|帝|主|公|侯|使|帅)[一-鿿]{0,4}(之|的)?(长|次|三|四|五|幼|少|季|庶|嫡|独|养|义|爱|宠)?(子|女|弟|孙|侄|婿)$|世子$/;
 const ID_REL = /之(子|女|妻|妾|弟|兄|侄|孙|婿|媳|母|父)|的(儿子|女儿|妻|夫人|妾|幕|师爷|家|仆|丫鬟|随从|亲兵|门生|学生)|夫人|幕友|幕宾|师爷|家丁|家仆|长随|门生|候补|候选|前任|已故|曾任|革职|罢官|致仕|退伍|落第/;
-const ID_LOCAL = /知县|知州|知府|县令|县长|太守|刺史|巡抚|总督|布政|按察|道台|节度|观察|府尹|县尹|郡守|县宰|州牧|牧守/;
+const ID_LOCAL = /知县|知州|知府|县令|县长|太守|刺史|巡抚|总督|布政|按察|道台|节度|观察|府尹|县尹|郡守|县宰|州牧|牧守|留守/;   /* 「范阳留守」是受命镇守的官，不是割据（2026-12-04 史朝清实玩） */
 const ID_MIL = /总兵|参将|游击|守备|千总|把总|都司|提督|将军|都督|指挥|卫所|统领|都统|参领|佐领|节度|镇守|兵备|校尉|都尉|司马|军侯|百户|千户|偏将|裨将|副将|部将|牙将|统制|都头|十将|宣抚使|宣抚副使|宣抚处置使|招讨使|招讨副使|制置使|都总管|兵马总管|行营总管|钤辖|兵马都监|都巡检使|镇抚使|招抚使|元帅|宣慰使|万户/;   // 长考卷（R-279）：岳飞「湖北京西宣抚使」原来不算统兵的，身份成了「不管兵」，自己的中军从不上账
 const ID_CIVIL0 = /官(?!人|家|府|兵|军|差|道|窑)|吏(?!人)|胥吏|仆射|平章|同平章事|枢密|三司使|转运|发运|提举|提点|提刑|安抚使|经略|宣徽|侍中|中书令|左丞|右丞|知制诰|舍人|拾遗|补阙|起居|长史|参军|录事|判官|推官|掌书记|博士|祭酒|[太少]?卿$|少卿|太常|光禄|鸿胪|大理|太仆|宗正|司农|少府|将作|国子|秘书|知县|知府|县令|主簿|刺史|同知|通判|御史|学士|尚书|侍郎|郎中|员外郎|宰相|太守|县丞|参知政事|丞|令$|监察|给事中|翰林|编修|主事|典史|巡检|教谕|训导/;
 /* R-296 旧 Safari（16.4 以前）不认往回看的正则，整页白屏：先把「新郎官」「不是官」「茶博士」这类拿掉再认 */
@@ -3102,6 +3102,8 @@ const ORG_KINDS = ['山寨', '绿林', '地方武装', '商号', '商队', '宗�
 const ORG_TAG = { 山寨: '匪', 绿林: '匪', 地方武装: '兵', 商号: '商', 商队: '商', 宗族: '', 乡勇: '兵', 亲随: '', 帮会: '', 寺观: '僧', 其他: '' };
 const ORG_ARMED = /山寨|绿林|地方武装|乡勇|亲随/;
 let ID_MEMO = null;
+/** 身份句里说自己的那几段（去掉「皇帝史思明少子」「知县之子」这种说亲人的）；判君主、宗室、官职都照这个，不照整句字面（2026-12-04 史朝清实玩） */
+const roleSelf = s => String(((s && s.protagonist) || {}).role || '').split(/[，,；;。]/).filter(x => x.trim() && !ID_REL.test(x) && !ID_KIN.test(x)).join('，');
 function identityOf(s) {
   const p = (s && s.protagonist) || {}, c = (s && s.career) || {}, y = s && s.clock ? num(s.clock.y) : null, me = p.name || '';
   const role = String(p.role || ''), office0 = String(c.office || '').trim(), rank = String(c.rank || '');
@@ -3129,7 +3131,9 @@ function identityOf(s) {
   // 政治权力：最高统治 > 一方之主（独立、半独立） > 受命做官 > 只管自家势力 > 无
   const fanzhenEra = y != null && y >= 756 && y <= 979;
   let power = 'none', why = '';
-  const sov = (s && s.idm === 'emperor' && !/妃|嫔|皇后|太后|宫女|宫人|太监|宦官|内侍|侍卫|乳母|奶娘|皇子|公主|驸马|伴读|师傅|使者/.test(role)) ||   /* 开局模型判的「一国之君」照认，可身份句写明是妃嫔、皇子、近侍的不认（R-281） */ (ID_SOV.test(role) && !ID_SOV_NOT.test(role.replace(/太子监国/, ''))) || (ID_SOV_TEMPLE.test(role.trim()) && !ID_SOV_NOT.test(role) && !/禅宗|正宗|祖宗|宗室|宗族|宗亲/.test(role)) || /皇帝|天子|即皇帝位|登基/.test(office0);
+  /* 「大燕皇帝史思明少子，范阳留守」：皇帝是父亲的，自己是留守（2026-12-04 史朝清实玩：开局就成了一国之主、全唐兵马归他，自己做的事只按小事折算）——君主字样只看说自己的那几段 */
+  const kinOnly = ID_SOV.test(role) && !ID_SOV.test(roleOwn);
+  const sov = (s && s.idm === 'emperor' && !kinOnly && !/妃|嫔|皇后|太后|宫女|宫人|太监|宦官|内侍|侍卫|乳母|奶娘|皇子|公主|驸马|伴读|师傅|使者/.test(role)) ||   /* 开局模型判的「一国之君」照认，可身份句写明是妃嫔、皇子、近侍的不认（R-281） */ (ID_SOV.test(roleOwn) && !ID_SOV_NOT.test(roleOwn.replace(/太子监国/, ''))) || (ID_SOV_TEMPLE.test(role.trim()) && !ID_SOV_NOT.test(role) && !/禅宗|正宗|祖宗|宗室|宗族|宗亲/.test(role)) || /皇帝|天子|即皇帝位|登基/.test(office0);
   let rebel = ID_REBEL.test(role) ? (/小兵|兵卒|喽啰|部众|营中|营里|手下|跟着|士卒|新兵/.test(role) ? 'member' : /降了|投了|降将|归降/.test(role) ? 'defector' : /王|大将军|元帅|首领|头领|渠帅|魁|统帅|闯将|帅$/.test(role) ? 'leader' : 'member') : '';
   if (rebel === 'member' && /流寇|流贼|流匪/.test(role) && !/小兵|喽啰|部众|手下|营中|营里/.test(role)) rebel = 'leader';   // 流寇头目：游动作战，不占州府（2026-11-22 项目主人）
   if (sov) { power = 'sovereign'; why = s.idm === 'emperor' ? '身份是君主' : '身份写明临朝'; }
@@ -3422,7 +3426,7 @@ ${who.map((w, i) => `${i + 1}. ${w.name}，${w.post}${w.attr && w.attr.zheng != 
 }
 /* ---------- 官员属性：派系、政军财、忠、廉；真人照史料定，虚构的照出身随一个 ---------- */
 async function buildOfficers(s) {
-  const C = courtiers(s).filter(c => !c.attr || c.attr.zheng == null).slice(0, 12); if (!C.length) return 0;
+  const C = courtiers(s).filter(c => !c.attr || c.attr.zheng == null).slice(0, identityOf(s).power === 'sovereign' ? 12 : 6); if (!C.length) return 0;   /* 不是一国之主：只评身边这一衙门的（2026-12-04 史朝清开局评了一串长安的宰相，查了四百多条） */
   const facs = arr(s.factions).map(f => f.name).filter(Boolean);
   for (const c of C) { s.people = s.people || {}; if (!s.people[c.name]) s.people[c.name] = { role: c.post, seen: s.turn, tie: '同僚' }; }
   for (let i = 0; i < C.length; i += 6) await judgePeople(s, C.slice(i, i + 6).map(c => c.name));
@@ -3609,7 +3613,7 @@ async function judgePeople(s, names) {
   const L0 = [...new Set(arr(names).filter(n => n && n.length >= 2 && n !== s.protagonist.name))], packed = L0.filter(n => figStats(s, n));
   const L = L0.filter(n => !packed.includes(n)).slice(0, 6); if (!L.length) return packed;
   const R = realNameSet(s), real = L.filter(n => R.has(n));
-  const found = real.length && canSearch() ? await searchFirst(s, real.slice(0, 3).flatMap(n => [`${n} 生平`, `${n} 善 擅长 评价`])) : '';
+  const found = real.length && canSearch() ? await searchFirst(s, real.slice(0, 3).map(n => `${n} 生平 所长`)) : '';   // 一人一条（以前「生平」「善 擅长 评价」两条分查）
   const info = n => { const v = (s.people || {})[n] || {}, d = (s.dossiers || {})[n] || {}, c = chkOf(s, n), m = arr(s.household).find(x => x.name === n), po = findPost(s, n), tl = talentOf(s, n);
     return `· ${n}：${R.has(n) || (tl && tl.real) ? '史书真人' : '虚构人物'}；${[tl && (tl.qual ? '出身' + tl.qual.txt + (tl.qual.lv ? '（' + tl.qual.lv + '）' : '') : tl.from), tl && tl.jiguan && '籍贯' + tl.jiguan, tl && tl.situation, m && m.relation, v.role, po && po.title, v.age != null ? v.age + '岁' : '', v.tie, v.personality, d.identity, d.origin && '出身' + d.origin, d.character && '为人' + d.character, arr(d.career).slice(0, 4).map(x => (x.y || '') + x.post).join('、'), c && c.who].filter(Boolean).join('；')}${N0(v.favor) != null ? `；对主角好感${v.favor}` : ''}`; };
   const { text } = await callClaude(`你是熟读正史、方志、笔记的史家，替一局历史游戏评定人物的各项（${PSTATS.join('、')}）。此刻：${timeText(s.clock)}，主角${s.protagonist.name}（${s.protagonist.role}）。
@@ -5644,7 +5648,7 @@ function clanHtml(s) {
 function eraKey(y) { return y >= 1644 ? '清' : y >= 1368 ? '明' : y >= 1271 ? '元' : y >= 960 ? '宋' : y >= 618 ? '唐' : '古'; }
 function statusKind(s) {
   const p = s.protagonist || {}, r = String(p.role || '') + String((s.career || {}).office || ''), fem = /女/.test(p.gender || '');
-  if (s.idm === 'emperor' || /皇帝|天子|官家/.test(r)) return 'emperor';
+  if (identityOf(s).power === 'sovereign' && (s.idm === 'emperor' || /皇帝|天子|官家/.test(roleSelf(s) + String((s.career || {}).office || '')))) return 'emperor';
   /* 2026-11-09 玩家：「大幅度的改正人称和称谓错误」——以前只分九种，皇子、太子、后妃、公主、宦官、武官、僧道、兵、吏、寨主、义军首领、女子都被当成「贵族」或「百姓」叫错 */
   if (/皇后/.test(r) && fem) return 'empress';
   try { if (isConsort(s)) return 'consort'; } catch (_) { /* 无 */ }
@@ -5704,6 +5708,8 @@ function addrBlock(s) {
   const e = eraKey(s.clock.y), k = statusKind(s), p = s.protagonist, T = k === 'clergy' ? CLERGY_ADDR(String(p.role || '')) : (ADDR_T[e][k] || ADDR_T[e].commoner), F = FAM_ADDR[e], fem = /女/.test(p.gender || '');
   const L = [`【称谓（${e}代，照这张表叫人，不另造称呼；书面、正式场合可更文雅，但不越级、不错代）】`,
     `别人怎么称主角（${p.name}，${p.role}）：${T[0]}；主角自称：${T[1]}${T[2] ? '；对主角自称：' + T[2] : ''}。`];
+  /* 身份新近变了（2026-12-04 史朝清即位后人人还叫「留守」「明府」）：旧称呼不再用 */
+  if (s.roleWas && s.roleWas.from && s.turn - (num(s.roleWas.turn) || 0) <= 12 && s.roleWas.from !== p.role) L.push(`主角的身份新近由「${one(s.roleWas.from, 24)}」变成了「${one(p.role, 24)}」：从此照新身份称呼（${T[0]}），旧身份的称呼（照旧官职、旧封号叫的那些）一律不再用，除非是故意怠慢、不认他的人。`);
   const H = arr(s.household).filter(m => !m.dead);
   if (H.some(m => WIFE_RE.test(m.relation) || CONC_RE.test(m.relation)) && !fem) L.push(`妻妾称主角：${F.wife}；下人称主母、妾：${F.wifeByServant}。`);
   if (H.some(m => KID_RE.test(m.relation))) L.push(`子女称主角：${F.kid}；下人称主角的子女：${F.servantKid}。`);
@@ -6725,8 +6731,8 @@ function nowBlock(s) {
 /** 史料里的这条在本局变成什么样：照史 / 已变 / 取消 */
 function histView(s, e) {
   const o = ((s.world || {}).over || {})[e.key];
-  if (!o) return { y: e.y, m: e.m, d: e.d, gz: e.gz, leap: e.leap, ref: e.ref, text: e.text, status: '照史', why: '', key: e.key, src: 'data' };
-  return { y: num(o.y) ?? e.y, m: num(o.m) ?? e.m, d: o.y || o.m ? undefined : e.d, text: o.text || e.text, status: o.status, why: o.why || '', needs: o.needs || '', key: e.key, src: 'data', orig: e.text };
+  if (!o) return { y: e.y, m: e.m, d: e.d, gz: e.gz, leap: e.leap, ref: e.ref, text: e.text, status: '照史', why: '', key: e.key, src: 'data', who: e.who, where: e.where };   /* 谁到场、在哪带上：前提没了的事不照史发生要靠它 */
+  return { y: num(o.y) ?? e.y, m: num(o.m) ?? e.m, d: o.y || o.m ? undefined : e.d, text: o.text || e.text, status: o.status, why: o.why || '', needs: o.needs || '', key: e.key, src: 'data', orig: e.text, who: e.who, where: o.where || e.where };
 }
 /** 把「将要发生」按史料重排：五年内的史事（照本局的改动）+ 本局新出的事 */
 function syncHist(s) {
@@ -6915,6 +6921,27 @@ function bumpEra(label, dy) {
 }
 const NUMZH = n => { const d = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九']; if (n === 1) return '元'; if (n < 10) return d[n]; if (n < 20) return '十' + d[n - 10]; return d[Math.floor(n / 10)] + '十' + d[n % 10]; };
 /** 正文里明写的最后一个「年号某年某月」（R-257）：照史料里各家年号对成公元年月；只认眼下到往后六年之间的，回忆往事的年月不算 */
+/** 同一年里「到二月底」「一直到三月初十」「到月底」「到年底」：照本年月日算出那一天（2026-12-04 史朝清实玩：玩家说「一直到二月底」，钟只走了几个时辰，正文写到二月初九，下一回又倒回正月廿二重写一遍） */
+function monthDayAhead(s, text, needTo) {
+  const t = String(text || ''), D = '一二三四五六七八九', zh = w => !w ? 0 : w === '十' ? 10 : w.length === 1 ? D.indexOf(w) + 1 : w[0] === '十' ? 10 + D.indexOf(w[1]) + 1 : w[0] === '廿' ? 20 + (w[1] ? D.indexOf(w[1]) + 1 : 0) : (D.indexOf(w[0]) + 1) * 10 + (w[2] ? D.indexOf(w[2]) + 1 : 0), mon = { 正: 1, 腊: 12, 冬: 11 };
+  const c0 = s.clock, now = dayIdx(c0); let best = null, curM = c0.m, curY = c0.y;
+  const dayOf = (a, b) => a === '初' ? zh(b || '一') : a === '十' ? 10 + zh(b) : /廿|二十/.test(a || '') ? 20 + zh(b) : a === '三十' ? 30 : zh(b);
+  const take = (y, mo, d) => { const c = { y, m: mo, d: Math.max(1, Math.min(30, d || 1)) }, k = dayIdx(c); if (k > now && (!best || k > best.k)) best = { ...c, k }; };
+  const TO = '(?:到|至|直到|等到|捱到|熬到|守到|一直到)';
+  /* 月（带不带日）或者单写的日子（「初九日」「十三那天」跟着前面最近提到的月）；needTo 只认「到……」引出的 */
+  const re = new RegExp((needTo ? TO : '(' + TO + ')?') + '(明年|来年|开年)?(?:(正|腊|冬|十[一二]|[一二三四五六七八九十])月(底|末|尾|初|中旬|中|下旬|上旬|半|里)?)?(?:(初|十|廿|二十|三十)([一二三四五六七八九十]?)[日号])?', 'g');
+  for (const m of t.matchAll(re)) {
+    const g = needTo ? [null, null, ...m.slice(1)] : [null, ...m.slice(1)];   // 对齐：g[2] 明年 g[3] 月 g[4] 月里位置 g[5] g[6] 日
+    if (!g[3] && !g[5]) continue;
+    let mo = curM, y = curY;
+    if (g[3]) { mo = mon[g[3]] || zh(g[3]); if (!mo || mo > 12) continue; y = c0.y + (g[2] ? 1 : 0); if (!g[2] && mo < c0.m - 1) y += 1; curM = mo; curY = y; }
+    const d = g[4] ? ({ 底: 29, 末: 29, 尾: 29, 初: 1, 上旬: 5, 中: 15, 中旬: 15, 半: 15, 下旬: 25, 里: 1 })[g[4]] : g[5] ? dayOf(g[5], g[6]) : 1;
+    take(y, mo, d);
+  }
+  if (needTo && new RegExp(TO + '(?:年底|年末|岁末|腊月底)').test(t)) take(c0.y, 12, 29);
+  if (needTo && new RegExp(TO + '(?:月底|月末|这个月底|本月底)').test(t)) take(c0.y, c0.m, 29);
+  return best ? best.k - now : 0;
+}
 function storyDate(s, text) {
   const t = String(text || ''), y0 = s.clock.y, M = {}, D = '一二三四五六七八九', zh = w => w === '十' ? 10 : w.length === 1 ? D.indexOf(w) + 1 : w[0] === '十' ? 10 + D.indexOf(w[1]) + 1 : (D.indexOf(w[0]) + 1) * 10 + (w[2] ? D.indexOf(w[2]) + 1 : 0);
   for (let y = y0 - 1; y <= y0 + 6; y++) for (const r of rulersAt(y, s)) if (r && r.era && r.n) for (const suf of ['年', '载']) M[r.era + NUMZH(r.n) + suf] = y;
@@ -7441,13 +7468,13 @@ function onTopic(q, text) {
 /** 没填博查 Key 时，另起一路 DeepSeek 当检索员（和写剧情的那一路分开：单独的请求、只有检索员的规矩、不带任何剧情材料、不开思考），
  *  照它熟知的史书、方志、通行百科给出条目；明说拿不准的不给。结果标「DeepSeek 检索」，比博查和维基低一级 */
 const DSQ_CACHE = {};
-/** 各处同时要查的词并成一批：先排进队，三百毫秒内到的凑在一起，一次问八条（以前每处各问各的，一批平均才三四条，一回下来检索就占了四十来次调用）；
+/** 各处同时要查的词并成一批：先排进队，三百毫秒内到的凑在一起，一次问十二条（以前每处各问各的，一批平均才三四条，一回下来检索就占了四十来次调用）；
  *  同时最多两批在问，不把写正文那一路挤超时。查过的词留着，不重问 */
 const DSQ_WAIT = new Map(), DSQ_FLY = new Map(); let DSQ_T = null, DSQ_RUN = 0;
 function dsqPump() {
   DSQ_T = null;
   while (DSQ_RUN < 2 && DSQ_WAIT.size) {
-    const qs = [...DSQ_WAIT.keys()].slice(0, 8), waits = qs.map(q => DSQ_WAIT.get(q)); qs.forEach(q => DSQ_WAIT.delete(q)); DSQ_RUN++;
+    const qs = [...DSQ_WAIT.keys()].slice(0, 12), waits = qs.map(q => DSQ_WAIT.get(q)); qs.forEach(q => DSQ_WAIT.delete(q)); DSQ_RUN++;
     const job = dsBatch(qs).catch(() => {}).finally(() => { DSQ_RUN--; qs.forEach(q => DSQ_FLY.delete(q)); for (const w of waits) for (const r of w) r(); if (DSQ_WAIT.size && !DSQ_T) DSQ_T = setTimeout(dsqPump, 50); });
     qs.forEach(q => DSQ_FLY.set(q, job));
   }
@@ -7468,7 +7495,7 @@ async function dsBatch(qs) {
 规矩：有记载的照记载；记载不够的（这人这年在哪、这地这年的官员、物价、年景、风俗），照确凿的史实合理推断——条目开头写「推断：」，并写明依据（比如「据其某年任某职、下一任某年到任」「据某府志同期米价」）；推断要站得住，不能凭空捏造人名、官职、事件；小说、演义、影视、游戏里的不收；某条你确实无从推断，就给空列表。
 搜索词：
 ${qs.map((q, i) => `${i + 1}. ${q}`).join('\n')}
-只输出一个 JSON 对象：{"results":[{"q":"原样的搜索词","items":[{"title":"条目名","snippet":"事实","src":"出处"}]}]}`, null, { maxTokens: 4200, temperature: 0.1, kind: '检索', detached: true, thinking: false });
+只输出一个 JSON 对象：{"results":[{"q":"原样的搜索词","items":[{"title":"条目名","snippet":"事实","src":"出处"}]}]}`, null, { maxTokens: 6000, temperature: 0.1, kind: '检索', detached: true, thinking: false });
       const d = parseJSON(text);
       for (const q of qs) DSQ_CACHE[q] = [];
       for (const x of arr(d && d.results)) {
@@ -8182,7 +8209,7 @@ const actPlain = w => String(w || '').replace(/^\s*(玩家|主角)(的)?(盘算|
 function actNew(s, a) {
   /* 同一件事不开两张单（R-269 真玩：「接见吴越来朝使者，照例回赐」开了两张，回执里回回列两遍） */
   { const k = actKey(a.what); if (k.length >= 4) { const dup = arr(s.acts).find(x => ACT_OPEN.test(x.state) && actKey(x.what) === k); if (dup) return dup; } }
-  const x = { id: 'a' + ((s.actSeq = (num(s.actSeq) || 0) + 1)), type: ACT_T[a.type] ? a.type : '令', what: one(actPlain(a.what), 80), who: one(a.who, 16), to: one(a.to, 16), perm: one(a.perm, 40), ok: one(a.ok, 8), src: a.src || '输入框', turn: s.turn, ym: Math.floor(ymOf(s.clock)), state: a.state || (a.type === '请' ? '待批' : '在办'), log: arr(a.log), ref: a.ref || null };
+  const x = { id: 'a' + ((s.actSeq = (num(s.actSeq) || 0) + 1)), type: ACT_T[a.type] ? a.type : '令', what: one(actPlain(a.what), 80), who: one(a.who, 16), to: one(a.to, 16), perm: one(a.perm, 40), ok: one(a.ok, 8), src: a.src || '输入框', turn: s.turn, ym: Math.floor(ymOf(s.clock)), day: (() => { try { return dayIdx(s.clock); } catch (_) { return null; } })(), state: a.state || (a.type === '请' ? '待批' : '在办'), log: arr(a.log), ref: a.ref || null };
   s.acts = arr(s.acts).concat([x]).slice(-80); return x;
 }
 const actKey = w => String(actPlain(w) || '').replace(/^(下令|询问|请令|问计|试)[：:]?/, '').replace(/[，,。；;：:、\s「」]/g, '').slice(0, 14);
@@ -8219,6 +8246,8 @@ function actBlock(s) {
 }
 /** 向上头请的事挂了三回以上还没准话（R-257：外放泉州、论功给押衙，五六回都是「看了没言语」「名册核完再议」） */
 const askOverdue = s => actOpen(s).filter(x => /请/.test(x.type || '') && (s.turn - (x.turn || s.turn)) >= 3).slice(-4);
+const ACT_SENT = /^(?:派|遣|差|叫|命|令)?.{0,8}(?:派人|遣人|遣使|差人|写信|修书|去信|带话|传话|传令|回话|回复|回书|答复|告诉|转告|知会|捎话)|^(?:对|向|跟|和|答|回)[^，,：:]{1,8}(?:说|道|讲|言)?[：:]|^(?:答|回)[^，,：:]{1,8}[：:]/;
+const ACT_STAND = /盯|看住|看紧|守住|暗中|跟着|照常|一直|每日|每天|每.{1,2}[日天]|随时|有.{0,6}(?:立刻|即刻|马上|就)[报来]|以后|往后|日后|今后|不许|不准|不得|严防|防着|加紧/;
 /** 记账报的结果落到单子上；这一回推演新开的单子先登记；三回没进展的标「没有下文」 */
 function applyActs(s, d) {
   const out = [];
@@ -8240,6 +8269,13 @@ function applyActs(s, d) {
   { const ST = arr(CUR_RULING && CUR_RULING.steps); for (const a of arr(s.actsNow)) { const x = arr(s.acts).find(z => z.id === a.realId); if (!x || x.state !== '在办' || x.edict || out.some(o => o.id === x.id) || !/令|试/.test(x.type)) continue;
     const st = ST.find(t => simText(t.what || '', x.what) >= 0.3) || null, slow = st && (/月|年|旬/.test(st.time || '') || st.ok !== '能');
     if ((x.ok === '能' || /自己|主角|本人/.test(x.who || '')) && !slow) { x.state = '办成'; x.touched = s.turn; x.log = arr(x.log).concat([{ turn: s.turn, when: timeText(s.clock), state: '办成', why: '照吩咐办了' }]); x.auto = true; } } }
+  /* 三回没进展才算「没有下文」，可有两样不算（2026-12-04 史朝清实玩：「派人去东境问」「对二哥说……」「盯紧康家」回回挂着没有下文）：
+     传话、派人、写信——人一派出去这道令就办了，信到没到另算（sentOut）；长期的吩咐（盯着、照常、往后、不许）本来就是一直在办 */
+  for (const x of arr(s.acts)) if (ACT_OPEN.test(x.state) && s.turn - (x.touched || x.turn) >= 3 && /令/.test(x.type || '')) {
+    const w = String(x.what || '');
+    if (ACT_SENT.test(w) && !ACT_STAND.test(w)) { x.state = '办成'; x.touched = s.turn; x.auto = true; x.log = arr(x.log).concat([{ turn: s.turn, when: timeText(s.clock), state: '办成', why: '人已派出、话已传到' }]); }
+    else if (ACT_STAND.test(w)) { x.touched = s.turn; x.standing = true; }
+  }
   for (const x of arr(s.acts)) if (ACT_OPEN.test(x.state) && s.turn - (x.touched || x.turn) >= 3) { x.state = '没有下文'; x.touched = s.turn; x.log = arr(x.log).concat([{ turn: s.turn, when: timeText(s.clock), state: '没有下文', why: '三回都没有进展' }]); out.push({ id: x.id, type: x.type, what: x.what, state: '没有下文', why: '三回都没有进展' }); }
   for (const a of arr(s.actsNow)) { const x = arr(s.acts).find(z => z.id === a.realId); if (x && !out.some(o => o.id === x.id) && x.state === '待批') out.push({ id: x.id, type: x.type, what: x.what, state: x.state, why: '递上去了，等批' }); }   // 新开的单子只有等批的写进回执（交代下去的不再唠叨「下一回接着看」）
   s.actsNow = []; return out;
@@ -8262,7 +8298,7 @@ function receiptHtml(r, unb) {
  *  没凭据的：先打回重写（并进 preFaults）；重写了还在，那一句从正文里删掉；存档一概不认，摆进「没落账的」给玩家看。丢官、贬、罢、落难不在此列（不暗中救场）。 ========== */
 const FACT_GAIN = /(?:授|擢|拜|封|除|署|辟|补|迁|升|晋|加)(?:你|汝|尔|卿)(?:为|作|做)|你(?:已|便|遂|就|即|当即|竟|终于|果然|如愿)?(?:被|蒙|奉旨|奉诏|奉命|奉敕)?(?:授为|授以|擢为|擢升|升任|升为|拜为|封为|除为|除授|任命为|补为|署为|迁为|进封|加封|晋封|袭了爵|袭爵|登基|即位|称帝|称王|考中|及第|登科|中了(?:举|进士|秀才|状元|解元))/;
 const FACT_IF = /若|如果|倘|要是|假如|只要|等到|待到|日后|将来|他日|来日|早晚|迟早|必当|定当|愿|想|欲|盼|许你|许了|答应|保举|保你|举荐|荐你|奏请|请旨|拟|打算|商量|未|不曾|没有|没能|不肯|不许|岂|难道|怎|何|吗|么？|？|梦|戏言|玩笑|传言|谣|讹/;
-const FACT_SANC = /求官|谋官|做官|当官|买官|捐官|捐纳|捐监|官职|官缺|补缺|出缺|授官|升官|升迁|升任|擢升|保举|举荐|荐举|推举|察举|征辟|辟召|应举|科举|乡试|会试|殿试|县试|府试|院试|赴考|应试|考功名|赴任|上任|就任|到任|袭爵|承袭|请封|封爵|称王|称帝|即位|登基|自立|建号|招安|归附|投效|投奔|投军|从军|入幕|铨选|候选|候补|叙功|请功|军功|战功|报功|封赏|请赏|讨赏|请命|自荐|上书|上疏|投状|[求谋讨补捐买].{0,12}(缺|官|职|差事|功名|出身)/;
+const FACT_SANC = /即(?:皇帝|天子|帝|王|大)?位|践祚|践阼|登极|登大宝|称尊|求官|谋官|做官|当官|买官|捐官|捐纳|捐监|官职|官缺|补缺|出缺|授官|升官|升迁|升任|擢升|保举|举荐|荐举|推举|察举|征辟|辟召|应举|科举|乡试|会试|殿试|县试|府试|院试|赴考|应试|考功名|赴任|上任|就任|到任|袭爵|承袭|请封|封爵|称王|称帝|即位|登基|自立|建号|招安|归附|投效|投奔|投军|从军|入幕|铨选|候选|候补|叙功|请功|军功|战功|报功|封赏|请赏|讨赏|请命|自荐|上书|上疏|投状|[求谋讨补捐买].{0,12}(缺|官|职|差事|功名|出身)/;
 const FACT_DEATH = /死了|已死|身死|战死|病死|暴死|死于|卒于|病卒|薨|崩|殁|亡故|身故|病故|遇害|被杀|被斩|伏诛|自尽|自刎|自缢|赐死|毙命|殒命|授首|枭首|绞死|杖毙|处斩|斩首/;
 const FACT_HEARSAY = /未|没|不曾|若|恐|怕|险些|几乎|差点|听说|据说|传言|风闻|谣|讹|有人说|都说|说是|咒|恨不得|该死|找死|送死|怕死|不怕|想|欲|要|将|必|谁|吗|？|梦/;
 /** 裁定在写之前就定了办不办得成：全都办不到，或者跟这类事相干的几步全都办不到——玩家嘴上说了也不算凭据（任务十六第三步） */
@@ -14576,7 +14612,25 @@ function royalAct(s, act, arg) { const R = royalOf(s); if (!R) { ORGMSG = '你�
  *  起兵清君侧：打赢（胜仗比败仗多三场以上，或对方求和）就入京废立，自己登基、改元 */
 const deadNm = (s, n) => { if (!n) return false; const m = arr(s.household).find(x => x && x.name === n); if (m && m.dead) return true; const v = (s.people || {})[n]; if (v && v.dead) return true; const f = figByName(n, s.clock.y); return !!(f && figGone(f, s.clock) && !(s.fateSaved || {})[n]); };
 const ERA_A = '建永天洪宣正弘嘉隆崇乾咸同光显绍开元', ERA_B = '和平德武兴安泰庆顺昌熙宁化康定隆';
-const newEraName = s => { const cur = String(s.eraName || ''), y = s.clock.y; try { const pol = String(pol0(s) || ''), h = rulersAt(y + 1, s, 1).find(r => r && r.era && pol && String(r.pol || r.polity || '').includes(pol) && !String(s.clock.yearLabel || '').startsWith(r.era)); if (h) return h.era; } catch (_) { /* 史书上下一年本朝的新年号（明宗崩、新君明年改元应顺）照用；没有才另起 */ } for (let k = 0; k < 40; k++) { const a = ERA_A[Math.floor(seeded(y * 7 + k * 13) * ERA_A.length)], b = ERA_B[Math.floor(seeded(y * 11 + k * 17 + 5) * ERA_B.length)]; if (a !== b && a + b !== cur) return a + b; } return '永安'; };
+const newEraName = s => { const cur = String(s.eraName || ''), y = s.clock.y; try { const pol = String(pol0(s) || ''), me = String((s.protagonist || {}).name || ''), h = rulersAt(y + 1, s, 1).find(r => r && r.era && pol && String(r.pol || r.polity || '').includes(pol) && !String(s.clock.yearLabel || '').startsWith(r.era) && me && String(r.name || '').replace(/（.*$/, '') === me); if (h) return h.era;   /* 只有史书上那位君主本人才照用他的年号（2026-12-04 史朝清：自立后用了史朝义的「显圣」） */ } catch (_) { /* 史书上下一年本朝的新年号（明宗崩、新君明年改元应顺）照用；没有才另起 */ } for (let k = 0; k < 40; k++) { const a = ERA_A[Math.floor(seeded(y * 7 + k * 13) * ERA_A.length)], b = ERA_B[Math.floor(seeded(y * 11 + k * 17 + 5) * ERA_B.length)]; if (a !== b && a + b !== cur && !histEraSet().has(a + b)) return a + b; } return '永安'; };
+/** 史料里所有君主用过的年号：新君自起的年号不撞别人的 */
+let HIST_ERAS = null;
+function histEraSet() { if (HIST_ERAS) return HIST_ERAS; const E = new Set(); try { for (const h of arr(typeof HIST !== 'undefined' ? HIST : [])) for (const r of arr(h.rulers)) for (const g of arr(r.reigns)) if (g && g[0]) E.add(String(g[0])); for (const P of arr(typeof POLLIST !== 'undefined' ? POLLIST : [])) for (const r of arr(P.rulers)) for (const e of arr(r.eras)) if (e && e.name) E.add(String(e.name)); } catch (_) { } return (HIST_ERAS = E); }
+/** 主角自己登了大位（正文里即位、称帝，不是史书上那位）：年号由程序定，不撞史书上任何人的；正文里写的「改元显圣」这种别人的年号一并改过来 */
+function selfReignEra(s, d) {
+  if (!s || !s.protagonist || s.eraName) return '';
+  const me = String(s.protagonist.name || ''), role = String(s.protagonist.role || '');
+  if (identityOf(s).power !== 'sovereign' || !/皇帝|天子|称帝|即.{0,2}位|自立为帝/.test(roleSelf(s) || role)) return '';
+  const y = s.clock.y; let hist = false; try { hist = rulersAt(y, s).concat(rulersAt(y + 1, s, 1)).some(r => r && String(r.name || '').replace(/（.*$/, '') === me); } catch (_) { }
+  if (hist) return '';   // 史书上本就是他当皇帝：年号照史书
+  const txt = String((d && (d.reply || d.scene)) || ''), H = histEraSet();
+  const said = /改元[，,、]?\s*(?:改元)?[「“]?([一-龥]{2})[」”]?/.exec(txt);
+  const nian = said && !H.has(said[1]) && !/大赦|天下|元年|之后|以后|明年|为号|年号/.test(said[1]) ? said[1] : newEraName(s);
+  s.eraName = nian; s.eraFrom = said ? y : y + 1;   // 正文里当场改了元的当年就用；没提改元照例逾年
+  if (d && said && said[1] !== nian) for (const k of ['reply', 'scene']) if (d[k]) d[k] = String(d[k]).replace(/改元[，,、]?\s*(?:改元)?([「“]?)([一-龥]{2})([」”]?)/g, (m, a, e, b) => H.has(e) ? `改元${a}${nian}${b}` : m);
+  s.chronicle = arr(s.chronicle).concat([{ turn: s.turn, when: timeText(s.clock), who: me, what: `即皇帝位，${s.eraFrom === y ? '改元' : '定明年改元'}${nian}` }]);
+  return nian;
+}
 function royalEnthrone(s, R, ym, why) { const old = String(s.protagonist.role || ''), nian = newEraName(s); s.protagonist.role = '皇帝'; s.idm = 'emperor'; R.kind = ''; R.rebel = null; R.lostTo = null; R.enthroned = ym;
   s.eraName = nian; s.eraFrom = s.clock.y + 1;   // 照例逾年改元：今年仍用先帝年号，明年正月起称新元
   s.chronicle = arr(s.chronicle).concat([{ turn: s.turn, when: timeText(s.clock), who: s.protagonist.name, what: `${why}，即皇帝位，定明年改元${nian}` }]); return `${why}，你即皇帝位（原${old.replace(/[（(].*$/, '') || '宗室'}），定明年改元「${nian}」`; }
@@ -15911,7 +15965,7 @@ const cashCap = (role, unit) => POOR_RE.test(role || '') ? (/文|钱/.test(unit 
 
 /** 皇帝、节度使、割据一方的：家底是国势——国库、太仓、兵额、岁入岁出、地盘户口、各支兵马与统兵的人；先查，再逐项立 */
 async function buildRealm(s, story, note) {
-  const p = s.protagonist || {}, y = s.clock.y, yl = s.clock.yearLabel || (y + '年'), pol = s.place.polity || '', role = String(p.role || ''), emp = s.idm === 'emperor' || /皇帝|天子|官家/.test(role);
+  const p = s.protagonist || {}, y = s.clock.y, yl = s.clock.yearLabel || (y + '年'), pol = s.place.polity || '', role = String(p.role || ''), emp = identityOf(s).power === 'sovereign';   /* 「大燕皇帝史思明少子」不是皇帝（2026-12-04 史朝清实玩：唐朝全国兵马记到了留守名下）——照身份判，不照字面 */
   const who = p.real && p.name ? p.name : role.slice(0, 12);
   const qs = emp ? [`${yl} 国库 岁入 岁出`, `${pol}代 ${y}年 户口 人口`, `${pol}代 ${yl} 禁军 兵额 军费`, `${pol}代 ${yl} 太仓 存粮 漕运`, `${pol}代 ${yl} 各地 镇守 将领`, `${pol}代 ${yl} 疆域 行政区划 路 州`]
     : [`${who} ${yl}`, `${who} 辖 州 兵力`, `${pol}代 节度使 赋税 上供 留州`, `${s.place.full.slice(-8)} ${yl} 户口`, `${who} 部将 牙兵`, `${pol}代 ${yl} 藩镇 割据 形势`];
@@ -16244,7 +16298,7 @@ function worldInput(s) {
 5b. 不加戏：史书没记、本局又没有因的事不写（主角的作为就是本局的因：他碰过的人和事，照因果一层层推，不因「不加戏」而抹掉）；真人的言行、官职、去向照史料，史料没写的小事往具体处推，不编他和主角的关系；天下照史书走，各方照自己的利害对本局的变化有反应（警觉、拉拢、打压、观望），有反应的写出来，没有的不凑。
 6. 你只推演主角以外的世界：朝廷、各方势力、边地、邻近州县、不在主角身边的人。不写主角做什么、想什么、该怎么办，不替主角拿主意，也不给他派事；外面的事会不会传到主角那里、怎么传，由程序按路程算。
 
-${influenceBlock(s) ? influenceBlock(s) + '\n\n' : ''}${eventDetailBlock(s) ? eventDetailBlock(s) + '\n\n' : ''}【天下大势（上次写的）】${w.overview || ''}
+${influenceBlock(s) ? influenceBlock(s) + '\n\n' : ''}${sentBlock(s) ? sentBlock(s) + '\n\n' : ''}${eventDetailBlock(s) ? eventDetailBlock(s) + '\n\n' : ''}【天下大势（上次写的）】${w.overview || ''}
 【已经发生（近来）】
 ${arr(w.events).slice(-25).map(x => `· ${x.y}年${x.m ? x.m + '月' : ''}：${x.text}${x.changed ? '（本局）' : ''}`).join('\n') || '无'}
 【原先排着将要发生的】${hasHist(s) ? '（带 key 的是内置史料，照史书；你只能说明它在本局是否改变，不能改它的史实）' : ''}
@@ -16280,9 +16334,9 @@ ${arr(s.summaries).slice(-8).map(x => `第${x.turn}回合（${x.when}）：${x.t
 /* ========== 玩家对历史的影响：每回记下主角的作为碰到了哪件大事的哪个条件、分量多重；程序按主角的身份折算、累计，到了门槛才让天下推演改写那件事 ========== */
 function reachOf(s) {
   const k = roleKey(s), tr = arr(s.forces).reduce((a, x) => a + (N0(x.troops) || 0), 0);
-  if (k === '贵') return /皇帝|天子|君主|称帝|王/.test(s.protagonist.role) ? 3 : 2;
+  if (k === '贵') return /皇帝|天子|君主|称帝|王/.test(roleSelf(s)) ? 3 : 2;
   if (k === '兵') return tr >= 20000 ? 2.5 : tr >= 5000 ? 1.8 : 1;
-  if (k === '官') return /宰相|尚书|侍郎|学士|节度|总督|巡抚|太守|刺史|知府|御史/.test(String(s.protagonist.role) + String((s.career || {}).office || '')) ? 1.5 : 1;
+  if (k === '官') return /宰相|尚书|侍郎|学士|节度|留守|留后|总督|巡抚|太守|刺史|知府|御史|都督|尹$|府尹/.test(String(s.protagonist.role) + String((s.career || {}).office || '')) ? 1.5 : 1;
   return 0.5;
 }
 function addInfluence(s, touches, turn) {
@@ -16291,7 +16345,7 @@ function addInfluence(s, touches, turn) {
   for (const t of arr(touches)) {
     if (!t || !t.event) continue;
     const decisive = /决定|决定性|直接/.test(String(t.weight || ''));
-    const key = one(t.event, 16), w = decisive ? INF_STEP * 2 : (W[String(t.weight || '').trim()[0]] || 1) * r;   // 亲手拿掉了关键条件：不论身份，直接到能改变结果的分量
+    const key = one(t.event, 16), w = decisive ? INF_STEP * 2 : (W[String(t.weight || '').trim()[0]] || 1) * r * nearFactor(s, t.event);   /* 事情里的人是主角的父兄、或在主角手里，分量照亲疏加（史朝清警告父亲、送兵宿卫只算三分，父亲照样被害） */   // 亲手拿掉了关键条件：不论身份，直接到能改变结果的分量
     const o = s.influence[key] || (s.influence[key] = { text: one(t.event, 60), score: 0, log: [], applied: 0 });
     o.score = Math.round((o.score + w) * 10) / 10;
     o.log = o.log.concat([{ turn, lever: one(t.lever, 40), how: one(t.how, 60), w: Math.round(w * 10) / 10 }]).slice(-6);
@@ -16300,6 +16354,83 @@ function addInfluence(s, touches, turn) {
 }
 const INF_STEP = 4;
 const influencePending = s => Object.values(s.influence || {}).filter(o => Math.floor(o.score / INF_STEP) > (o.applied || 0));
+/* ========== 主角派出去的人和信：照路程算到了没有（2026-12-04 史朝清实玩：正月初二发给父亲的密信、正月廿二派去宿卫的一千骑，到三月推演还说「表使尚在途中」，父亲照样被害）========== */
+const SENT_RE = /遣|派|送往|送去|送到|发往|赴|南下|北上|东去|西去|带去|带回|递|呈|上表|上奏|奏表|密表|密信|书信|回奏|回信|宿卫|传令|急令|飞报|驰报|押送|押解|入京|进京/;
+const SENT_TROOP = /骑|兵|军|卒|营|宿卫|押送|押解|护送/;
+/** 一个名字（人或地）此刻的位置：人照存档里记的所在、家里人照称呼、真人照史料，地名直接认 */
+function whereOf(s, n) {
+  const y = s.clock.y, v = (s.people || {})[n];
+  if (v && v.where && !/身边|此地|本地|府中|城中|营中/.test(v.where)) return { name: n, place: v.where };
+  const f = typeof figByName === 'function' ? figByName(n, y) : null, at = f && figAt(f, y); if (at && at.place) return { name: n, place: at.place };
+  const u = placeXY(s, n, y); return u ? { name: n, place: n, u } : null;
+}
+function sentTargets(s, what) {
+  const t = String(what || ''), out = [], seen = new Set(), add = x => { if (x && !seen.has(x.place)) { seen.add(x.place); out.push(x); } };
+  const KIN = [[/父皇|父王|父亲|家父|阿爷|父帅/, '父'], [/母后|母亲|阿娘/, '母'], [/兄长|大哥|哥哥|长兄|王兄|皇兄/, '兄'], [/二哥/, '兄']];
+  for (const [re, rel] of KIN) if (re.test(t)) { const m = arr(s.household).find(h => h && h.relation === rel && !h.dead && h.name); if (m) add(whereOf(s, m.name)); }
+  for (const n of Object.keys(s.people || {})) if (n.length >= 2 && t.includes(n)) add(whereOf(s, n));
+  for (const m of t.matchAll(/(?:往|赴|去|到|至|入|送|发往|南下|北上)([一-鿿]{2,4}?)(?:去|路|道|城|营|行在|，|。|$)/g)) { const u = placeXY(s, m[1], s.clock.y); if (u) add({ name: m[1], place: m[1], u }); }
+  return out.filter(Boolean);
+}
+function sentOut(s) {
+  const now = (() => { try { return dayIdx(s.clock); } catch (_) { return null; } })(); if (now == null) return [];
+  const here = hereXY(s), out = [];
+  for (const a of arr(s.acts).slice(-60)) {
+    if (!a || a.day == null || !/办成|部分|在办|拖着/.test(a.state || '') || !SENT_RE.test(a.what || '')) continue;
+    const troop = SENT_TROOP.test(a.what), T = sentTargets(s, a.what)[0]; if (!T) continue;
+    const u = T.u || placeXY(s, T.place, s.clock.y); if (!u || !here || !u.lat || !here.lat) continue;
+    const li = liOf(hav(here, u) * 1.3), days = Math.max(1, Math.ceil(li / (troop ? 70 : 180))), gone = now - a.day;   // 路比直线远三成；兵日行七十里，信使驿马日行一百八十里
+    if (li < 30) continue;
+    out.push({ what: a.what, to: T.name + (T.place !== T.name ? '（在' + T.place + '）' : ''), li, days, left: Math.max(0, days - gone), arrived: gone >= days, troop, turn: a.turn });
+  }
+  return out.slice(-10);
+}
+/** 派出去的人离了身边（2026-12-04 史朝清实玩：赵五扮药童随医官去了怀王营，几回后又在留守府耳房里点钱）：
+ *  这一回办了的派遣令里，被派、随行、押送的人记成「往某处去了」，进【不在眼前的人】，没有来由不再出场 */
+const GO_AFTER = /^.{0,6}?(?:去|前往|赶往|随行|同去|同行|跟去|押|送|带|扮作|扮成|领|率|南下|北上|出城)/, GO_BEFORE = /(?:派|遣|差|叫|让|命|令|着)$/;
+function sentAway(s) {
+  const me = (s.protagonist || {}).name, P = s.people || {};
+  for (const a of arr(s.acts)) {
+    if (!a || a.awayDone || !/令/.test(a.type || '') || !/办成|部分|在办/.test(a.state || '') || !SENT_RE.test(a.what || '') && !/随行|扮作|同去|出城/.test(a.what || '')) continue;
+    a.awayDone = true; const t = String(a.what || ''), go = new Set();
+    for (const n of Object.keys(P)) { if (!n || n.length < 2 || n === me || P[n].dead) continue; const i = t.indexOf(n); if (i < 0) continue;
+      if (GO_AFTER.test(t.slice(i + n.length, i + n.length + 12)) || GO_BEFORE.test(t.slice(Math.max(0, i - 2), i))) go.add(n); }
+    if (!go.size) continue;
+    const T = sentTargets(s, t).filter(x => !go.has(x.name))[0]; if (!T) continue;
+    for (const n of go) { P[n].where = `往${T.name}去了（第${a.turn || s.turn}回派出）`; P[n].away = s.turn; }
+  }
+}
+function sentBlock(s) {
+  const L = sentOut(s); if (!L.length) return '';
+  return '【主角派出去的人和信（程序照路程算的；【已到】的，收到的人已经看了、见了，照他的处境和脾气有反应，不许再说「还在路上」「未及送到」；还在路上的照所剩日子写）】\n' + L.map(x => `· 第${x.turn}回：${x.what} → ${x.to}，约${x.li}里，${x.troop ? '行军' : '驿递'}约${x.days}日${x.arrived ? '【已到】' : '，还在路上，约还有' + x.left + '日'}`).join('\n');
+}
+/* ========== 史事到点之前先查前提（程序判，不交给模型估）：照史书要到场的人，本局里死了、被主角拿住看押了、或者人远在千里之外，这件事就不能照史书原样发生——改成「已变」交天下推演定出本局的样子 ========== */
+const HELD_RE = /被擒|被俘|被拘|拘押|看押|关押|羁押|囚|下狱|入狱|收监|软禁|押在|押着|押回|押到|缚|捆|绑|缴械|不许出|圈在|禁足|扣下|扣押/;
+function histGate(s, u) {
+  if (!u || (u.status && u.status !== '照史')) return [];
+  const me = (s.protagonist || {}).name, txt = String(u.text || ''), names = new Set(arr(u.who).map(x => one(x, 12)));
+  for (const n of Object.keys(s.people || {})) if (n.length >= 2 && txt.includes(n)) names.add(n);
+  const y = s.clock.y, ev = u.where ? placeXY(s, u.where, y) : null, why = [];
+  for (const n of names) {
+    if (!n || n === me) continue;
+    const v = (s.people || {})[n]; if (!v) continue;
+    const f = typeof figByName === 'function' ? figByName(n, y) : null, histDead = f && f.d != null && f.d <= (u.y || y);
+    if (v.dead && !histDead && !/照史/.test(String(v.status || ''))) { why.push(`${n}在本局已死（${one(v.status, 20) || '已故'}）`); continue; }
+    const fresh = num(v.seen) != null && s.turn - num(v.seen) <= 6;
+    if (fresh && HELD_RE.test(String(v.status || '') + String(v.where || ''))) { why.push(`${n}此刻${one(v.status || v.where, 24)}`); continue; }
+    if (fresh && ev && ev.lat && v.where) { const w = placeXY(s, v.where, y); if (w && w.lat) { const li = liOf(hav(w, ev) * 1.3); if (li > 600) why.push(`${n}此刻在${one(v.where, 12)}，离${u.where}约${li}里`); } }
+  }
+  return why;
+}
+/** 主角对历史的影响按「离这件事多近」折算：事情里的人是主角的父兄妻子、或主角手里拿着的人，分量照亲疏加 */
+function nearFactor(s, eventText) {
+  const t = String(eventText || ''), u = arr(s.world && s.world.upcoming).find(x => x && (one(x.text, 10) === one(t, 10) || String(x.text).includes(one(t, 8)))), names = new Set(arr(u && u.who));
+  for (const n of Object.keys(s.people || {})) if (n.length >= 2 && (t.includes(n) || String(u && u.text || '').includes(n))) names.add(n);
+  const kin = arr(s.household).filter(h => h && h.name && !h.dead && (names.has(h.name) || t.includes(h.name)));
+  if (kin.some(h => /父|母|兄|弟|姊|妹|妻|夫|子|女/.test(h.relation || ''))) return 2.5;
+  if ([...names].some(n => HELD_RE.test(String(((s.people || {})[n] || {}).status || '')))) return 2.5;
+  return 1;
+}
 /** 主角在这世上留下的痕迹：做过的要紧事、引起的连锁变化、对大事的影响、谁记着他——每回都给推演和写正文，别人照此反应 */
 function footprintBlock(s) {
   // 没了结的作为不论多早都在（有后果还没来的），了结了的只留最近几件
@@ -16323,9 +16454,13 @@ async function worldTick(s) {
   const pol = s.place.polity || '', yl = s.clock.yearLabel || s.clock.y + '年', w0 = s.world || {};
   const found = await searchFirst(s, [`${yl} ${pol} 大事`, `${s.clock.y}年 ${pol} 朝政`, `${s.clock.y + 1}年 ${pol} 大事`].concat(arr(w0.upcoming).filter(u => u.status === '照史').slice(0, 3).map(u => `${String(u.text).split(/[，,；。（(]/)[0].slice(0, 16)} ${u.y}年`)));
   const libW = await libEvidence(s, [histEraName(s)].concat(arr(w0.upcoming).filter(u => u.status === '照史').slice(0, 3).flatMap(u => arr(u.who).slice(0, 1).map(x => x + '*1.5'))), '', 5);   /* 原文库佐证（R-189）：照史的大事拿史书原文对年月人名 */
-  const { text } = await callClaude(worldInput(s) + (libW ? '\n\n' + libW : '') + (found ? '\n\n' + found + '\n（照史的大事以上面查到的资料为准：年份、人名、经过对不上的照资料改；查不到的不加新的照史大事）' : ''), null, { maxTokens: 8000, temperature: 0.4, kind: '推演' });
-  const d = parseJSON(text);
+  const wIn = worldInput(s) + (libW ? '\n\n' + libW : '') + (found ? '\n\n' + found + '\n（照史的大事以上面查到的资料为准：年份、人名、经过对不上的照资料改；查不到的不加新的照史大事）' : '');
+  const { text } = await callClaude(wIn, null, { maxTokens: 8000, temperature: 0.4, kind: '推演' });
+  let d = parseJSON(text);
   if (!d || !Array.isArray(d.upcoming)) throw { code: 'bad_json' };
+  /* 分量到了改写门槛（8 分以上）的大事，推演还原样写「照史」、或者干脆不提：程序不收，叫它照主角的作为重推一次（2026-12-04 项目主人：「为什么说历史改变了还会发生一样的事情」） */
+  { const big = Object.values(s.influence || {}).filter(o => o.score >= INF_STEP * 2), miss = big.filter(o => !arr(d.upcoming).some(u => u && u.status && !/照史/.test(u.status) && (one(u.text, 8) === one(o.text, 8) || String(u.key || '').includes(one(o.text, 8)) || String(u.text || '').includes(one(o.text, 6)))));
+    if (miss.length) { try { const r2 = await callClaude(wIn + '\n\n【必须改写】下面几件大事，主角的作为累计分量已过改写门槛，本局不能再照史书原样发生；upcoming 里给每件写 status「已变」或「取消」，why 从主角碰到的条件一步步推出来（谁因此没到场、谁起了疑、谁先动手、结果怎样），连带的后果一起推：\n' + miss.map(o => `· ${o.text}（${o.score} 分：${o.log.map(x => x.how).join('；')}）`).join('\n'), null, { maxTokens: 8000, temperature: 0.4, kind: '推演' }); const d2 = parseJSON(r2.text); if (d2 && Array.isArray(d2.upcoming)) d = d2; } catch (e) { if (e && e.code === 'cancelled') throw e; } } }
   for (const o of influencePending(s)) o.applied = Math.floor(o.score / INF_STEP);   // 这一档的影响已经交给推演改写过了
   const w = s.world, nowYM = ymOf(s.clock), old = arr(w.upcoming);
   const up = d.upcoming.filter(u => u && u.text).map(u => ({ y: num(u.y) ?? s.clock.y, m: Math.min(12, Math.max(0, num(u.m) || 0)), text: one(u.text, 100), status: /变/.test(u.status || '') ? '已变' : /新/.test(u.status || '') ? '新出' : '照史', why: one(u.why, 100) }))
@@ -17339,9 +17474,23 @@ function timeBlock(s) {
   if (old.length) L.push('身边上了年纪的：' + old.map(([k, v]) => `${k}${v.age}岁`).join('、') + '——病老死是常事，照时日写');
   return L.length ? '【时间在走】' + cut(L.join('；'), 900) + '\n' : '';
 }
+/** 玩家要人回报（「半个月后把城里城外情形一并报我」「有大事随时报我」）：到了日子正文里要有人当面报，逐项说实情（2026-12-04 史朝清实玩：吩咐了报，正文过了日子却没人来报） */
+const REPORT_RE = /(?:报(?:我|来|与我|知我|上来)|禀(?:我|报我)|一并报|回报我|来报我|告诉我|说与我)/;
+const AFTER_RE = /(半个?月|[一二三四五六七八九十两\d]+[个]?(?:天|日|月|旬))后|到了?[^，,。；]{1,8}(?:底|初|中|末)/;
+function reportDelay(s, w) { const m = /(半个?月|([一二三四五六七八九十两\d]+)个?(天|日|月|旬))后/.exec(w); if (m) { if (/半/.test(m[1])) return 15; const n = num(m[2]) ?? zhNum(m[2]); return (n || 1) * (/月/.test(m[3]) ? 30 : /旬/.test(m[3]) ? 10 : 1); } const k = monthDayAhead(s, w, true); return k > 0 ? k : 0; }
+function reportBlock(s, said) {
+  const L = [], now = dayIdx(s.clock);
+  const sv = String(said || ''); if (REPORT_RE.test(sv) && AFTER_RE.test(sv)) L.push('玩家这一回吩咐了「过些日子把消息报他」：这段日子写到头时，正文里要有人当面来报（谁报、在哪报），把他要的几样逐项说清——人在哪、兵多少、粮多少、谁有什么动静，有数报实数；查不到的说查不到、为什么。不许只写「各处无大事」一笔带过');
+  for (const x of arr(s.acts)) { if (!x || !/令/.test(x.type || '') || x.reported || x.day == null || !REPORT_RE.test(String(x.what || ''))) continue;
+    const due = x.day + reportDelay(s, String(x.what)); if (due > now) continue;
+    if (x.reportShown != null && x.reportShown < s.turn) { x.reported = true; continue; }   // 上一回已经交代过要报了
+    x.reportShown = s.turn; L.push(`第${x.turn}回吩咐的「${one(x.what, 50)}」到日子了：这一回正文开头就让经手的人当面报上来，逐项实说`); }
+  return L.length ? '【该来回报的】\n' + L.map(x => '· ' + x).join('\n') + '\n' : '';
+}
 function directorBlock(s, said) {
   const mb = s.mainNow, ban = bannedTopics(s, said), ab = arcBlock(s), fp = footprintBlock(s);
-  return heatBlock(s) + '\n' + timeBlock(s) + (ab ? ab + '\n' : '') + (fp ? fp + '\n' : '') + (mb ? `【这一回的历史主线（程序据史料挑的；玩家做的事是正戏，这条主线是他身处的历史：是背景，顺得进去就在此地带一笔，不为它造事；到了日子写它砸下来）】\n${mb.text}\n${mb.phase}。牵涉的真人照史料写真名真事；他们多半远在别处、与主角无涉，只以消息传到，不拉到主角跟前。\n` : '')
+  const sb0 = sentBlock(s), sb = (sb0 ? sb0 + '\n' : '') + reportBlock(s, said);
+  return heatBlock(s) + '\n' + timeBlock(s) + (ab ? ab + '\n' : '') + (fp ? fp + '\n' : '') + (sb ? sb + '\n' : '') + (mb ? `【这一回的历史主线（程序据史料挑的；玩家做的事是正戏，这条主线是他身处的历史：是背景，顺得进去就在此地带一笔，不为它造事；到了日子写它砸下来）】\n${mb.text}\n${mb.phase}。牵涉的真人照史料写真名真事；他们多半远在别处、与主角无涉，只以消息传到，不拉到主角跟前。\n` : '')
     + (eventDetailBlock(s) ? eventDetailBlock(s) + '\n' : '') + newsBlock(s)
     + (ban.length ? `【这一回不许再写的题材（最近写得太多了）】${ban.join('、')}——一个字都不要提，换别的事。\n` : '')
     + (familyQuiet(s) ? `【家里】已经好几回没写家里了：这一回让家里人（${arr(s.household).filter(m => !m.dead && !m.away).slice(0, 4).map(m => m.relation + m.name + (m.alias ? '（称' + m.alias + '）' : '')).join('、')}）露一面：可以只是此刻的样子和心思，也可以是有件事找到主角面前（要钱、要个说法、闯了祸、病了、跟人起了争执）——看这一回顺什么写，不固定；主角在外面办事，就以口信、书信的样子到他面前，或者这回不写家里。\n` : '')
@@ -18438,6 +18587,23 @@ const stripOOC = t => String(t == null ? '' : t).replace(/^([\s\S]*?\S)\s*[（(]
 const tidyText = t => String(t == null ? '' : t).replace(/「\s*」/g, '').replace(/([，、；])\s*([。！？])/g, '$2').replace(/([。！？])\s*[，、；]+(?=\S)/g, '$1').replace(/。{2,}/g, '。').replace(/[ \t　]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 const cleanStory = t => tidyText(dedupSent(stripEcho(stripOOC(t))));
 function stripLookNotes(t) { return cleanStory(t).replace(/[ \t]*【(查账|缺数先查账|你要查的账)[^】\n]{0,200}】[ \t]*/g, '').replace(/\n{3,}/g, '\n\n').trim(); }
+/** 写戏的手滑叠字（2026-12-04 史朝清实玩：「康康孝忠」「帐下帐下亲将」）：局里有名有姓的人、常用称谓叠了就收回一个 */
+const STUTTER_W = /(帐下|麾下|部下|殿下|阁下|陛下|大人|将军|留守|节度使|刺史|长史|司马|判官|押衙|亲将|亲兵|府上|城下|门下)\1+/g;
+function stutterFix(s, t) {
+  t = String(t == null ? '' : t).replace(STUTTER_W, '$1');
+  const N = new Set([...Object.keys((s && s.people) || {}), ...arr(s && s.household).map(m => m && m.name), ((s && s.protagonist) || {}).name]);
+  for (const n of N) { if (!n || n.length < 2 || n.length > 5) continue; if (t.includes(n + n)) t = t.split(n + n).join(n); const st = n[0] + n; if (t.includes(st) && !N.has(st) && !N.has(n[0] + n[0])) t = t.split(st).join(n); }
+  return t;
+}
+/** 上一两回原样写过的整句不再写一遍（2026-12-04 史朝清第19、20回：长史的话整段照抄进下一回） */
+function dropRepeats(s, t) {
+  const prev = arr(s && s.chat).filter(c => c && c.role === 'gm' && c.kind === 'play').slice(-2).map(c => String(c.text || '')).join('\n');
+  if (!prev) return t;
+  const norm = x => x.replace(/[\s「」『』“”"']/g, '');
+  const P = norm(prev);
+  const out = (String(t).match(/[^。！？…]*[。！？…]+|[^。！？…]+$/g) || []).filter(x => { const n = norm(x); return n.length < 18 || !P.includes(n); }).join('');
+  return out.replace(/\n{3,}/g, '\n\n').trim().length >= String(t).trim().length * 0.4 ? out.replace(/\n{3,}/g, '\n\n').trim() : t;   // 删掉一大半就是整回重写了：宁可不动
+}
 function scrubText(s, t) { t = String(t == null ? '' : t); const nf = nameFixes(s, t).sort((a, b) => b.wrong.length - a.wrong.length); for (const x of nf) t = t.split(x.wrong).join(x.right); return t; }
 function scrubObj(s, o) { try { const raw = JSON.stringify(o), t = scrubText(s, raw); return t === raw ? o : JSON.parse(t); } catch (_) { return o; } }
 /** 真人名单：史料里的、档案里认定的真人、查到的本地真人、名册里史料或推断出的官员 */
@@ -18739,10 +18905,10 @@ severity：none 没毛病；minor 只有小毛病（fixes 改得了）；major �
   // 旧的审校格式（major）也认
   const major = arr(A.major).filter(x => x && x.problem).slice(0, 4);
   const sev = major.length || /major/i.test(String(A.severity)) && probs.length ? 'major' : /minor|major/i.test(String(A.severity)) ? 'minor' : probs.length ? 'major' : 'none';   // 说是大毛病却一条实在的都没有：不整段重写
-  const audit = [], fx1 = applyFixes(text, A.fixes); let t = fx1.text; audit.push(...fx1.done);
+  const audit = [], fx1 = applyFixes(text, A.fixes, said); let t = fx1.text; audit.push(...fx1.done);
   let raw = arr(A.fixes);
   const doubts = arr(A.doubts).filter(x => x && x.quote && t.includes(String(x.quote).trim())).slice(0, 6);
-  if (doubts.length) { const dr = await resolveDoubts(s, head, t, doubts); t = dr.text; audit.push(...dr.done); raw = raw.concat(dr.raw); }
+  if (doubts.length) { const dr = await resolveDoubts(s, head, t, doubts, said); t = dr.text; audit.push(...dr.done); raw = raw.concat(dr.raw); }
   const nf = nameFixes(s, t).sort((a, b) => b.wrong.length - a.wrong.length); for (const x of nf) t = t.split(x.wrong).join(x.right); audit.push(...nf);
   const result = sev === 'major' ? 'REVISE' : doubts.length ? 'UNCERTAIN' : /REVISE/i.test(String(A.result)) && sev !== 'none' ? 'REVISE' : 'PASS';
   s.reviewLog = arr(s.reviewLog).concat([{ turn: s.turn, result, severity: sev, n: [arr(A.historicalIssues).length, arr(A.characterIssues).length, arr(A.continuityIssues).length], fixes: fx1.done.length, doubts: doubts.length }]).slice(-30);
@@ -18766,7 +18932,7 @@ async function verifyText(s, said, text, rewrite) {
   return r;
 }
 /** 拿不准的几处：联网查过再逐条了结（证实不改、证错就改、查不到又不确知的改成含糊说法） */
-async function resolveDoubts(s, head, text, doubts) {
+async function resolveDoubts(s, head, text, doubts, said) {
   const out = { text, done: [], raw: [] };
   let ev = '';
   if (canSearch()) {
@@ -18788,7 +18954,7 @@ ${text}
 
 只输出一个 JSON 对象：{"fixes":[{"wrong":"原样摘出的原文","right":"改成","why":"依据"}]}；都不用改就给 {"fixes":[]}。`, null, { maxTokens: 2500, temperature: 0.1, kind: '审校' });
     const f2 = arr((parseJSON(r.text) || {}).fixes); out.raw = f2;
-    const fx2 = applyFixes(text, f2); out.text = fx2.text; out.done = fx2.done;
+    const fx2 = applyFixes(text, f2, said); out.text = fx2.text; out.done = fx2.done;
   } catch (e) { if (e && e.code === 'cancelled') throw e; }
   return out;
 }
@@ -18823,13 +18989,13 @@ major 只放改几个字解决不了的大毛病：已故或尚未出生的真�
       return { text: r2.text, audit: [{ wrong: '（整段改写）', right: major.map(x => one(x.problem, 40)).join('；'), why: '情理' }].concat(r2.audit), rewrote: true };
     }
   }
-  const fx1 = applyFixes(text, A && A.fixes); text = fx1.text; audit.push(...fx1.done);
+  const fx1 = applyFixes(text, A && A.fixes, said); text = fx1.text; audit.push(...fx1.done);
   // 没交给这里重写的：大毛病和查定的错字交回去，由那边合在一起重写一次
   const back = rewrite ? {} : { major, rawFixes: arr(A && A.fixes) };
   const doubts = arr(A && A.doubts).filter(x => x && x.quote && text.includes(String(x.quote).trim())).slice(0, 6);
   if (!doubts.length) return { ...back, text, audit };
   // 第二步：拿不准的联网查，再定改不改
-  const dr = await resolveDoubts(s, head, text, doubts); if (back.rawFixes) back.rawFixes = back.rawFixes.concat(dr.raw); text = dr.text; audit.push(...dr.done);
+  const dr = await resolveDoubts(s, head, text, doubts, said); if (back.rawFixes) back.rawFixes = back.rawFixes.concat(dr.raw); text = dr.text; audit.push(...dr.done);
   return { ...back, text, audit };
 }
 
@@ -18859,14 +19025,17 @@ function auditSweep(obj, audit, s0) {
 }
 /** 账房改正的史实硬伤：原文确有的才改 */
 /** 改法其实是批注：原句照抄、后面加个括号说「无误、保留、史实如此」，或者改成的话本身就是审稿口吻 */
-const fixIsNote = (wrong, right) => (right.startsWith(wrong) && /^[（(].*[)）]$/.test(right.slice(wrong.length).trim())) || /可保留|可以保留|史实如此|无误|不必改|无需改|原文(不动|保留)|照旧保留/.test(right);
-function applyFixes(text, fixes) {
+const fixIsNote = (wrong, right) => (right.startsWith(wrong) && /^[（(].*[)）]$/.test(right.slice(wrong.length).trim())) || /^[（(【][^）)】]*[)）】]$/.test(right) || /保留|不改|不动|无误|不必改|无[需须]改|照旧|原话|玩家|此处指|[（(]指|批注|存疑/.test(right);   /* 2026-12-04 史朝清第20回：审稿把「邙山大胜」→「（保留，指燕军大胜）」，括注当改法露进正文 */
+/** 玩家自己说的话（命令原文）不许审稿改：两个字以上的原文出现在玩家这回的话里就不动 */
+const inSaid = (wrong, said) => { const n = x => String(x || '').replace(/[\s「」『』“”"'，,。.：:；;！!？?、]/g, ''); const w = n(wrong); return w.length >= 2 && n(said).includes(w); };
+function applyFixes(text, fixes, said) {
   const done = [];
   if (SETTINGS.check === false) return { text, done };
   for (const f of arr(fixes).slice(0, 12)) {
     const wrong = String((f && f.wrong) || '').trim(), right = String((f && f.right) || '').replace(/【(幕后|当前情况|戏外)】/g, '').trim();   // 改正的话里夹了内部标记，会把幕后露给玩家
     if (!wrong || !right || wrong === right || wrong.length < 2 || wrong.length > 40) continue;   // 单个字（两→钱）会把全文同字都改坏
     if (fixIsNote(wrong, right)) continue;
+    if (inSaid(wrong, said)) continue;   // 玩家原话：照他说的写，不替他改
     if (typeof S !== 'undefined' && S && S.protagonist) { const RN = new Set([...realNameSet(S), ...Object.keys(S.people || {}), ...Object.keys(S.dossiers || {}), ...arr(S.household).map(m => m && m.name)]); if ([...RN].some(n => n && n.length >= 2 && wrong.includes(n) && !right.includes(n))) continue; }   /* R-268：审稿把局里已有的人（真人、还没核的都算）的名字改成别的名字，不照改 */
     if (/[（(]或|或[“「]/.test(right) && !/[（(]或|或[“「]/.test(wrong)) continue;   // 改法里留着「（或康都指挥使）」这种两可的话：不是改法
     if (wrong.length <= 2 && text.split(wrong).length > 2) continue;   // 两个字的（「将军」）全文不止一处：一改全改，连「左骁卫上将军」都改坏   // R-257：「国号大闽」→「国号大闽（史实如此，可保留）」——审稿把批注当改法，照替就把批注露进正文
@@ -18949,6 +19118,7 @@ const jailFloor = s => { const u = (s.money || {}).unit || ''; return /两/.test
 /** 正文里卖出、买进的随身货照交账的「货」行增减（R-289 考卷：在扬州卖了货，随身货还是一百七十匹） */
 function cargoApply(s, L) { for (const m of arr(L)) { const c = arr(s.cargo).find(x => x && (x.item === m.item || String(x.item).includes(m.item) || String(m.item).includes(x.item))); if (m.qty < 0) { if (!c) continue; c.qty = Math.max(0, (num(c.qty) || 0) + m.qty); if (!c.qty) s.cargo = s.cargo.filter(x => x !== c); } else if (c) c.qty = (num(c.qty) || 0) + m.qty; else s.cargo = arr(s.cargo).concat([{ item: m.item, qty: m.qty, unit: '', cost: 0, from: geoCenter(s) }]); } }
 function applyReply(s, d, said) {
+  const role0 = String((s.protagonist || {}).role || '');   // 这一回身份变了，下一回称呼跟着变（addrBlock）
   try { if (Array.isArray(d && d.cargoMoves) && d.cargoMoves.length) cargoApply(s, d.cargoMoves); } catch (_) { /* 无 */ }
   try { if (Array.isArray(d && d.debtMoves) && d.debtMoves.length) { const H = hhOf(s), ym = Math.floor(ymOf(s.clock)), E = econOf(s);   /* 正文里借的钱记成债（R-289 考卷：向质库借三十贯没有债务记录、按月还息不扣） */
     for (const m of d.debtMoves) { if (m.amt > 0) H.debt = arr(H.debt).concat([{ from: m.from, amt: m.amt, rate: m.rate || num(E && E.interest) || 0.03, ym, due: ym + 12 }]);
@@ -18977,7 +19147,7 @@ function applyReply(s, d, said) {
     // 身份变了：身份、数值、看大势的角度、本朝官制、目标一起换，记进履历
     const idc = d.identity && typeof d.identity === 'object' && String(d.identity.role || '').trim().length >= 2 && !/没变|未变|不变|^无$|才填|一句话/.test(String(d.identity.role)) ? d.identity : null;
     // 身份变化要有正文为凭：正文里真写了授官、考中、罢官、从军、出嫁……才认；账房自己给主角换身份不认
-    const ID_EV = /考中|中了|及第|登科|授|任为|除为|擢|迁为|升|降为|贬|罢|放还本家|不可再用|赋闲|削籍|补入|补进|编入|编进|充任|选进|选入|当上|革职|革去|免官|致仕|成了|改做|改行|入了|出家|还俗|从军|投军|应募|退伍|落草|招安|嫁|入赘|过继|袭爵|袭了|封为|册为|捐了|纳捐|称王|称帝|即位|登基|拜为|辟为|署为|补为/;
+    const ID_EV = /即(?:皇帝|天子|帝|王|大)?位|践祚|登极|考中|中了|及第|登科|授|任为|除为|擢|迁为|升|降为|贬|罢|放还本家|不可再用|赋闲|削籍|补入|补进|编入|编进|充任|选进|选入|当上|革职|革去|免官|致仕|成了|改做|改行|入了|出家|还俗|从军|投军|应募|退伍|落草|招安|嫁|入赘|过继|袭爵|袭了|封为|册为|捐了|纳捐|称王|称帝|即位|登基|拜为|辟为|署为|补为/;
     if (idc && !ID_EV.test(String(d.reply || '') + String(said || ''))) { noteErr('账房擅自改了主角的身份，没认', one(idc.role, 30)); }
     else if (idGainBarred(s, idc, said, CUR_RULING)) {
       // 正文不作凭据（任务十六）：得官、登科、封爵要有玩家这一步或在办的事为凭，光是正文写了不认
@@ -19114,6 +19284,8 @@ function applyReply(s, d, said) {
     { const sm = spanMonths(d.span, said); if (sm >= 1 && days < sm * 30.5 * 0.7 && (SPANS[d.span] || /(半|数|几|两|三|四|五|六|七|八|九|十)(个)?(月|年|载)|此后|一晃|转眼|光阴|寒来暑往|日复一日/.test(String(d.reply || '')))) { noteErr('日子照玩家说的过', `玩家说要过约${sm}个月，记账只报${days}天，照${Math.round(sm * 30.5)}天`); days = Math.min(1900, Math.round(sm * 30.5)); } }   /* 玩家明说「三年后」「过两个月」，记账报少了照玩家的（R-271） */
     { const sm = spanAsked(d.span, said); if (sm >= 1 && (!rep2.trim() || /(数|几|两|三|四|五|六|七|八|九|十|半|一)(个)?(月|年|载)|月余|一晃|转眼|此后|这半年|这一年|过了|入冬|入秋|开春|转过年|到了年底|年底/.test(rep2))) days = Math.max(days, Math.min(capDays, Math.round(sm * 30.5 * 0.9))); }   // R-257：玩家说「练半年看」，正文停在第二天的一场对话，钟却过了半年——正文真写了日子过去才照玩家说的推
     { const tg = storyDate(s, rep2); if (tg) { const want = dayIdx(tg) - dayIdx(s.clock); if (want > 0 && Math.abs(days - want) > 45 && !(SPANS[d.span] && spanD > 0 && want < spanD * 0.7)) days = Math.min(2200, want);   /* R-279 长考卷：玩家选了「这一年」，正文最后写到的日子只到半个月后，钟就只走半个月——玩家选了跨度的，正文的日子不把钟压到跨度七成以下 */ else if (want <= 0 && want > -40 && days > 60) days = Math.max(1, want + 30); } }   // R-257：正文写到「长兴二年四月」，钟照账房报的天数走，少了停在上一年腊月、多了跳到第二年九月：以正文明写的最后一个年月为准
+    { const want = monthDayAhead(s, said2, true); if (want > 0 && want <= 400 && days < want * 0.8) { const told = monthDayAhead(s, rep2, false); days = Math.max(days, told > 0 ? Math.min(want, told) : want); } }   /* 玩家说「一直到二月底」：照他说的那天过（正文写到更早的日子就停在正文那天） */
+    { const told = monthDayAhead(s, rep2, false); if (told > days && told <= 120 && asked) days = told; }   /* 正文自己写到了「二月初九」「三月十二」：钟至少走到正文写到的那天，不再让下一回倒回去重写 */
     { const br = CUR_RULING && CUR_RULING.battleResult, bd = br ? arr(br.rounds).length : 0; if (bd > 1) days = Math.max(days, bd); }   // 一仗打了几日，时间就至少过几日（R-254：七日的仗，钟上只过了几个时辰）   // 玩家说了过多久，账房报得少也照玩家说的过（R-254：「过半年」账上只过了几个钟头）   // 玩家说过两年、过五年：照他说的推，最多五年多
     // 赶路：从原来所在到这一回所在，照历史地名库的路程和走法算日子，不会一天就到
     { const from = geoCenter(s), to = one(d.moveTo || d.nowAt, 30).replace(/[（(].*$/, '');
@@ -19149,18 +19321,30 @@ function applyReply(s, d, said) {
     const due = s.world.upcoming.filter(u => evYM(u) < nowYM || (evYM(u) === nowYM && (!u.m || (u.d && s.clock.d >= u.d))));
     if (due.length) {
       s.world.upcoming = s.world.upcoming.filter(u => !due.includes(u));
-      for (const u of due) {
+      const gatedNow = [];
+      for (const u of due.slice().sort((x, y) => histGate(s, y).length - histGate(s, x).length)) {   /* 先看前提没了的，同伙的几条才认得出来 */
         if (s.world.events.some(e => (u.key && e.key === u.key) || one(e.text, 8) === one(u.text, 8))) continue;
+        let gate = histGate(s, u);
+        /* 同一个月里同一伙人的同一件事（史料常分几条记：「史朝义弑父」「史思明为其子所杀」「缢杀于鹿桥驿」）：一条前提没了，这几条一起不发生 */
+        if (!gate.length) { const W = new Set(arr(u.who)); for (const n of Object.keys(s.people || {})) if (n.length >= 2 && String(u.text).includes(n)) W.add(n); const g = gatedNow.find(x => evYM(x.u) === evYM(u) && [...W].filter(n => x.W.has(n)).length >= 2); if (g) gate = g.why; }
+        if (gate.length) { { const W = new Set(arr(u.who)); for (const n of Object.keys(s.people || {})) if (n.length >= 2 && String(u.text).includes(n)) W.add(n); gatedNow.push({ u, W, why: gate }); }   /* 前提没了：不照史书原样发生，记进「被改写的历史」，下一回天下推演照本局定出后来的样子 */
+          const why = one(gate.join('；'), 80);
+          s.history = arr(s.history).concat([{ event: one(u.text, 60), now: '没有照史书原样发生（前提不在了，后来怎样照本局推）', cause: why, turn: s.turn }]).slice(-40);
+          s.fateTick = true; news.push({ y: u.y, m: u.m, text: `${one(u.text, 40)}——本局没有照史书发生（${why}）`, changed: true, key: u.key || '' });
+          s.world.events.push({ y: u.y, m: u.m, text: `（本局）${one(u.text, 40)}没有发生：${why}`, changed: true, key: u.key || '' });
+          continue;
+        }
         const r = { y: u.y, m: u.m, text: u.text, changed: !!(u.status && u.status !== '照史'), key: u.key || '' };
         const did = u.act && actApply(s, u); if (did && did.length) r.did = one(did.join('；'), 60);   // 可执行史事到点落账（杀/任/易主/改元/立亡）
         s.world.events.push(r); news.push(r);
       }
     }
-    if (d.yearLabel) s.clock.yearLabel = one(d.yearLabel, 16).replace(/^(.*?[年载]).*$/, '$1');   // R-257：账房写成「永隆五年二月」，抬头成了「永隆五年二月（公元942年）四月」
+    selfReignEra(s, d);
+    if (d.yearLabel && !(s.eraName && s.eraFrom != null && s.clock.y >= s.eraFrom)) s.clock.yearLabel = one(d.yearLabel, 16).replace(/^(.*?[年载]).*$/, '$1');   // R-257：账房写成「永隆五年二月」，抬头成了「永隆五年二月（公元942年）四月」
     else if (s.clock.y !== beforeYM.y && s.clock.yearLabel) s.clock.yearLabel = bumpEra(s.clock.yearLabel, s.clock.y - beforeYM.y);
     // 年号照史料算（本局没改写君主时）：AI 的年号与史料不合就以史料为准
     const el = eraLabel(s, s.clock.y);
-    if (el && !arr(s.history).some(h => /崩|驾崩|即位|登基|继位|篡位|篡夺|称帝|废立|废帝|禅让|年号|改元/.test(h.event + h.now))) s.clock.yearLabel = el;
+    if (el && !s.eraName && !arr(s.history).some(h => /崩|驾崩|即位|登基|继位|篡位|篡夺|称帝|废立|废帝|禅让|年号|改元/.test(h.event + h.now))) s.clock.yearLabel = el;
     if (s.eraName && s.eraFrom != null && s.clock.y >= s.eraFrom) s.clock.yearLabel = s.eraName + NUMZH(s.clock.y - s.eraFrom + 1) + '年';   /* 你自己改的元由程序接着数（2026-11-10 查实：以前过一回就被史书的年号盖掉，改元等于没改） */
     if (H) syncHist(s);
     // 这一回记下的事，日子写过完这段时间之后的（和正文上方的日期一致，免得前后差了几个月）
@@ -19303,7 +19487,7 @@ function applyReply(s, d, said) {
     s.career = c;
   }
   const rows = (a, n) => a.filter(x => x && typeof x === 'object').slice(0, n).map(x => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, one(v, 60)])));
-  if (play) { const unb = ledgerGuard(s, d, CUR_RULING); if (unb.length) extra.unbooked = unb; const rc = applyActs(s, d); if (rc.length) extra.acts = rc; applyOrgs(s, d, extra); }
+  if (play) { const unb = ledgerGuard(s, d, CUR_RULING); if (unb.length) extra.unbooked = unb; const rc = applyActs(s, d); if (rc.length) extra.acts = rc; sentAway(s); applyOrgs(s, d, extra); }
   if (Array.isArray(d.powers) && d.powers.length) s.powers = mergeRows(s.powers, powerGuard(s, rows(d.powers, 16), 'ledger'), 'name', 16);
   { const seen = new Map(); s.powers = arr(s.powers).filter(p => { if (!p || !p.name) return false; const k = geoStem(String(p.seat || '').replace(/[（(].*$/, '')) + '|' + String(p.leader || '').replace(/[（(].*$/, ''); if (!p.seat || !p.leader) return true; if (seen.has(k)) return false; seen.set(k, 1); return true; }); }   // 同一个人同一处治所只算一家（「两川」「两川（后蜀）」两条）
   const tr0 = new Map(arr(s.forces).map(f => [f.name, N0(f.troops)])), land0 = new Set(arr(s.territory).map(t => t.place));
@@ -19359,8 +19543,9 @@ function applyReply(s, d, said) {
     extra.delta = dl.slice(0, 12); s.changed = [...ch];
     { const R = arr(s.research).filter(x => x.turn === s.turn - 1); extra.searched = R.length; }   // 这一回联网查到几条：每回合都查，界面上看得见
   }
+  if (role0 && String(s.protagonist.role || '') !== role0) s.roleWas = { from: role0, turn: s.turn };
   if (String(said || '').trim()) s.chat.push({ id: (s.seq = (s.seq || 0) + 1), role: 'me', text: String(said).trim(), turn: s.turn });
-  s.chat.push({ id: (s.seq = (s.seq || 0) + 1), role: 'gm', kind: play ? 'play' : 'talk', text: (play ? cleanStory : String)(String(d.reply || d.scene || '').trim()).trim(), turn: s.turn, when: play ? timeText(s.clock) : '', extra: play ? extra : null, cur: play ? curStatus(s, d) : null,
+  s.chat.push({ id: (s.seq = (s.seq || 0) + 1), role: 'gm', kind: play ? 'play' : 'talk', text: (play ? x => dropRepeats(s, stutterFix(s, cleanStory(x))) : String)(String(d.reply || d.scene || '').trim()).trim(), turn: s.turn, when: play ? timeText(s.clock) : '', extra: play ? extra : null, cur: play ? curStatus(s, d) : null,
     hints: arr(d.hints).map(h => one(h, 50)).concat(s.hookNow && play && hookShown(s.hookNow, d.reply) ? s.hookNow.choices : [], play ? riseHint(s) : []).filter(Boolean).slice(0, 6) });
   if (s.hookNow && play) { const h = arr(s.hooks).find(x => x.id === s.hookNow.id); if (h) { h.used = true; h.turn = s.turn; } s.lastHook = s.turn; const g = s.chat[s.chat.length - 1]; g.extra = Object.assign(g.extra || {}, { hook: { kind: s.hookNow.kind, title: s.hookNow.title, why: s.hookNow.why, basis: s.hookNow.basis } }); }
   s.hookNow = null;
@@ -20588,7 +20773,7 @@ async function send(said, span, note, resume) {
           const t3 = splitStory(r3.text);
           if (t3.text && t3.text.length > 200 && !t3.talk) {
             // 核实时查定的错字，新稿里还在的照改；占位称呼照样起名
-            const fx = applyFixes(t3.text, vr.rawFixes); let t = fx.text;
+            const fx = applyFixes(t3.text, vr.rawFixes, said); let t = fx.text;
             const nf = nameFixes(S, t).sort((x, y) => y.wrong.length - x.wrong.length); for (const x of nf) t = t.split(x.wrong).join(x.right);
             next = { ...next, text: t, hidden: t3.hidden || st.hidden, rewrote: true, sameNums: local && numKey(t) === numKey(st.text), audit: [{ wrong: '（整段改写）', right: probs.map(x => one(x, 40)).join('；'), why: '审读' }].concat(fx.done, nf) };
           }
@@ -20622,7 +20807,7 @@ async function send(said, span, note, resume) {
       lsSet('hrpg:pending', null);
       let ok = !!d;
       d = d || { elapsedDays: 0 };
-      const fx = applyFixes(st.text, d.fixes);
+      const fx = applyFixes(st.text, d.fixes, said);
       if (st.hidden) d.gmNotes = [st.hidden].concat(arr(d.gmNotes));
       // 对账改稿（R-236）：账上不会认的事，正文里先改掉，玩家看到的话和账一致；改稿失败照旧走各道闸（账不认），下一回的材料里注明
       if (ok) { const mm = ledgerMismatch(S, d, said, ruling); if (mm.length) { noteErr('对账改稿', mm.map(x => x.slice(0, 30)).join(' / '), { said: cut(said, 60) });
