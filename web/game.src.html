@@ -8448,11 +8448,14 @@ function syncOwnTroops(s, reply) {
 }
 /** 严象第50回：「带一千人东进郿县、武功、雍县，收县寺……自称行右扶风事」办成了，正文三县都开仓交粮，地盘账一条没有，身份还是受任的官——
  *  号令里要收、占、取、据哪几个县，行动单判办成、正文写到那个县认了（交粮、开城、开仓、归附），程序记进地盘 */
-const TAKE_VERB = /收|占|取|据|拿下|接管|兼并|归我|归营|夺/, TAKE_OK = /交粮|交|开城|开了城|开仓|开了仓|认了|愿认|归附|降|献|应了|照旧当|仓簿|借粟|借粮|立券|画了?押|出城相?迎|出城相见|挂白旗/;
+const TAKE_VERB = /收|占|取|据|拿下|接管|兼并|归我|归营|夺/, TAKE_OK = /交粮|交|开城|开了城|开仓|开了仓|认了|愿认|归附|降|献|应了|照旧当|仓簿|借粟|借粮|立券|画了?押|出城相?迎|出城相见|挂白旗|愿归|归营里节制|听营里节制/;
 function takeLand(s, rc, reply, said) { const out = [], nar = String(reply || '').replace(/「[^」]*」/g, ''), me = (s.protagonist || {}).name || '你';
   /* 行动单只写「逐县收粮」、县名在玩家原话里的（严象七十一回：「美阳、漆县、汧县、杜阳、好畤五县」一县一县借了粮、立了券，地盘一个没记）：从原话里按地名库认出县名补上 */
   const saidNames = []; for (const tok of String(said || '').split(/[、，。；：\s]/)) { let nm = tok.replace(/^.*?(?:还有|只有|有|把|收|取|占|据|到|往|去|进|打|拿下)/, '').replace(/(?:[一二三四五六七八九十几两]县|县城|县寺|等县|诸县|各县).*$/, '').replace(/县$/, '').trim(); if (nm.length < 1 || nm.length > 3 || /[一二三四五六七八九十百千\d]|人|兵|粮/.test(nm)) continue; let xy = null; try { xy = placeXY(s, nm.length === 1 ? nm + '县' : nm) || placeXY(s, nm + '县'); } catch (_) { } if (xy) saidNames.push(nm.length === 1 ? nm + '县' : nm); }
+  /* 号令只说「先收槐里以东、渭水南北几个没人管的县」（严象七十三回：正文「七月十五到池阳，坞主出城相见，愿归营里节制」）：正文里「到某县」接着认了的，按地名库认出县名 */
+  const narNames = []; for (const m of nar.matchAll(/(?:到了?|至|进了?|抵)([\u4e00-\u9fa5]{1,3}?)(?:县|城)?[，。]/g)) { const nm = m[1]; if (!nm || /[一二三四五六七八九十]|营|帐|县寺|城下|门/.test(nm)) continue; let xy = null; try { xy = placeXY(s, nm.length === 1 ? nm + '县' : nm) || placeXY(s, nm + '县'); } catch (_) { } if (xy && !narNames.includes(nm)) narNames.push(nm.length === 1 ? nm + '县' : nm); }
   for (const a of arr(rc)) { if (!a || !/办成/.test(String(a.state || a[2] || '')) ) continue; let tx = String(a.text || a.what || a[1] || ''); if (!TAKE_VERB.test(tx)) continue; if (saidNames.length && /逐县|各县|诸县|一县一县|几县|五县|四县|三县/.test(tx + String(said || ''))) tx += '。收' + saidNames.join('、') + '县';
+    if (narNames.length && /几个|诸县|各县|以东|以西|以南|以北|没人管|无主/.test(tx + String(said || ''))) tx += '。收' + narNames.join('、') + '县';
     for (const seg of tx.split(/[，。；]/)) { if (!/县|城|郡/.test(seg)) continue;
       for (let nm of seg.split(/、|和|及/)) { nm = nm.replace(/^.*?(?:东进|西进|南下|北上|进|到|往|把|取|收|占|据|拿下)/, '').replace(/(?:县寺|县城|的县寺).*$/, '').replace(/(县|城)$/, '').trim(); if (nm.length < 1 || nm.length > 3 || /[一二三四五六七八九十百千\d]|人|兵/.test(nm)) continue;
         const full = nm.length === 1 ? nm + '县' : nm; let i = nar.indexOf(nm), ok = false; while (i >= 0 && !ok) { if (TAKE_OK.test(nar.slice(i, i + 160))) ok = true; i = nar.indexOf(nm, i + nm.length); }

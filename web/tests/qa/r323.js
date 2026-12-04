@@ -251,7 +251,10 @@ const path = require('path');
         const r = syncOwnTroops(s7, '十月末，营里又添了流民一百余口，青壮四十余，编进营里操练。白叔宝打下漆县北山，降了六十余，编进营里。'); if (!r || s7.forces[0].troops !== '2306') bad.push('添了青壮、降卒编进营里，兵数没加：' + s7.forces[0].troops);
         const s8 = Object.assign({}, s7, { forces: [{ name: '降众一曲', owner: '严象', leader: '严象', troops: '2306', status: '驻守', prevT: { turn: 62, n: 2206 } }] }); syncOwnTroops(s8, '青壮四十余，编进营里。降了六十余，编进营里。'); if (s8.forces[0].troops !== '2306') bad.push('账房已加过又重复加：' + s8.forces[0].troops); }
       { const s13 = Object.assign({}, s, { turn: 74, protagonist: Object.assign({}, s.protagonist, { name: '严象' }), forces: [{ name: '降众一曲', owner: '严象', leader: '严象', troops: '2206', status: '驻守', prevT: { turn: 73, n: 2206 } }] });
-        syncOwnTroops(s13, '白叔宝的骑卒在前，一路清散兵，收降三十余人。使者回来：「将军，城下散兵听说愿归的编营，来投的二百余人，都带兵器。」流民来投的一百余口，给地给种。'); if (s13.forces[0].troops !== '2436') bad.push('收降、来投的散兵没算进兵数（或把流民家口也算了）：' + s13.forces[0].troops); }
+        syncOwnTroops(s13, '白叔宝的骑卒在前，一路清散兵，收降三十余人。使者回来：「将军，城下散兵听说愿归的编营，来投的二百余人，都带兵器。」流民来投的一百余口，给地给种。'); { const s14 = Object.assign({}, s, { clock: { y: 198, m: 7, d: 5 }, territory: [{ place: '槐里县', ruler: '严象' }], protagonist: Object.assign({}, s.protagonist, { name: '严象' }) });
+        const got = takeLand(s14, [{ text: '带一千五百人东进，先收槐里以东、渭水南北几个没人管的县', state: '办成' }], '七月十二，点兵一千五百，出槐里往东。七月十五到池阳，城门开着，几个大族的坞主出城相见，愿归营里节制。', '我就带一千五百人东进，先收槐里以东、渭水南北几个没人管的县。');
+        if (!got.includes('池阳')) bad.push('号令只说「几个没人管的县」，正文到池阳归附了，地盘没记：' + got.join('、')); }
+      if (s13.forces[0].troops !== '2436') bad.push('收降、来投的散兵没算进兵数（或把流民家口也算了）：' + s13.forces[0].troops); }
       { const s9 = Object.assign({}, s, { clock: { y: 196, m: 11, d: 5, h: 6, yearLabel: '建安元年' } }); const v = lastStoryDay(s9, '十一月十五，母亲挑了日子。婚期定在开春二月。\n\n十一月二十，你回槐里。\n\n十二月廿三，陈仓来人。');
         if (!(v > 40 && v < 60)) bad.push('「婚期定在开春」当成过了年，钟跳了一年：' + v); const v2 = lastStoryDay(s9, '十二月里雪大。\n\n到了开春，营里又下地。'); if (!(v2 > 50)) bad.push('「到了开春」不再走钟：' + v2); }
       { const s10 = Object.assign({}, s, { clock: { y: 197, m: 2, d: 3, h: 8, yearLabel: '建安二年' } }); const a = aheadSeason(s10, '然后一直过到三月底，各县春耕，屯田的兵全下地。'); if (a > 0) bad.push('「过到三月底」当成过到年底：' + a);
