@@ -182,6 +182,12 @@ const path = require('path');
       const tx = '营里粮紧，你照旧守着散关的卡，赵安按月送账来。\n\n过了半月，长安来了诏书，授你为校尉，守陈仓道如故。诏书末尾附一句相国府的札付：兵籍粮饷自筹。周孝把诏书捧回营里，念了一遍。\n\n入冬，坏钱的风声到了陈仓，市上粟价一日涨一回，营里人心浮动。';
       const r = stripFacts(s, '守陈仓，屯田练兵', tx, null); if (r.cut.length && /札付|捧回营里/.test(r.text)) bad.push('升官那句删了，后半截「诏书末尾……」还挂着：' + r.text);
       s.protagonist = P0; }
+    // ㉝ 履历写了新官、官职栏没给：照履历补（严象第47回，李傕承制许校尉，抬头还是军司马）
+    { const C0 = s.clock, P0 = s.protagonist, CA = s.career, ID0 = ID_MEMO; s.clock = { y: 193, m: 1, d: 1, h: 8, yearLabel: '初平四年' }; s.protagonist = { ...P0, name: '严象', role: '军司马' }; ID_MEMO = null; s.career = { office: '军司马', post: '守陈仓道' };
+      applyReply(s, { elapsedDays: 30, ledger: [], reply: '二月中，主簿传话：「李将军说了，严司马守道有功，许以校尉之号，承制拜官。」周孝领了话，回来报。', careerEvents: [{ what: '李傕承制许校尉之号，表闻天子未下', office: '校尉' }], actResults: [] }, '派周孝去长安见李傕，上表称臣，请朝廷给我一个名分——扶风都尉，或者至少一个校尉');
+      if (!/校尉/.test(String((s.career || {}).office || ''))) bad.push('长安许了校尉，官职还是 ' + (s.career || {}).office);
+      s.clock = C0; s.protagonist = P0; s.career = CA; ID_MEMO = ID0; }
+    { const x = stutterFix(s, '周孝在车车骑将军府门前递了表，司司徒府也去过，老太太守着门。'); if (x !== '周孝在车骑将军府门前递了表，司徒府也去过，老太太守着门。') bad.push('官名叠字没改：' + x); }
     // ㉜ 要过的日子里的大事写错了年份（严象五十回：董卓初平三年被诛，写成初平二年）
     { const C0 = s.clock, H0 = s.place; s.clock = { y: 190, m: 10, d: 1, h: 8, yearLabel: '初平元年' };
       const said = '一直过到初平三年夏天', bad1 = '腊月里，营里粮只够三日。\n\n转过年初平二年，关东的兵散了。四月里，长安传来消息：董卓入朝，为吕布所杀，王允录尚书事。';

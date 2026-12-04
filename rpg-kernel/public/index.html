@@ -1807,7 +1807,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261204104416';
+const BUILD = '20261204105445';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -19933,6 +19933,7 @@ function stripLookNotes(t) { return cleanStory(t).replace(/[ \t]*【(查账|缺�
 const STUTTER_W = /(帐下|麾下|部下|殿下|阁下|陛下|大人|将军|留守|节度使|刺史|长史|司马|判官|押衙|亲将|亲兵|府上|城下|门下)\1+/g;
 function stutterFix(s, t) {
   t = String(t == null ? '' : t).replace(STUTTER_W, '$1').replace(/(皇|司|诸|夏|欧|公|令|上|慕|长|宇|尉|端|东|西|南|太|申|万|独|呼|拓|赫|鲜|淳|澹|闻|轩|钟|仲|濮|百|左|右)\1(甫|马|葛|侯|阳|孙|羊|狐|官|容|文|迟|木|方|门|郭|叔|屠|俟|孤|延|跋|连|于|台|人|辕|离|长|阳|里|丘)/g, (x, a, b) => /^(皇甫|司马|诸葛|夏侯|欧阳|公孙|公羊|令狐|上官|慕容|长孙|宇文|尉迟|端木|东方|西门|南郭|太叔|申屠|万俟|独孤|呼延|拓跋|赫连|鲜于|淳于|澹台|闻人|轩辕|钟离|仲长|濮阳|百里|左丘)$/.test(a + b) ? a + b : x);   /* 「皇皇甫将军」复姓头一字叠了（严象五十回） */
+  t = t.replace(/(车|骠|卫|镇|征|讨|荡|横|扬|建|奋|偏|裨|都|尚|御|侍|司|校|别|仆|刺|节|县|郡|主|功|督)\1(骑|军|东|西|南|北|远|寇|逆|海|威|武|将|尉|书|史|中|守|徒|空|部|射|令|簿|曹|邮|度|丞)/g, (x, a, b) => /^(车骑|骠骑|卫将|镇东|镇西|镇南|镇北|征东|征西|征南|征北|安东|安西|安南|安北|平东|平西|平南|平北|讨寇|讨逆|荡寇|横海|扬威|扬武|建威|建武|奋威|奋武|偏将|裨将|都尉|都督|尚书|御史|侍中|太守|太尉|太史|司徒|司空|司马|校尉|别部|仆射|刺史|节度|县令|县丞|郡守|主簿|功曹|督邮)$/.test(a + b) ? a + b : x);   /* 「车车骑将军府」官名头一字叠了（严象第47回） */
   const N = new Set([...Object.keys((s && s.people) || {}), ...arr(s && s.household).map(m => m && m.name), ((s && s.protagonist) || {}).name]);
   for (const n of N) { if (!n || n.length < 2 || n.length > 5) continue; if (t.includes(n + n)) t = t.split(n + n).join(n); const st = n[0] + n; if (t.includes(st) && !N.has(st) && !N.has(n[0] + n[0])) t = t.split(st).join(n); }
   return t;
@@ -20817,6 +20818,9 @@ function applyReply(s, d, said) {
     ARC.add(s, { turn, when, place: s.place.full, said: cut(said, 600), text: String(d.reply || ''), sum: one(d.turnSummary || d.reply, 200), people: arr(d.presentNpcs).map(x => x && one(x.name, 10)).filter(Boolean).slice(0, 12) });   // 档案馆：这一回全文另存
     s.summaries = arr(s.summaries).slice(-200);
   }
+  /* R-312 严象第47回：李傕承制许校尉，记账只在履历里写了「office:校尉」，官职栏没给，抬头还是军司马——履历里有新官、官职栏没写的，照履历补上（下面照旧要正文有任命字眼、要有凭据） */
+  { const ce = arr(d.careerEvents).filter(x => x && one(x.office, 40) && !/罢|革|免|撤|夺|削/.test(String(x.what || ''))).pop(), o = ce && one(ce.office, 40).replace(/[（(].*$/, '');
+    if (o && o.length >= 2 && !(d.career && typeof d.career === 'object' && d.career.office) && o !== String((s.career || {}).office || '').replace(/[（(].*$/, '')) d.career = { ...(d.career && typeof d.career === 'object' && !Array.isArray(d.career) ? d.career : {}), office: o }; }
   if (d.career && typeof d.career === 'object' && !Array.isArray(d.career)) {
     const c = Object.assign({}, s.career || {}), k = { ...d.career };
     // 原来没有官职的：身份里得写着这个官（开局照身份立账），或者这一步有凭据（求官、在办的升迁），账房才许给他安官职（真模型实测：开局记账给山寨寨主安了个「山东巡抚」，以后回回照巡抚写他）
