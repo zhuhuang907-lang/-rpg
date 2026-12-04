@@ -255,6 +255,9 @@ const path = require('path');
       { const s10 = Object.assign({}, s, { clock: { y: 197, m: 2, d: 3, h: 8, yearLabel: '建安二年' } }); const a = aheadSeason(s10, '然后一直过到三月底，各县春耕，屯田的兵全下地。'); if (a > 0) bad.push('「过到三月底」当成过到年底：' + a);
         if (staleNews(s10, '上表的事，不报李傕——长安那边自己都顾不上了，我们直接报许县。').length) bad.push('主角自己说的话当成旧消息'); }
       if (tidyText('白叔宝的骑队补了马料。a203、a244两桩拖着的事，这月里也有了着落。') !== '白叔宝的骑队补了马料。两桩拖着的事，这月里也有了着落。') bad.push('内部编号漏进正文：' + tidyText('a203、a244两桩拖着的事'));
+      { const s11 = Object.assign({}, s, { clock: { y: 198, m: 1, d: 3 }, territory: [{ place: '陈仓县', ruler: '严象' }], protagonist: Object.assign({}, s.protagonist, { name: '严象' }) });
+        const got = takeLand(s11, [{ text: '正月初亲带一千五百人，白叔宝骑卒开路，逐县收粮，先借县仓粮打券', state: '办成' }], '初四到美阳。当日开仓，借粟八百石，立券。正月十七到好畤，好畤令出城迎，借粟四百石。', '右扶风还有美阳、漆县、汧县、杜阳、好畤五县没正经交过粮。正月初我亲带一千五百人，一县一县去。');
+        if (!got.includes('美阳') || !got.includes('好畤') || got.includes('漆县')) bad.push('原话里点名的县借了粮、立了券，地盘没记（或没去的也记了）：' + got.join('、')); }
     // ㊹ 成稿里还留着几年后的史事：删那一句（严象第49回：初平四年腊月写李傕郭汜又相攻）
     { const C0 = s.clock; s.clock = { y: 193, m: 7, d: 5, h: 8, yearLabel: '初平四年' }; const said = '就这么一直过到兴平元年春天';
       const tx = '十一月，营中兵练到一千八百余。十二月，长安传来消息：李傕、郭汜又相攻，城中大乱，天子东迁之意甚急。驿书到陈仓，字句含糊。\n\n转过年来，营门口来了一个人。';
