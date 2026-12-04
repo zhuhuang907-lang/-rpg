@@ -6394,7 +6394,11 @@ function famousElsewhere(n, y) { n = String(n || '').trim(); if (n.length < 2 ||
 /** 真人此刻的官职、所在：名臣包里有年表的，拟给他的官对不上年表就不认（严象五十回：皇甫嵩 183 年是北地太守，局里成了长安县尉；董卓成了京兆虎牙都尉） */
 /** 史书上有名有姓的人（名臣包、史料表里有的）：拟名不许用（严象五十回：「史无确载，拟名」写的是吕布、张角、赵云、荀彧） */
 function famedName(n) { n = String(n || '').trim(); if (n.length < 2) return false; if (figByName(n)) return true; for (const h of HIST) for (const f of arr(h && h.figures)) if (f && f.name === n) return true; return false; }
-function postClash(n, post, place, y) { const f = figByName(n, y); if (!f || y == null) return null;
+/** 地方长官表上这个人最早出任的年份（只看这一段史料，同名的别朝人不算） */
+function offFirstYear(n, y) { let m = null; for (const R of OFFLIB) { if (!R || !R.range || y < R.range[0] || y > R.range[1]) continue; for (const x of arr(R.seats)) for (const h of arr(x.h)) if (h && h[0] === n && h[1] != null && (m == null || h[1] < m)) m = h[1]; } return m; }
+function postClash(n, post, place, y) { if (y == null) return null; const f = figByName(n, y);
+  { const fy = offFirstYear(n, y); if (fy != null && fy >= y + 10 && !(f && arr(f.po).some(r => r && r[1] != null && r[1] <= y + 1))) return `${n}到${fy}年才出任官职`; }   /* 严象五十回：185 年写「长安令张既」，张既 220 年才任雍州刺史，这时十来岁 */
+  if (!f) return null;
   { const st = arr(f.po).map(r => r && r[1]).filter(v => v != null); if (st.length && Math.min(...st) > y + 1) return `${n}到${Math.min(...st)}年才出仕`; }   // 名臣年表上还没做官（赵云当 183 年的常山太守）
   const pair = (a, b) => { a = String(a || '').replace(/[（(].*$/, ''); b = String(b || ''); if (!a || !b) return false; if (a.includes(b) || b.includes(a)) return true; for (let i = 0; i < a.length - 1; i++) if (b.includes(a.slice(i, i + 2))) return true; return false; };
   const po = arr(f.po).filter(r => r && r[1] != null && r[1] <= y && (r[2] == null ? r[1] : r[2]) >= y);
@@ -7018,6 +7022,13 @@ function lastStoryDay(s, text) { const c0 = s.clock; if (!c0 || c0.y == null) re
       const strong = /^(?:初|廿|二十|三十)/.test(m[7] || ''); if (!strong && !(m[9] && seenMon)) continue;
       dd = m[7] === '初' ? zh(m[8] || '一') : m[7] === '十' ? (m[8] ? 10 + zh(m[8]) : 10) : /廿|二十/.test(m[7]) ? 20 + zh(m[8] || '') : 30; }
     if (!dd || dd > 30) continue; y = ny; mo = nm; last = { y, m: nm, d: dd, at: end }; }
+  { /* 过了年：「转过年来，中平三年开春」「开春」「新年里」只写换年不写月日的（严象五十回：正文到了开春，抬头还在腊月） */
+    const lab = String(c0.yearLabel || '').match(/^(.+?)([元一二三四五六七八九十]+)年/), YT = /转过年来?|过了年|过完年|年过了|开年|新年里|正旦|元日|开春|(?:([\u4e00-\u9fa5]{2})([元一二三四五六七八九十]{1,3})年(?:的)?(开春|春天|春|正月|夏天|夏|秋天|秋|冬天|冬))/g;
+    let ym, hit = null; while ((ym = YT.exec(t))) hit = ym;
+    if (hit && hit.index > (last ? last.at : -1)) { let ty = null, tm = 1;
+      if (hit[2]) { if (lab && hit[1] === lab[1]) { const n = hit[2] === '元' ? 1 : zhNum(hit[2]), cur = lab[2] === '元' ? 1 : zhNum(lab[2]); if (n && cur) ty = c0.y + n - cur; tm = /春|正月/.test(hit[3]) ? 1 : /夏/.test(hit[3]) ? 4 : /秋/.test(hit[3]) ? 7 : 10; } }
+      else if (c0.m >= 9 || (last && last.m >= 9)) ty = (last ? last.y : c0.y) + 1;
+      if (ty != null && dayIdx({ y: ty, m: tm, d: 1 }) > dayIdx(last || c0)) last = { y: ty, m: tm, d: 1, at: hit.index + hit[0].length }; } }
   if (!last) return null;
   if (/此后|转眼|一晃|数月|几个月|半年|过了[^。]{0,4}[月年]|光阴/.test(t.slice(last.at))) return null;
   const k = dayIdx({ y: last.y, m: last.m, d: last.d }) - dayIdx(c0); return k >= 0 && k <= 400 ? k : null; }
@@ -17663,6 +17674,10 @@ function endingBan(s, said) { const recent = arr(s.chat).filter(c => c.role === 
   return Object.keys(cnt).filter(k => cnt[k] >= 2 && !(k === '有人在门外求见' && /召|传|宣|叫.{0,4}进来|见见|让他进/.test(String(said || '')))); }
 /** 玩家说「到此为止」「不再追究」的旁枝：记下牵涉的人，往后十回不许再拿它来求见、递状、翻案（刘继元三十回：侯霸荣案说了了结，又拖了八回） */
 const DROP_RE = /到此为止|就此作罢|此事作罢|不必再提|不要再提|不许再提|不再追究|不予追究|不用再管|别再提|就此了结|翻篇|揭过|不再过问/;
+/** 官位表里已经记下的、对不上真人年表的（早先的局里混进来的「长安令张既」）：每回开写前清掉，不再写进戏里 */
+function officeSweep(s) { const y = s && s.clock && s.clock.y; if (y == null) return 0; const me = (s.protagonist || {}).name, n0 = arr(s.offices).length;
+  s.offices = arr(s.offices).filter(o => !o || o.src === '史料' || o.data || o.name === me || !(famousElsewhere(o.name, y) || postClash(o.name, o.post, o.place, y)));
+  return n0 - s.offices.length; }
 function noteDropped(s, said) { const sd = String(said || ''); if (!DROP_RE.test(sd)) return;
   const last = String((arr(s.chat).filter(c => c.role === 'gm' && c.kind !== 'talk').slice(-1)[0] || {}).text || '');
   const ppl = Object.keys(s.people || {}).filter(k => k.length >= 2 && k !== (s.protagonist || {}).name);
@@ -20848,7 +20863,7 @@ async function send(said, span, note, resume) {
   if (S && S.id && !resume) { try { SDB.put('prev:' + S.id, saveJSON(S)); } catch (_) { /* 记不下悔不了 */ } }   // 悔一步：每回动笔前存一份（R-266）
   const before0 = clone(S); before0.prev = null;   // R-303 底子在扣钱之前留：这一回写失败、玩家点停下或悔一步，扣的钱一起退回（原来先扣钱再留底子，回滚不退、重试再扣一遍）
   if (!resume) { try { textMarch(S, said); } catch (_) { /* 认不出军令就照常写 */ } try { textRaise(S, said, span); } catch (_) { /* 认不出招人就照常写 */ } try { textSpend(S, said); } catch (_) { /* 认不出花销就照常写 */ } }
-  ERRMSG = ''; STREAM = ''; PHASE = ''; DRAFT_LIVE = ''; PENDING_SAID = String(said || '').trim(); CUR_SAID = String(said || ''); FEED = []; if (S && S.clock) { try { noteDropped(S, said); } catch (_) { } S.dirNow = plotDir(S); S.hookNow = !S.dirNow && SETTINGS.hooks !== false ? (pickHook(S, said) || null) : null; }   /* 有调度就不再请模型编钩子（2026-11-26） */
+  ERRMSG = ''; STREAM = ''; PHASE = ''; DRAFT_LIVE = ''; PENDING_SAID = String(said || '').trim(); CUR_SAID = String(said || ''); FEED = []; if (S && S.clock) { try { noteDropped(S, said); officeSweep(S); } catch (_) { } S.dirNow = plotDir(S); S.hookNow = !S.dirNow && SETTINGS.hooks !== false ? (pickHook(S, said) || null) : null; }   /* 有调度就不再请模型编钩子（2026-11-26） */
   const orig = resume && resume.orig;
   LAST_ACTION = () => { if (orig) S = restorePrev(orig); send(said, span, note, resume && (resume.story || orig) ? { story: resume.story, orig, ruling: resume.ruling, fix: resume.fix } : undefined); };
   const before = before0;

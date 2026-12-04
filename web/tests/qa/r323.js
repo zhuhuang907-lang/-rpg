@@ -132,6 +132,19 @@ const path = require('path');
       if (aheadSeason(s, '一直过到明年开春') !== dayIdx({ y: 186, m: 1, d: 1 }) - dayIdx(s.clock)) bad.push('「到明年开春」没算对');
       if (!draftFaults(s, '守着父亲，一直过到中平三年秋天', '你跪在榻前，握住父亲的手。入夜，营东那边忽然起了动静。', '').some(x => /一直过到/.test(x))) bad.push('说过到中平三年秋，正文停在一夜，没拦');
       s.clock = C0; }
+    // ㉓ 185 年的长安令写成张既（张既 220 年才任雍州刺史）（严象五十回）
+    { const C0 = s.clock, O0 = s.offices; s.clock = { ...C0, y: 185, m: 12, d: 5 };
+      if (!postClash('张既', '长安令', '京兆尹长安县', 185)) bad.push('185 年的长安令张既没拦');
+      if (postClash('张既', '雍州刺史', '雍州', 221)) bad.push('221 年的雍州刺史张既被误拦');
+      s.offices = [{ post: '长安令', place: '京兆尹长安县', name: '张既', src: '推断' }, { post: '京兆尹', place: '京兆尹', name: '盖勋', src: '史料' }];
+      officeSweep(s); if (s.offices.some(o => o.name === '张既')) bad.push('官位表里早先混进的长安令张既没清掉'); if (!s.offices.some(o => o.name === '盖勋')) bad.push('史料里的人被误清');
+      s.clock = C0; s.offices = O0; }
+    // ㉔ 「转过年来，中平三年开春」：抬头换到新年（严象五十回）
+    { const C0 = s.clock; s.clock = { y: 185, m: 11, d: 7, h: 20, yearLabel: '中平二年' };
+      const k = lastStoryDay(s, '十一月十五，父亲没了。\n\n腊月里，长安来了文书。\n\n转过年来，中平三年开春，你带本部五百人往扶风去。'), k0 = dayIdx({ y: 186, m: 1, d: 1 }) - dayIdx(s.clock);
+      if (k !== k0) bad.push('「转过年来，中平三年开春」抬头没换年：' + k + ' 应 ' + k0);
+      if (lastStoryDay(s, '他说开春再议。') != null && lastStoryDay(s, '「开春再说。」他道。') != null) bad.push('台词里的开春被当成日子');
+      s.clock = C0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
