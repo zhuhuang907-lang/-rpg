@@ -236,6 +236,8 @@ const path = require('path');
       if (nameDrift(s, '武功县令姓王，名唤王昌。第二日，王昌遣人出城，他弟王平也跟着。').length) bad.push('名字一致也被拦'); if (nameDrift(s, '美阳县令姓陈，名唤陈平，口头应了。周孝从陈仓回来，进帐就报。').some(x => /陈仓/.test(x))) bad.push('地名陈仓当成换了名'); }
       if (!postClash('赵温', '右扶风太守', '槐里', 196)) bad.push('赵温196年是司徒，却能当右扶风太守');
       { const s2 = Object.assign({}, s, { clock: { y: 196, m: 1, d: 20 }, offices: [] }); if (!titleAddr(s2, '冯翊先开口：「将军，钟司隶这话，是应了，还是推了？」').length) bad.push('196年叫钟繇钟司隶没拦'); if (titleAddr(s2, '赵司徒遣人来，荀侍中回书').length) bad.push('赵温这年正是司徒，也被拦'); }
+      { const s3 = Object.assign({}, s, { clock: { y: 196, m: 5, d: 1 }, offices: [{ post: '北地太守', place: '北地郡', name: '傅燮', src: '史书', basis: '傅燮任汉阳太守在灵帝末；北地郡光和六年无载，虚拟' }, { post: '广汉太守', place: '广汉郡', name: '张任', src: '史书', basis: '广汉郡光和六年无载；张任为汉末刘璋将' }, { post: '陈仓主簿', place: '陈仓', name: '刘干', src: '拟', basis: '无史料可查，按县主簿例拟名刘干（幽州人），到任一年余。' }] }); officeSweep(s3);
+        const left = s3.offices.map(o => o.name).join(); if (/傅燮|张任/.test(left)) bad.push('官位表自认虚拟的真人还留着：' + left); if (!/刘干/.test(left)) bad.push('拟名的小吏被误删'); }
     // ㊹ 成稿里还留着几年后的史事：删那一句（严象第49回：初平四年腊月写李傕郭汜又相攻）
     { const C0 = s.clock; s.clock = { y: 193, m: 7, d: 5, h: 8, yearLabel: '初平四年' }; const said = '就这么一直过到兴平元年春天';
       const tx = '十一月，营中兵练到一千八百余。十二月，长安传来消息：李傕、郭汜又相攻，城中大乱，天子东迁之意甚急。驿书到陈仓，字句含糊。\n\n转过年来，营门口来了一个人。';

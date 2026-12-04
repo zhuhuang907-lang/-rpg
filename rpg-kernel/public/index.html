@@ -1807,7 +1807,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261204215410';
+const BUILD = '20261204215725';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -17210,6 +17210,7 @@ function mergeOffices(s, list, src0) {
     x = { ...x, post: String(x.post).replace(/[（(](?:一作|又作|或作|亦作|一说|或云|疑)[^）)]*(?:[）)]|$)/g, '').trim() }; if (!x.post) continue;   // 「枢密副使（一作宣徽使）」只留本名，不把考异注带进官位（刘继元三十回）
     if (s.protagonist && name === s.protagonist.name && isRuler(s)) continue;   // 主角已经即位：不再挂太原府尹这类旧职
     if (!x.data && famousElsewhere(name, s.clock && s.clock.y)) { noteErr('官位表里的人这一年不在世', name + ' ' + x.post); continue; }   // 撞了别朝名人（郭守敬当北汉代州防御使）、这一年早死了的（李固 147 卒当 183 年的国相）：不认
+    if (!x.data && offSelfFake(x, name)) { noteErr('官位表自认是虚拟', name + ' ' + x.post); continue; }
     if (!x.data && !/史料|史书|确/.test(x.src || '') && !/推/.test(x.src || '') && famedName(name) && !said.includes(name)) { noteErr('拟名用了史书名人', name + ' ' + x.post); continue; }
     if (!x.data) { const pc = postClash(name, x.post, x.place, s.clock && s.clock.y); if (pc) { noteErr('官位表对不上真人年表', `${name}任${x.post}——${pc}`); continue; } }
     if (!x.trust && countyWrong(s, name, x.place)) continue;   // R-304 任期表上的真人不在任上的年份，不认（江盈科万历二十年才中进士，十八年写成在吴县理政）
@@ -18871,8 +18872,12 @@ function endingBan(s, said) { const recent = arr(s.chat).filter(c => c.role === 
 /** 玩家说「到此为止」「不再追究」的旁枝：记下牵涉的人，往后十回不许再拿它来求见、递状、翻案（刘继元三十回：侯霸荣案说了了结，又拖了八回） */
 const DROP_RE = /到此为止|就此作罢|此事作罢|不必再提|不要再提|不许再提|不再追究|不予追究|不用再管|别再提|就此了结|翻篇|揭过|不再过问/;
 /** 官位表里已经记下的、对不上真人年表的（早先的局里混进来的「长安令张既」）：每回开写前清掉，不再写进戏里 */
+/** 官位表里自己写明「虚拟」的、标着史书却又说「无载、非此年」的（严象五十六回：开局给各郡填太守，「鲍永为东汉初人，非此年……虚拟」「张任为汉末刘璋将；虚拟一太守名」，傅燮、韩馥、任延都成了 196 年的太守）：拿别时代的真人凑数，不认 */
+function offSelfFake(o, name) { const b = String((o && o.basis) || ''), n = String(name || (o && o.name) || ''); if (!b) return false;
+  if (/虚拟/.test(b)) return true;
+  return o.src !== '拟' && /无载|无考|非此年|年代不合/.test(b) && (b.includes(n) || /时人|初人|末人|之将|之臣/.test(b)); }
 function officeSweep(s) { const y = s && s.clock && s.clock.y; if (y == null) return 0; const me = (s.protagonist || {}).name, n0 = arr(s.offices).length;
-  s.offices = arr(s.offices).filter(o => !o || o.src === '史料' || o.data || o.name === me || !(famousElsewhere(o.name, y) || postClash(o.name, o.post, o.place, y)));
+  s.offices = arr(s.offices).filter(o => !o || o.src === '史料' || o.data || o.name === me || !(offSelfFake(o) || famousElsewhere(o.name, y) || postClash(o.name, o.post, o.place, y)));
   return n0 - s.offices.length; }
 function noteDropped(s, said) { const sd = String(said || ''); if (!DROP_RE.test(sd)) return;
   const last = String((arr(s.chat).filter(c => c.role === 'gm' && c.kind !== 'talk').slice(-1)[0] || {}).text || '');
