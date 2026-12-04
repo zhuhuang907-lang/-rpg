@@ -1807,7 +1807,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261204092336';
+const BUILD = '20261204093338';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -9425,6 +9425,17 @@ const ACT_STAND = /盯|看住|看紧|守住|暗中|跟着|照常|一直|每日|�
 const COND_RE = /若|如果|一旦|倘|要是|如若|假如|到.{0,6}(?:还|仍)?(?:不下|不降|不退|不来|不到)|不(?:下|降|退|来|到|从)[，,]?(?:就|便|即|则)|则/;
 function condBlock(s) { const L = arr(s.acts).filter(x => x && /令/.test(x.type || '') && COND_RE.test(String(x.what || '')) && !/办成|驳回|搁下/.test(x.state || '') && (s.turn - (x.turn || 0)) < 20).slice(-5);
   return L.length ? '【玩家已经下过的条件令（条件一到就照办，写出照办的经过和结果；不许再派人来请示「要不要照办」「何时动手」）】' + L.map(x => `第${x.turn}回：${one(x.what, 60)}`).join('；') + '\n' : ''; }
+/** 玩家下令自己领一拨人（「新附那一曲二百人，加周什长二十三人，我带出城」），号令办成了、账上却没有他统带的兵：程序照号令立一支，主角统带（严象五十回：带着两百多人投官军，抬头兵马一直是零） */
+const LED_VERB = /(?:我|自己|亲自)(?:来)?(?:带|领|率|统|管)|归我|跟我|随我|收编|编进|编入|交给我|交我|拨给我|拨我/;
+function ledForce(s, said, rc) {
+  const w = String(said || ''); if (!s || !s.protagonist || !LED_VERB.test(w)) return null;
+  if (arr(s.forces).some(f => myForce(s, f) && N0(f.troops) > 0)) return null;
+  if (!arr(rc).some(r => r && /令|试/.test(r.type || '') && /办成/.test(r.state || ''))) return null;
+  let n = 0; for (const m of w.matchAll(/([0-9零〇一二两三四五六七八九十百千万]{1,7})(?:个|名|余)?(?:人|兵|骑|卒|丁|壮|弟兄)/g)) { const v = zhNum(m[1]); if (v) n += v; }
+  if (n < 20 || n > 200000) return null;
+  const me = s.protagonist.name, f = { name: me.slice(0, 1) + '部', leader: me, owner: '你', troops: String(n), quality: '弱', at: s.at || geoCenter(s), status: '统带', src: '照号令', note: '玩家号令带的人' };
+  s.forces = arr(s.forces).concat([f]); forcesDedupe(s); return f;
+}
 /** 记账报的结果落到单子上；这一回推演新开的单子先登记；三回没进展的标「没有下文」 */
 function applyActs(s, d) {
   const out = [];
@@ -18993,6 +19004,8 @@ function nameFaults(s, text) {
     const m = String(text || '').match(new RegExp(post + '([\u4e00-\u9fa5]{2,3})(?=[，。、；：！？」\s]|大人|老爷|道|说|笑|拍|坐|看|站|一|升|问|到|来|走|喝|命|叫|吩|亲|便|又|也|正|已|在|把|将|从|带|让|请|见|接|听|派|传|差)'));
     if (m && !/^(大人|老爷|衙门|府衙|县衙|升堂|亲自|本人|自己|说道|一听|一拍|也是|已经|正在|当即)/.test(m[1]) && m[1][0] !== o.name[0]) out.push(`${post}是${o.name}（照【本地官员名册】），正文写成了${m[1]}`);
   }
+  { const ab = nar.match(/(?:道众|道人|弟子|兵|兵丁|士卒|士兵|军士|卒|亲兵|百姓|村民|乡人|乡民|差役|衙役|随从|侍卫|小厮|仆人|家丁|使者|信使|探子|什长|伍长|屯长|将领|头目|喽啰|贼|贼人|渠帅|宾客|商人|客商|书生)[甲乙丙丁](?![子丑寅卯辰巳午未申酉戌亥士兵胄衣第等])/g);   /* 「道众甲」拿甲乙丙当名字（严象五十回） */
+    if (ab) out.push(`叙述里拿甲乙丙当人名（${[...new Set(ab)].slice(0, 3).join('、')}）：这个人要有真名全名，照时代、乡里起，前后一直叫这个名字`); }
   { const nm = eraClash(s, text); if (nm.length) out.push(`起的名字撞了别朝名人：${nm.join('、')}——这一朝的人不能叫这个名字，换一个合乎时代的全名`); }
   return out.slice(0, 4);
 }
@@ -20745,6 +20758,7 @@ function applyReply(s, d, said) {
   /* 在途的兵（待发、行军、围城）在哪、什么状态只归程序照日子算，记账改不动（R-269 真玩：张敬达一回在太原交战、下一回又回到河阳巩县间、再下一回在晋州城西） */
   const keepMarch = x => { const nm = x.name || x.leader, c = arr(s.campaigns).find(c => c.force === nm && /待发|行军|围城/.test(c.state)); if (!c) return x; const y = { ...x }; delete y.at; delete y.status; return y; };
   if (Array.isArray(d.forces) && d.forces.length) s.forces = mergeRows(s.forces, rows(d.forces, 20).map(x => forceAlias(s, x)).map(keepLead).map(keepMen).map(keepMarch).map(x => ({ ...x, src: 'AI记账', name: x.name || x.leader, ...(N0(x.troops) != null ? { troops: String(Math.max(0, Math.round(N0(x.troops)))) } : {}) })), 'name', 30); forcesDedupe(s);
+  if (play) { const lf = ledForce(s, said, extra.acts); if (lf) extra.ledForce = lf.name; }
   // 兵马、地盘这一回的增减：记进账目，并摆到正文下面（不用翻册子也看得见）
   if (play) {
     const mv = [];

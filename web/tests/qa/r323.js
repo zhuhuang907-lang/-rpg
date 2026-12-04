@@ -84,6 +84,19 @@ const path = require('path');
     // ⑭ 玩家要过到几月，正文停在第二天的悬念上（严象五十回）
     { s.clock = { y: 184, m: 3, d: 1 }; if (!draftFaults(s, '打完这一仗，在渠帅帐下整编道众，一直到五月', '天亮前到了漳水旧渡。李司马站在河堤上望了一阵。远处一个探子疾驰而来。', '').some(x => /一直过到/.test(x))) bad.push('玩家说一直到五月，正文停在第二天，交稿检查没拦');
       if (draftFaults(s, '打完这一仗，在渠帅帐下整编道众，一直到五月', '仗打完了。此后两个月，你在营里整编道众。到了五月，营中已有八屯。', '').some(x => /一直过到/.test(x))) bad.push('写到五月了还被拦'); }
+    // ⑮ 拿甲乙丙当人名（严象五十回：「道众甲」）
+    if (!nameFaults(s, '道众甲往前站了半步，盯着你。').some(x => /甲乙丙/.test(x))) bad.push('「道众甲」当人名，交稿检查没拦');
+    if (nameFaults(s, '他披甲上马，带甲士三百，甲子日出城。').some(x => /甲乙丙/.test(x))) bad.push('披甲、甲士、甲子被当成占位名');
+    // ⑯ 玩家号令自己带一拨人，号令办成了，账上却没有他的兵（严象五十回）
+    { const F0 = s.forces, P0 = s.protagonist, ID0 = ID_MEMO; s.protagonist = { ...P0, name: '严象', role: '京兆书生' }; ID_MEMO = null; s.forces = [{ name: '渠帅帐下两屯', leader: '李司马', troops: '396' }];
+      const said = '我答：「新附那一曲二百人，加周什长二十三人，足矣。」然后整队出城往北，愿意走的跟我。';
+      const f = ledForce(s, said, [{ type: '令', what: '整队出城往北', state: '办成' }]);
+      if (!f || f.troops !== '223' || !myForce(s, f)) bad.push('带两百二十三人出城办成了，没立起主角统带的兵：' + JSON.stringify(f));
+      if (ledForce(s, said, [{ type: '令', what: '整队出城往北', state: '办成' }])) bad.push('已有自家兵还重复立');
+      s.forces = [{ name: '渠帅帐下两屯', leader: '李司马', troops: '396' }];
+      if (ledForce(s, said, [{ type: '令', what: '整队出城往北', state: '受阻' }])) bad.push('号令受阻也立了兵');
+      if (ledForce(s, '我带两个人去借粮', [{ type: '令', what: '借粮', state: '办成' }])) bad.push('带两个人也当成一支兵');
+      s.forces = F0; s.protagonist = P0; ID_MEMO = ID0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
