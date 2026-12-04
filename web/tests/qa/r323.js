@@ -145,6 +145,11 @@ const path = require('path');
       if (k !== k0) bad.push('「转过年来，中平三年开春」抬头没换年：' + k + ' 应 ' + k0);
       if (lastStoryDay(s, '他说开春再议。') != null && lastStoryDay(s, '「开春再说。」他道。') != null) bad.push('台词里的开春被当成日子');
       s.clock = C0; }
+    // ㉕ 时间倒回去（严象五十回）
+    { const C0 = s.clock; s.clock = { y: 185, m: 12, d: 5, h: 20, yearLabel: '中平二年' };
+      if (!draftFaults(s, '守陈仓道', '到中平四年秋，本部凑到七百出头。\n\n中平三年正月，营里起了疫。', '').some(x => /时间倒回去了/.test(x))) bad.push('先写中平四年秋、又写中平三年正月，没拦');
+      if (draftFaults(s, '守陈仓道', '中平三年正月，营里起了疫。\n\n到中平四年秋，本部凑到七百出头。', '').some(x => /时间倒回去了/.test(x))) bad.push('顺着写的被误拦');
+      s.clock = C0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
