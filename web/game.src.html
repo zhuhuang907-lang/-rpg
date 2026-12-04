@@ -6406,6 +6406,16 @@ function postClash(n, post, place, y) { if (y == null) return null; const f = fi
   const w = arr(f.w).filter(r => r && r[0] != null && r[0] <= y && (r[1] == null ? r[0] : r[1]) >= y && r[2]);
   if (w.length && place) { if (w.some(r => String(r[2]).split(/[、，,]/).some(pl => pair(pl, place) || pair(place, pl)))) return null; return `${n}这一年在${w.map(r => r[2]).join('、')}`; }
   return null; }
+/** 史书上已经死了的真人还在正文里行事（严象七十二回：建安三年五月写「李傕府的移文又到了」「李傕、郭汜的兵在街上抢人」，郭汜建安二年已死、李傕建安三年四月已被斩）：
+ *  主角亲手救下、改了命的（fateSaved）不算；提到他死、旧部、生前的不算 */
+function deadActing(s, text) { const c = s && s.clock; if (!c || c.y == null) return []; const t = String(text || ''), out = [], seen = new Set(), now = c.y * 12 + (c.m || 1);
+  const saved = new Set(Object.keys((s && s.fateSaved) || {}));
+  for (const h of HALL(s)) for (const f of arr(h && h.figures)) { const n = f && f.name, d = f && num(f.died); if (!n || n.length < 2 || d == null || seen.has(n) || saved.has(n) || !t.includes(n)) continue; seen.add(n);
+    let dm = d * 12 + 12; for (const e of arr(h.events)) if (e && e.y === d && e.m && arr(e.who).includes(n) && /斩|杀|死|卒|亡|诛|殁|害/.test(String(e.text || ''))) dm = Math.min(dm, d * 12 + e.m);
+    if (dm >= now) continue;
+    let i = t.indexOf(n), bad = false; while (i >= 0 && !bad) { const win = t.slice(Math.max(0, i - 12), i + n.length + 12); if (!/死|杀|斩|故|亡|殁|诛|生前|当年|昔|旧部|余部|残部|遗|那时|先前|从前|早年|在世/.test(win)) bad = true; i = t.indexOf(n, i + n.length); }
+    if (bad) out.push(`${n}（史书${d}年已死）`); if (out.length >= 3) break; }
+  return out; }
 function eraClash(s, text) { const y = s && s.clock && s.clock.y; if (y == null) return []; const out = new Set(), t = String(text || '');
   for (const k of Object.keys(s.people || {}).concat(arr(s.offices).map(o => o && o.name))) { if (!k || k.length < 2 || out.has(k) || (s.protagonist && k === s.protagonist.name) || !t.includes(k)) continue; const f = famousElsewhere(k, y); if (f) out.add(`${k}（${f.b != null ? f.b : '?'}—${f.d != null ? f.d : '?'}）`); }
   /* 严象第50回：「郿县令姓李，名唤李肃」「县令姓赵，名唤赵岐」——当新人引出来的小官，名字撞了史书真人（李肃 192 年已死；赵岐此时是朝官），不在人物账上，上面查不到 */
@@ -18263,6 +18273,7 @@ function draftFaults(s, said, text, span) {
     if (lab) { let hi = 0, back = null; for (const m of nar.matchAll(new RegExp(lab[1] + '([元一二三四五六七八九十]{1,3})年', 'g'))) { const n = m[1] === '元' ? 1 : zhNum(m[1]); if (!n) continue; if (n < hi && !/^[^。]{0,6}(?:时|那年|那时|以前|之前|旧事|往事)/.test(nar.slice(m.index + m[0].length, m.index + m[0].length + 8))) back = [hi, n]; hi = Math.max(hi, n); }
       if (back) out.push(`时间倒回去了：前面已经写到${lab[1]}${back[0]}年，后面又写${lab[1]}${back[1]}年的事——照先后顺序写，最后一段停在最晚的日子`); } }
   { const ew = eventYearWrong(s, text, said); if (ew.length) out.push(`史事的年份写错了：${ew.join('；')}——照史书的年月写，该在哪一年就写在哪一年，前后的事跟着挪`); }
+  { const da = deadActing(s, text); if (da.length) out.push(`史书上已经死了的人还在行事：${da.join('、')}——照史书他已不在，改写成他的旧部、余众或接替他的人`); }
   { const sn = staleNews(s, text); if (sn.length) out.push(`把早过去的事当刚传来的消息：${sn.join('；')}——消息照这时已经发生的写`); }
   { const fl = futureLeak(s, text, said); if (fl.length) out.push(`把还没发生的事写成已经发生了：${fl.join('；')}——这一年还没到，删掉或改成传闻、筹划`); }
   { const sv = String(said || ''); if (REPORT_RE.test(sv) && !AFTER_RE.test(sv)) { const miss = reportItems(sv).filter(it => { const k = it.replace(/情形|虚实|动静|消息|如何|怎样/g, ''); return k.length >= 2 && !String(text).includes(k.slice(0, 2)); }); if (miss.length) out.push(`玩家要报的没报：${miss.join('、')}——让知情的人当面逐项报，有数报实数，查不到就说查不到`); } }

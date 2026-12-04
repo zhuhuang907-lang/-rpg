@@ -257,7 +257,9 @@ const path = require('path');
       if (tidyText('白叔宝的骑队补了马料。a203、a244两桩拖着的事，这月里也有了着落。') !== '白叔宝的骑队补了马料。两桩拖着的事，这月里也有了着落。') bad.push('内部编号漏进正文：' + tidyText('a203、a244两桩拖着的事'));
       { const s11 = Object.assign({}, s, { clock: { y: 198, m: 1, d: 3 }, territory: [{ place: '陈仓县', ruler: '严象' }], protagonist: Object.assign({}, s.protagonist, { name: '严象' }) });
         const got = takeLand(s11, [{ text: '正月初亲带一千五百人，白叔宝骑卒开路，逐县收粮，先借县仓粮打券', state: '办成' }], '初四到美阳。当日开仓，借粟八百石，立券。正月十七到好畤，好畤令出城迎，借粟四百石。营里粮开仓接上了，营中开仓支马料。', '右扶风还有美阳、漆县、汧县、杜阳、好畤五县没正经交过粮。正月初我亲带一千五百人，一县一县去。');
-        if (got.some(x => /粮|营/.test(x))) bad.push('「逐县收粮」拆出了粮县、营县：' + got.join('、')); if (!got.includes('美阳') || !got.includes('好畤') || got.includes('漆县')) bad.push('原话里点名的县借了粮、立了券，地盘没记（或没去的也记了）：' + got.join('、')); }
+        { const s12 = Object.assign({}, s, { clock: { y: 198, m: 5, d: 30, yearLabel: '建安三年' }, fateSaved: {} }); const da = deadActing(s12, '周孝来报：李傕府的移文又到了。长安城里，李傕、郭汜的兵在街上抢人。');
+        if (!da.some(x => /郭汜/.test(x)) || !da.some(x => /李傕/.test(x))) bad.push('已死的李傕、郭汜还在行事没拦：' + da.join('、')); if (deadActing(s12, '李傕的旧部散在长安，郭汜死后余众投了段煨。').length) bad.push('提到旧部、死后也被拦'); }
+      if (got.some(x => /粮|营/.test(x))) bad.push('「逐县收粮」拆出了粮县、营县：' + got.join('、')); if (!got.includes('美阳') || !got.includes('好畤') || got.includes('漆县')) bad.push('原话里点名的县借了粮、立了券，地盘没记（或没去的也记了）：' + got.join('、')); }
     // ㊹ 成稿里还留着几年后的史事：删那一句（严象第49回：初平四年腊月写李傕郭汜又相攻）
     { const C0 = s.clock; s.clock = { y: 193, m: 7, d: 5, h: 8, yearLabel: '初平四年' }; const said = '就这么一直过到兴平元年春天';
       const tx = '十一月，营中兵练到一千八百余。十二月，长安传来消息：李傕、郭汜又相攻，城中大乱，天子东迁之意甚急。驿书到陈仓，字句含糊。\n\n转过年来，营门口来了一个人。';
