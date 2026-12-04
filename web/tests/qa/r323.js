@@ -355,6 +355,12 @@ const path = require('path');
       if (typeof kinNameReuse !== 'function' || !kinNameReuse(s, '妇人道：「这是老夫人的远房侄女，名叫素云，家里没人了。」').length) bad.push('新人物跟已故母亲严素云重名，交稿检查没拦');
       else if (kinNameReuse(s, '母亲严素云的坟前，柳发了芽。名叫阿满的小厮在扫地。').length) bad.push('提到母亲本人也被当成重名');
       s.household = H0; }
+    // 「裁撤（老弱五百出营编屯户）」把整支兵马裁没了（严象七十九回）
+    { const F0 = s.forces, P0 = s.protagonist, ID0 = ID_MEMO; s.protagonist = { ...P0, name: '严象' }; ID_MEMO = null;
+      s.forces = [{ name: '降众一曲', leader: '严象', owner: '你', troops: '2496' }];
+      applyArmy(s, { armyResults: [{ act: '裁撤', force: '降众一曲', ok: true, why: '老弱五百出营编屯户，名册除掉' }] });
+      const f = s.forces.find(x => x.name === '降众一曲'); if (!f || N0(f.troops) !== 1996) bad.push('裁老弱五百，整支两千五的兵马成了 ' + (f ? f.troops : '没了'));
+      s.forces = F0; s.protagonist = P0; ID_MEMO = ID0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
