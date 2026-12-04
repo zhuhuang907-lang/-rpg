@@ -19199,7 +19199,7 @@ severity：none 没毛病；minor 只有小毛病（fixes 改得了）；major �
 只输出一个 JSON 对象：{"result":"PASS/REVISE/UNCERTAIN","severity":"none/minor/major","historicalIssues":[{"quote":"正文原句（三十字内）","problem":"","fix":"应当怎样"}],"characterIssues":[{"quote":"","problem":"","fix":""}],"continuityIssues":[{"quote":"","problem":"","fix":""}],"fixes":[{"wrong":"正文里错的那几个字（原样摘出，必须能在正文里找到）","right":"改成","why":"依据"}],"doubts":[{"quote":"正文原样摘出","query":"联网查证用的搜索词","why":"为什么拿不准"}],"ledgerFixes":[{"target":"household/people/protagonist/career/money/forces/gov/canon","name":"","field":"age/relation/role/tie/where/dead/away/office/rank/troops/grain/at/leader","value":"","why":""}],"suggestedCorrections":[""]}`, null, { maxTokens: 4000, temperature: 0.1, kind: '审校' });
   const A = await Promise.race([job.then(x => parseJSON(x.text)).catch(e => { if (e && e.code === 'cancelled') throw e; return null; }), new Promise(res => setTimeout(() => res(null), 80000 * TSCALE))]);
   if (!A) { const nf = nameFixes(s, text); let t = text; for (const x of nf.sort((a, b) => b.wrong.length - a.wrong.length)) t = t.split(x.wrong).join(x.right); return { ...empty, text: t, audit: nf, result: 'UNCHECKED' }; }
-  const inText = x => !x.quote || String(text).includes(String(x.quote).trim().slice(0, 12));
+  const inText = x => quoteNear(text, x.quote);
   const wantSpan = /过(了|上)?[一二三四五六七八九十几数半两]+(个)?(天|日|月|年|旬|季)|休养|歇(着|息|几|一)|等[一几数]|守孝|养病|闭门/.test(String(said || ''));
   const notProb = x => /可保留|可以保留|无妨|不必改|无伤大雅|无需改|无(史实|明显)?(问题|毛病|不妥)|并无(不妥|问题|毛病)|没有?(问题|毛病)|未越界|合理执行|大体合理|大体相合|尚可|无矛盾$|一致，无矛盾。?$|写得有来由/.test(String(x.problem) + String(x.fix || '')) || /^\s*(保留|照留|不改|不必|无需)/.test(String(x.fix || '')) || wantSpan && /跳到|直接跳|时间跳|快进|推进到|过了.{0,6}(日|天|月)|一个月/.test(String(x.problem));   // 真模型实测：审稿把「无问题，应当保留」也列成毛病，把玩家要的「过一个月」当成毛病
   const pick = (L, tag) => arr(L).filter(x => x && x.problem && inText(x) && !notProb(x)).slice(0, 5).map(x => `${tag}：${x.quote ? '「' + one(x.quote, 40) + '」' : ''}${one(x.problem, 80)}${x.fix ? '——应当：' + one(x.fix, 80) : ''}`);
@@ -19216,6 +19216,11 @@ severity：none 没毛病；minor 只有小毛病（fixes 改得了）；major �
   s.reviewLog = arr(s.reviewLog).concat([{ turn: s.turn, result, severity: sev, n: [arr(A.historicalIssues).length, arr(A.characterIssues).length, arr(A.continuityIssues).length], fixes: fx1.done.length, doubts: doubts.length }]).slice(-30);
   return { text: t, audit, major, rawFixes: raw, probs: sev === 'major' ? probs.concat(major.map(x => `${x.problem}${x.fix ? '——应当：' + x.fix : ''}`)) : [], minor: sev === 'major' ? [] : probs, logicFixes: arr(A.ledgerFixes).slice(0, 12), result, severity: sev };
 }
+/** 审稿摘的原句跟正文差几个字（严象第51回：审稿写「郿县李肃遣人来报」，正文是「郿县李肃交得爽快」）——原来只认前十二字一字不差，查出的死人出场整条丢掉、没改稿。
+ *  一字不差的认；不然摘句里的字对有六成在正文里、或摘句里的人名（两三个字）在正文里出现，也认 */
+function quoteNear(text, quote) { const t = String(text || ''), q = String(quote || '').trim(); if (!q) return true; if (t.includes(q.slice(0, 12))) return true;
+  const z = q.replace(/[^\u4e00-\u9fa5]/g, ''); if (z.length < 4) return false; const G = []; for (let i = 0; i < z.length - 1; i++) G.push(z.slice(i, i + 2)); const hit = G.filter(g => t.includes(g)).length; if (hit / G.length >= 0.6) return true;
+  for (let i = 0; i + 4 <= z.length; i++) if (t.includes(z.slice(i, i + 4))) return true; return false; }
 async function verifyText(s, said, text, rewrite) {
   // 核实是锦上添花：出任何岔子、或拖得太久（三分钟），都照原稿给玩家，不能让这一回整个作废
   const orig = text;
