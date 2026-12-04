@@ -240,6 +240,8 @@ const path = require('path');
         const left = s3.offices.map(o => o.name).join(); if (/傅燮|张任/.test(left)) bad.push('官位表自认虚拟的真人还留着：' + left); if (!/刘干/.test(left)) bad.push('拟名的小吏被误删'); }
       { const s4 = Object.assign({}, s, { clock: { y: 196, m: 6, d: 1 }, offices: [{ post: '议郎（后坐事免，本年复为议郎）', place: '洛阳', name: '曹操', src: '史料', since: '183' }, { post: '折冲校尉？不确；以公族子弟居', place: '洛阳', name: '袁术', src: '史料', since: '196' }, { post: '司徒', place: '许', name: '赵温', src: '史料', since: '195' }] }); officeSweep(s4);
         const left = s4.offices.map(o => o.name).join(); if (/曹操|袁术/.test(left)) bad.push('十几年前的史料官、拿不准的官名还挂着：' + left); if (!/赵温/.test(left)) bad.push('这一年在任的史料官被误删'); }
+      if (narDaysFloor('信往陈仓送去，第三日冯翊遣人回话。白叔宝歇满十日，带人进山。') < 12) bad.push('正文歇满十日、第三日回话，钟只走两天');
+      if (narDaysFloor('使者限三日交齐，次日一早动身。') !== 0) bad.push('限期当成过了的日子');
     // ㊹ 成稿里还留着几年后的史事：删那一句（严象第49回：初平四年腊月写李傕郭汜又相攻）
     { const C0 = s.clock; s.clock = { y: 193, m: 7, d: 5, h: 8, yearLabel: '初平四年' }; const said = '就这么一直过到兴平元年春天';
       const tx = '十一月，营中兵练到一千八百余。十二月，长安传来消息：李傕、郭汜又相攻，城中大乱，天子东迁之意甚急。驿书到陈仓，字句含糊。\n\n转过年来，营门口来了一个人。';
