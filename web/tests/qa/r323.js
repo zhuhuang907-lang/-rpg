@@ -1,0 +1,74 @@
+// R-311 刘继元三十回实玩（2026-12-04）的根子毛病：① 斩了的人又跪在宫门外递状；② 结尾回回「某人病危，有一句话要当面说」；
+// ③ 已下的条件令（五月底不下就强攻）又来请示；④ 吩咐报的几样（宋营、辽兵、天下大势）漏报；⑤ 抬头的日子、时辰跟正文对不上（到年底跳到次年三月、回回戌时）；
+// ⑥ 下诏、遣使挂「没有下文」；⑦ 拟的名字撞了别朝名人（郭守敬）、杨业刘继业算两个人、官名带「（一作……）」、即位了还挂太原府尹；
+// ⑧ 几年后的史事写成已发生（968 年写潘美下了贺州）；⑨ 正文开头吊半截括号、漏出账房话；⑩ 同一年号跨两朝君主时，后一朝的年号从头数（天会元年）
+const { chromium } = require('playwright');
+const path = require('path');
+(async () => {
+  const b = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}); const p = await b.newPage();
+  const errs = []; p.on('pageerror', e => errs.push('page: ' + e.message));
+  await p.goto('file://' + path.resolve(process.env.PLAY || path.join(__dirname, '../../play.html'))); await p.waitForFunction(() => typeof applyReply === 'function');
+  const r = await p.evaluate(() => {
+    const bad = [], has = n => typeof window[n] === 'function' || (() => { try { return typeof eval(n) === 'function'; } catch (_) { return false; } })();
+    S = newSave({ name: '刘继元', gender: '男', age: 30, role: '北汉皇帝', real: true, gregorianYear: 968, month: 9, day: 1, place: '河东道太原府太原县', polity: '北汉' }); ID_MEMO = null; const s = S;
+    // ⑩ 年号
+    try { const lb = eraLabel(s, 968); if (/天会元年/.test(lb)) bad.push('968 年北汉年号成了天会元年（应接着刘承钧的天会数）：' + lb); } catch (e) { bad.push('年号出错 ' + e.message); }
+    // ① 死人
+    s.people['侯霸荣'] = { role: '供奉官', status: '在押' };
+    applyReply(s, { elapsedDays: 1, ledger: [], reply: '三月初四，侯霸荣押到市曹，午时斩首。', lifeEvents: [{ who: '侯霸荣', what: '于市曹斩首，刑前告太庙' }] }, '斩侯霸荣');
+    if (!(s.people['侯霸荣'] || {}).dead) bad.push('年谱记了侯霸荣斩首，人物账上没记死');
+    applyReply(s, { elapsedDays: 1, ledger: [], reply: '你起身。', presentNpcs: [{ name: '侯霸荣', role: '供奉官', status: '宫门外跪状求见', where: '宫门外' }] }, '退朝');
+    if (!(s.people['侯霸荣'] || {}).dead || /跪状/.test(s.people['侯霸荣'].status || '')) bad.push('斩了的侯霸荣又被账房记成在宫门外求见');
+    if (!deadOnStage(s, '宫门外，侯霸荣跪着递上一纸状子。').length) bad.push('死人跪在宫门外递状，交稿检查没拦');
+    s.people['刘继业'] = { role: '建雄军节度使' };
+    applyReply(s, { elapsedDays: 1, ledger: [], reply: '刘继业领了令。', lifeEvents: [{ who: '刘继业', what: '受命死守团柏谷，免死之议作罢' }] }, '');
+    if ((s.people['刘继业'] || {}).dead) bad.push('「死守」「免死」被当成死了');
+    // ② 结尾套路
+    const endA = '……\n门外内侍来报：老太师刘继颙病危，说有一句话要当面跟陛下说。', endB = '……\n天黑时宗正寺来人，刘承嗣咳血不止，只求见陛下一面，有话要当面禀。';
+    s.chat.push({ role: 'gm', text: '前文。' + endA }, { role: 'me', text: '去看看' }, { role: 'gm', text: '前文。' + endB });
+    if (!/结尾不许再用的路数/.test(directorBlock(s, '上朝'))) bad.push('两回都拿「病危有一句话要当面说」收尾，写戏材料里没禁');
+    if (!draftFaults(s, '上朝', '你上了朝。退朝时内侍说宗室刘继钦病重，有一句话要当面跟陛下说。', '').some(x => /结尾又用了/.test(x))) bad.push('第三回又用同样的结尾，交稿检查没拦');
+    // 到此为止的旁枝
+    s.people['周德'] = { role: '仓场书吏' }; s.chat.push({ role: 'me', text: '周德的事' }, { role: 'gm', text: '周德在狱中喊冤。' });
+    s.turn += 1; noteDropped(s, '周德那桩到此为止，不再追究');
+    if (!/周德/.test(directorBlock(s, '上朝'))) bad.push('说了到此为止，写戏材料没交代不再找上门');
+    if (!draftFaults(s, '上朝', '午后，周德的老母跪在宫门外，替周德喊冤。你看了一眼。', '').some(x => /到此为止/.test(x))) bad.push('到此为止的旁枝又找上门，交稿检查没拦');
+    // ③ 条件令
+    const c = actNew(s, { type: '令', what: '告诉刘继业：五月底辽州还不下，就强攻', state: '在办' }); c.turn = s.turn;
+    if (!/条件令[\s\S]*五月底辽州还不下/.test(directorBlock(s, '看奏章'))) bad.push('已下的条件令没写进材料，又会来请示');
+    // ④ 报的几样
+    const said4 = '派人去探宋营虚实、辽兵到了哪里，还有天下大势，一并报我';
+    const rb = reportBlock(s, said4); if (!/宋营/.test(rb) || !/辽兵/.test(rb) || !/天下大势/.test(rb)) bad.push('要报的几样没逐项列出：' + rb.slice(0, 120));
+    if (!draftFaults(s, said4, '探子回来说宋营扎在城南，连营十里。', '').some(x => /要报的没报/.test(x))) bad.push('漏报辽兵、天下大势，交稿检查没拦');
+    // ⑤ 日子、时辰
+    s.clock = { y: 968, m: 11, d: 3, h: 20 };
+    if (lastStoryDay(s, '十一月十二，宋军到了城南。十一月廿八，雪下了一夜。') !== 25) bad.push('正文最后写到十一月廿八，钟没照它走');
+    if (lastStoryDay(s, '诏下：定于三月初四行刑。十一月初五，雪停了。') !== 2) bad.push('「定于三月初四行刑」被当成时间走到了三月');
+    if (storyHour('一直坐到天明。') !== 6) bad.push('正文写到天明，钟点不跟');
+    { const s2 = s; s2.clock = { y: 968, m: 11, d: 3, h: 20 }; applyReply(s2, { elapsedDays: 120, ledger: [], reply: '十一月十二，宋军到了城南。十一月廿八清晨，雪停了，你登上城楼。' }, '一直到年底，照常守城'); if (!(s2.clock.m === 11 && s2.clock.d === 28)) bad.push(`正文写到十一月廿八，抬头成了 ${s2.clock.m} 月 ${s2.clock.d} 日`); if (s2.clock.h !== 6) bad.push('正文写到清晨，抬头时辰是 ' + s2.clock.h); }
+    // ⑥ 下诏不挂没有下文
+    const A = ['下诏：太原府及诸州今冬田租减三成', '遣郑珙使辽，请明春出兵', '编天雄军三千']; for (const w of A) { const x = actNew(s, { type: '令', what: w, state: '在办' }); x.turn = s.turn; x.touched = s.turn; }
+    s.turn += 4; applyActs(s, {}); for (const w of A) if ((arr(s.acts).find(x => x.what === w) || {}).state === '没有下文') bad.push(`「${w}」挂成没有下文`);
+    // ⑦ 名字、官位
+    if (!famousElsewhere('郭守敬', 968)) bad.push('968 年的人叫郭守敬（元朝人），没认出撞名');
+    mergeOffices(s, [{ post: '代州防御使', place: '代州', name: '郭守敬', src: '拟' }, { post: '枢密副使（一作宣徽使）', place: '太原府', name: '郑珙', src: '史料' }, { post: '太原府尹', place: '太原府', name: '刘继元', src: '史料' }]);
+    if (arr(s.offices).some(o => o.name === '郭守敬')) bad.push('拟的郭守敬进了官位表');
+    if (arr(s.offices).some(o => /一作/.test(o.post))) bad.push('官名里带「一作」考异注');
+    if (arr(s.offices).some(o => o.name === '刘继元' && ofNow(s, o))) bad.push('已即位的刘继元还挂太原府尹');
+    s.forces = [{ name: '建雄军', leader: '刘继业', troops: '5000' }, { name: '代州兵', leader: '杨业', troops: '3000' }]; s.people['刘继业'] = s.people['刘继业'] || {}; forcesDedupe(s);
+    if (new Set(s.forces.map(f => f.leader)).size > 1) bad.push('杨业、刘继业在兵马表里还是两个人');
+    if (!eraClash(s, '代州防御使郭守敬来了。').length && s.people && (s.people['郭守敬'] = {}, !eraClash(s, '代州防御使郭守敬来了。').length)) bad.push('正文里的郭守敬没被认出撞名');
+    // ⑧ 未来的史事
+    s.clock = { y: 968, m: 9, d: 2 };
+    if (!futureLeak(s, '南边传来消息，潘美已下了贺州，南汉震动。', '').length) bad.push('968 年写潘美下贺州（史书 970 年），没拦');
+    if (futureLeak(s, '只怕潘美日后取贺州。', '').length) bad.push('假设的话被当成写了未来');
+    // ⑨ 漏字
+    const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
+    if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
+    return bad;
+  });
+  await b.close();
+  const all = r.concat(errs);
+  if (all.length) { console.log('FAIL r323'); for (const x of all) console.log(' - ' + x); process.exit(1); }
+  console.log('PASS r323 刘继元实玩的根子毛病');
+})();
