@@ -307,6 +307,19 @@ const path = require('path');
         s.turn += 1; syncOwnGrain(s, '冯则叫人送来秋粮三成，共一千二百石。');
         if (N0(s.forces[0].grain) !== 4100) bad.push('郡府送来一千二百石没记进：' + s.forces[0].grain); }
       s.forces = F0; s.protagonist = P0; s.turn = T0; ID_MEMO = ID0; }
+    // 「够吃到开春」被当成过了年，后面「腊月三十」算成第二年腊月（严象七十六回：抬头从建安三年跳到建安五年，十三个月的饷粮一次扣光）
+    { const C0 = s.clock; s.clock = { ...C0, y: 198, m: 11, d: 28, leap: false, yearLabel: '建安三年' };
+      const k = lastStoryDay(s, '腊月廿八，营里操练照旧。营仓的粮照周孝走前算的，够吃到开春。\n\n腊月三十，陈仓城里的爆竹声稀稀落落。');
+      if (!(k != null && k <= 35)) bad.push('「够吃到开春」之后写腊月三十，算成过了 ' + k + ' 天（应一个月）');
+      s.clock = C0; }
+    // 钱、文当成两种货币，物价表作废；现钱发不出、营里有粮，账上月月欠饷（严象七十五回：士气归零、哗变）
+    { const F0 = s.forces, P0 = s.protagonist, E0 = s.econ, M0 = s.money, ID0 = ID_MEMO; s.protagonist = { ...P0, name: '严象' }; ID_MEMO = null;
+      s.money = { unit: '钱', cash: 0, hist: [] }; s.econ = { unit: '文', rice: 2800, wage: 40, y: s.clock.y, v: 2, unitChk: 1, wageChk: 1 };
+      if (!econOf(s)) bad.push('现钱记「钱」、物价表记「文」，物价表被当成别的货币作废');
+      s.forces = [{ name: '降众一曲', leader: '严象', owner: '你', troops: 2400, grain: 3000, morale: 50, raised: true }];
+      try { armyMonthly(s, 1); } catch (e) { bad.push('月结出错：' + e.message); }
+      const f = s.forces[0]; if (N0(f.owed) > 0) bad.push('营里有三千石粮，现钱发不出就记欠饷 ' + f.owed + '（应折粮发饷）');
+      s.forces = F0; s.protagonist = P0; s.econ = E0; s.money = M0; ID_MEMO = ID0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
