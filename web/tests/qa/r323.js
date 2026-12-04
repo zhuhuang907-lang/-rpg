@@ -81,9 +81,13 @@ const path = require('path');
       if (draftFaults(s4, '等起事', '二月初五夜里，张角三十六方同日起事，平乡亭的道众裹了黄巾，烧了亭舍。', '').some(x => /大事没写它发生/.test(x))) bad.push('写了起事还被当成没写'); s4.mainNow = null; }
     // ⑬ 出门在外的人不替家里付吃穿（严象五十回：游学冀州，月月替长安一家三口付钱，父亲饿病）
     { s.household = [{ relation: '父', name: '严彦', age: 48 }, { relation: '母', name: '严素云', age: 45 }]; s.at = '冀州巨鹿郡平乡县'; if (hhFeeds(s) !== 1) bad.push('出门在外，还在替家里几口人付吃穿'); s.at = ''; if (hhFeeds(s) !== 3) bad.push('在家时没照全家算'); s.household = []; }
+    // ⑭ 玩家要过到几月，正文停在第二天的悬念上（严象五十回）
+    { s.clock = { y: 184, m: 3, d: 1 }; if (!draftFaults(s, '打完这一仗，在渠帅帐下整编道众，一直到五月', '天亮前到了漳水旧渡。李司马站在河堤上望了一阵。远处一个探子疾驰而来。', '').some(x => /一直过到/.test(x))) bad.push('玩家说一直到五月，正文停在第二天，交稿检查没拦');
+      if (draftFaults(s, '打完这一仗，在渠帅帐下整编道众，一直到五月', '仗打完了。此后两个月，你在营里整编道众。到了五月，营中已有八屯。', '').some(x => /一直过到/.test(x))) bad.push('写到五月了还被拦'); }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
+    { const c2 = cleanStory('他说，「道里都称渠帅（按本局设定），你随众叫便是。」'); if (/本局|设定/.test(c2)) bad.push('「（按本局设定）」内部标记进了正文：' + c2); }
     return bad;
   });
   await b.close();

@@ -18047,6 +18047,8 @@ function draftFaults(s, said, text, span) {
   for (const name of bannedTopics(s, said)) { const re = BORING.find(x => x[0] === name)[1]; if (countIn(text, re) >= 1) out.push(`又写了「${name}」这类题材：这一回不许写，换成别的事`); }
   { const mb = s.mainNow; if (mb && mb.loc && !mb.upcoming && /写它发生|砸下来/.test(mb.phase || '')) { const core = String(mb.text || '').replace(/^[^：]*：/, '').split(/[，。；（(]/)[0], G = new Set(); for (let i = 0; i < core.length - 1; i++) G.add(core.slice(i, i + 2)); let hit = 0; for (const g of G) if (String(text).includes(g)) hit++; const deny = /(日子|时候)还没到|还没(有)?(明令|起事|动手)|尚未(起事|举事)/.test(String(text));
       if (hit < 3 || deny) out.push(`这个月本地的大事没写它发生：「${one(core, 30)}」——照史书写它砸下来、落到主角身上，不许写成还没到`); } }   /* 严象五十回：184 年二月在巨鹿，材料写明「就在这个月：写它发生」，正文却说「起事日子还没到」 */
+  { const want = monthDayAhead(s, String(said || ''), true); if (want >= 20 && want <= 400) { const nar = String(text || '').replace(/「[^」]*」/g, ''), ld = lastStoryDay(s, text);
+      if (!(ld != null && ld >= want * 0.6) && !/此后|转眼|一晃|光阴|数月|几个月|月余|过了[^。]{0,4}(月|旬)|到了[^。]{0,3}(正|腊|冬|十一|十二|[一二三四五六七八九十])月/.test(nar)) out.push(`玩家说要一直过到约${want}天后，正文停在了开头的一两天：把这段日子写完——中间要紧的几件事各写一段、其余一笔带过，写到他说的那个时候为止，不许停在半路的悬念上`); } }   /* 严象五十回：「此后整编道众，一直到四月」，正文停在伏击前夜 */
   { const fl = futureLeak(s, text, said); if (fl.length) out.push(`把还没发生的事写成已经发生了：${fl.join('；')}——这一年还没到，删掉或改成传闻、筹划`); }
   { const sv = String(said || ''); if (REPORT_RE.test(sv) && !AFTER_RE.test(sv)) { const miss = reportItems(sv).filter(it => { const k = it.replace(/情形|虚实|动静|消息|如何|怎样/g, ''); return k.length >= 2 && !String(text).includes(k.slice(0, 2)); }); if (miss.length) out.push(`玩家要报的没报：${miss.join('、')}——让知情的人当面逐项报，有数报实数，查不到就说查不到`); } }
   { const eb = endingBan(s, said), ek = endKinds(text).filter(k => eb.includes(k)); if (ek.length) out.push(`结尾又用了「${ek.join('、')}」的路数（最近几回反复用）：结尾换一种，停在这一步的结果或一个人的反应上`); }
@@ -18718,7 +18720,7 @@ const stripOOC = t => String(t == null ? '' : t).replace(/^([\s\S]*?\S)\s*[（(]
 /** R-281：写完以后的收尾合成一道——戏外话、开头照抄的时刻、整句重复、删句留下的标点残渣（空引号、「，。」），一次理完；只删整句整段，不改字 */
 const tidyText = t => String(t == null ? '' : t).replace(/([^，。！？；、\n「」]{4,24})[，,]\1(?=[，。！？；」\n])/g, '$1')   /* 「如今剩的不多，如今剩的不多」紧挨着的同一小半句删一个（严象五十回） */.replace(/「\s*」/g, '').replace(/([，、；])\s*([。！？])/g, '$2').replace(/([。！？])\s*[，、；]+(?=\S)/g, '$1').replace(/。{2,}/g, '。').replace(/[ \t　]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 /** 正文开头吊着半截括号（「九月初二天明）」）、正文里漏出账房的话（「不记进现钱」「回执」「存档」）：删掉（刘继元三十回第五、二十八回） */
-const stripLeak = t => String(t == null ? '' : t).replace(/^\s*[^（(「」\n。]{1,24}[）)]\s*/, '').replace(/[，,]?[^，。！？\n「」]{0,16}(?:不记进(?:你的)?现钱|记进(?:你的)?现钱|行动单|回执|存档里|程序)[^，。！？\n「」]{0,10}(?=[，。！？\n])/g, '');
+const stripLeak = t => String(t == null ? '' : t).replace(/^\s*[^（(「」\n。]{1,24}[）)]\s*/, '').replace(/[（(](?:按|照|依)?本局[^（）()]{0,12}[）)]|[（(](?:照史|已变|新出|按设定|设定如此)[）)]/g, '')   /* 「（按本局设定）」「（照史）」推演的内部标记不进正文（严象五十回） */.replace(/[，,]?[^，。！？\n「」]{0,16}(?:不记进(?:你的)?现钱|记进(?:你的)?现钱|行动单|回执|存档里|程序)[^，。！？\n「」]{0,10}(?=[，。！？\n])/g, '');
 const cleanStory = t => tidyText(dedupSent(stripEcho(stripOOC(stripLeak(t)))));
 function stripLookNotes(t) { return cleanStory(t).replace(/[ \t]*【(查账|缺数先查账|你要查的账)[^】\n]{0,200}】[ \t]*/g, '').replace(/\n{3,}/g, '\n\n').trim(); }
 /** 写戏的手滑叠字（2026-12-04 史朝清实玩：「康康孝忠」「帐下帐下亲将」）：局里有名有姓的人、常用称谓叠了就收回一个 */
