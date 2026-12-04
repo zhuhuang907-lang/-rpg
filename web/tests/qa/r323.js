@@ -367,12 +367,42 @@ const path = require('path');
       if (typeof grainDenial !== 'function' || !grainDenial(s, '二月廿八夜，营里照旧两餐。周孝进来。')) bad.push('账上粮只够几天，正文写「照旧两餐」没拦');
       else if (grainDenial(s, '营里照旧两餐，可粥一日比一日稀。') || grainDenial(s, '周孝借得粟一千五百石，运回入仓，营里照旧两餐。')) bad.push('写了缺粮、或写了新借进粮，也被拦');
       s.forces = F0; s.protagonist = P0; ID_MEMO = ID0; }
+    // 「钟尚书郎」「尚书郎钟繇」（建安三年钟繇是侍中、尚书仆射）
+    { const C0 = s.clock; s.clock = { ...C0, y: 198, m: 9, d: 1, yearLabel: '建安三年' };
+      if (typeof addrWrong !== 'function' || !addrWrong(s, '苏信说：「钟尚书郎问了一句。」后来尚书郎钟繇又说。').length) bad.push('建安三年叫钟繇「钟尚书郎」「尚书郎钟繇」没拦');
+      else if (addrWrong(s, '钟仆射问了一句，荀令君没接话。侍中钟繇在旁。').length) bad.push('建安三年叫「钟仆射」「荀令君」「侍中钟繇」也被拦：' + addrWrong(s, '钟仆射问了一句，荀令君没接话。侍中钟繇在旁。').join('；'));
+      s.clock = C0; }
+    // 割据一方后公家的钱被扔掉，公库一直是零、兵饷发不出（严象一局）
+    { const F0 = s.forces, P0 = s.protagonist, T0 = s.territory, R0 = s.realm, I0 = s.idm, ID0 = ID_MEMO; s.protagonist = { ...P0, name: '严象' };
+      s.idm = 'warlord'; s.forces = [{ name: '降众一曲', leader: '严象', owner: '你', troops: '2000' }]; s.territory = [{ place: '槐里县', ruler: '严象' }, { place: '郿县', ruler: '严象' }]; s.realm = { treasury: '0', granary: 0 }; ID_MEMO = null;
+      if (isRuler(s)) { const d = { ledger: [{ item: '五县秋粮折钱入营', amount: 5000, note: '赋税' }] }; windfallGuard(s, d, '收五县秋粮', '');
+        if (N0(s.realm.treasury) !== 5000) bad.push('一方之主收的赋税钱没进公库：' + s.realm.treasury); }
+      s.forces = F0; s.protagonist = P0; s.territory = T0; s.realm = R0; s.idm = I0; ID_MEMO = ID0; }
+    // 国势里混进字，方略把握算成「不是数」，回回判败（r310 偶发三十回全败）
+    { const G0 = s.gov; s.gov = { scope: 'realm', stats: { 吏治: '中', 民心: '平', 腐败: '少' } }; let fail = 0;
+      for (let i = 0; i < 20; i++) { const q = { name: '修渠', state: '推行', feasible: 100, month: 0, steps: [{ m: 1, who: '张三', what: '挖渠' }], effects: [], done: [], log: [], applied: [], actors: [], cost: { months: 1 } }; s.plans = [q]; try { planMonthly(s, 1); } catch (_) { } if (q.done[0] && !q.done[0].ok) fail++; }
+      if (fail > 5) bad.push('国势里混进字，把握十成的方略 20 回败了 ' + fail + ' 回'); s.gov = G0; s.plans = []; }
+    // 「精壮一千五百上下，编五曲，每曲四百上下」数目对不上（严象八十回）
+    if (typeof splitMath !== 'function' || !splitMath('赵平把降众点过，精壮一千五百上下，编五曲，每曲四百上下。').length) bad.push('一千五编五曲每曲四百，数目对不上没拦');
+    else if (splitMath('精壮两千上下，编五曲，每曲四百上下。').length) bad.push('两千编五曲每曲四百也被拦');
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
     { const c2 = cleanStory('他说，「道里都称渠帅（按本局设定），你随众叫便是。」'); if (/本局|设定/.test(c2)) bad.push('「（按本局设定）」内部标记进了正文：' + c2); }
     return bad;
   });
+  // 书签接 Key：网址带「#dskey=…」打开就接上、地址栏抹掉；设置里有「免填 Key 书签」链接，真点它打开照样接上
+  { const url = 'file://' + path.resolve(process.env.PLAY || path.join(__dirname, '../../play.html'));
+    await p.goto('about:blank'); await p.goto(url + '#dskey=sk-bookmark12345678'); await p.waitForFunction(() => typeof applyReply === 'function');
+    const st = await p.evaluate(() => ({ k: lsGet('hrpg:dskey'), h: location.hash, has: typeof keyBookmark === 'function' }));
+    if (!st.has || st.k !== 'sk-bookmark12345678') r.push('网址带 #dskey= 打开没接上 Key：' + JSON.stringify(st));
+    else { if (st.h) r.push('Key 留在地址栏里没抹掉：' + st.h);
+      await p.evaluate(() => { KEY_OPEN = true; webKeyRefresh(); render(); }); await p.waitForTimeout(200);
+      const a = await p.$('#aKeyBm'); if (!a) r.push('设置里看不到「免填 Key 书签」链接');
+      else { await p.evaluate(() => { lsSet('hrpg:dskey', null); }); const href = await a.getAttribute('href'); if (!/#dskey=sk-bookmark12345678$/.test(href)) r.push('书签链接不对：' + href);
+        await a.click(); await p.waitForTimeout(300); await p.reload(); await p.waitForFunction(() => typeof applyReply === 'function').catch(() => {});
+        const k2 = await p.evaluate(() => lsGet('hrpg:dskey')); if (k2 !== 'sk-bookmark12345678') r.push('点「免填 Key 书签」打开后没接上 Key：' + k2); } }
+    await p.evaluate(() => { try { localStorage.clear(); sessionStorage.clear(); } catch (_) { } }); }
   await b.close();
   const all = r.concat(errs);
   if (all.length) { console.log('FAIL r323'); for (const x of all) console.log(' - ' + x); process.exit(1); }

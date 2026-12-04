@@ -29,7 +29,8 @@ const path = require('path'), fs = require('fs');
       if (ok > 50) bad.push('一步没有的方略几乎回回自动判成（把握五成，六十回成了' + ok + '回）'); if (ok < 10) bad.push('一步没有的方略几乎回回判败（把握五成，六十回只成' + ok + '回）');
       s.plans = [{ name: '十成方略', state: '推行', feasible: 100, month: 0, steps: [], effects: [], done: [], log: [], applied: [], actors: [], cost: { months: 1 } }]; planMonthly(s, 1); if (s.plans[0].state !== '成') bad.push('把握十成、一步没有的方略没办成'); }
     s = mk(); s.plans = [{ name: '修渠', state: '推行', feasible: 100, month: 0, steps: [{ m: 1, who: '张三', what: '挖渠' }], effects: [], done: [], log: [], applied: [], actors: [{ who: '三', act: '阻挠' }], cost: { months: 1 } }];
-    let fouls = 0; for (let i = 0; i < 30; i++) { const t = JSON.parse(JSON.stringify(s.plans[0])); s.plans = [t]; planMonthly(s, 1); if (t.done[0] && !t.done[0].ok) fouls++; }
+    /* 每回从原样复制（原来从上一回跑过的复制：第一回掷到那五成之一的失败，后面二十九回照抄失败，偶发 30/30） */
+    const PL0 = JSON.stringify(s.plans[0]); let fouls = 0; for (let i = 0; i < 30; i++) { const t = JSON.parse(PL0); s.plans = [t]; planMonthly(s, 1); if (t.done[0] && !t.done[0].ok) fouls++; }
     if (fouls > 3) bad.push('一个字的「三」被当成经手的张三，方略受阻 ' + fouls + '/30');
     /* 起手钱粮：平民要粮照米价折钱 */
     if (typeof planPay !== 'function') bad.push('方略起手的粮没扣（没有统一扣钱粮的地方）');

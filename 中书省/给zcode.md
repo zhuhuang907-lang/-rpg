@@ -34,6 +34,7 @@
 - 排在所有旧活前面。照 `中书省/任务六十一.md`：用真 DeepSeek 照 `web/tests/real/exam/` 四张考卷玩，对账，**只报错不改代码**，回报写 `中书省/考卷回报/<卷名>-<日期>.md`，推 `zcode/task-六十一`。
 - 两档分：档甲跑 1、2 号卷，档乙跑 3、4 号卷；先跑完的接对方没开的那张。
 - Key 只放环境变量 `DEEPSEEK_API_KEY`，不进文件、不提交、不贴聊天。
+- 用网页版实测（真连 DeepSeek）：打开 `https://raw.githack.com/zhuhuang907-lang/-rpg/claude/staging/web/play.html#dskey=<环境变量 DEEPSEEK_API_KEY 的值>`，页面自动接上 Key 并把它从地址栏抹掉；网址只在自己电脑上拼、不写进文件、不提交、不贴聊天、不打印。
 
 ## 开工准备（每件活开始前都做）
 

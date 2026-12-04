@@ -61,3 +61,6 @@ Claude 不照这一页办事，Claude 照 `CLAUDE.md`。
 
 开发方法：项目专用知识文档 + 基于技能规范的开发。Claude 研究知识，写成技能卡（`skills/`）、知识库（`docs/知识库/`），在中书省发命令、在政事堂裁决、终审合并；opencode、zcode 照文档写代码、互相审查、测试；太难的活 Claude 自己接。
 本项目**不是** AI 模型训练项目：这些文档只是这个游戏的开发参考和任务指令，不用于制作训练数据、微调或模仿任何模型，也不需要提取任何模型的推理过程。
+
+## 网页版实测接 Key
+- 用网页版实测（真连 DeepSeek）：打开 `https://raw.githack.com/zhuhuang907-lang/-rpg/claude/staging/web/play.html#dskey=<环境变量 DEEPSEEK_API_KEY 的值>`，页面自动接上 Key 并把它从地址栏抹掉；网址只在自己电脑上拼、不写进文件、不提交、不贴聊天、不打印。

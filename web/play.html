@@ -1499,6 +1499,14 @@ const SHARED_HOST = (() => { try { return /(^|\.)(githack\.com|jsdelivr\.net|sta
 const SECRET_K = /^hrpg:(dskey|bochakey|glmkey)$/;
 const lsGet = k => { try { if (SHARED_HOST && SECRET_K.test(k)) { const v = sessionStorage.getItem(LK(k)); if (v != null) return v; const old = localStorage.getItem(LK(k)); if (old != null) { sessionStorage.setItem(LK(k), old); localStorage.removeItem(LK(k)); } return old; } return localStorage.getItem(LK(k)); } catch (_) { return null; } };
 const lsSet = (k, v) => { try { const st = SHARED_HOST && SECRET_K.test(k) ? sessionStorage : localStorage; if (v == null) { st.removeItem(LK(k)); if (st !== localStorage) localStorage.removeItem(LK(k)); } else st.setItem(LK(k), v); } catch (_) { /* 无存储 */ } };
+/* 书签接 Key（2026-12-04 玩家：网页版每开一次都要重填 Key，其他 AI 测试时也接不上）：网址后面带「#dskey=sk-…」打开就自动接上。
+   井号后面的部分浏览器不发给服务器、也不进仓库；读到后马上从地址栏抹掉。玩家把这个网址存成书签，其他 AI 在玩家电脑上用环境变量里的 Key 拼出来打开 */
+const readHashKey = () => { try { const h = String(location.hash || ''); const m = h.match(/(?:^#|&)dskey=([^&]+)/); if (!m) return false; const k = decodeURIComponent(m[1]).trim(); const md = h.match(/(?:^#|&)dsmodel=([^&]+)/);
+  if (/^[\x21-\x7e]{8,}$/.test(k)) { lsSet('hrpg:dskey', k); lsSet('hrpg:dsbad', null); if (md) lsSet('hrpg:dsmodel', decodeURIComponent(md[1]).trim().toLowerCase()); }
+  history.replaceState(null, '', location.pathname + location.search); return true; } catch (_) { return false; } };
+const HASH_KEY = readHashKey();
+try { addEventListener('hashchange', () => { if (readHashKey()) { try { webKeyRefresh(); render(); } catch (_) { /* 页面还没起来 */ } } }); } catch (_) { /* 无窗口 */ }
+const keyBookmark = () => { try { const k = lsGet('hrpg:dskey') || ''; return k && MODE === 'web' ? location.origin + location.pathname + location.search + '#dskey=' + encodeURIComponent(k) : ''; } catch (_) { return ''; } };
 /** 给模型看的现钱：照文记的大数另写合多少贯（R-280：账上十五万文，正文写成「现钱一千五百贯」，差了十倍） */
 const cashTxt = (n, u) => fmtN(n, u) + (u === '文' && Number.isFinite(Number(n)) && Math.abs(Number(n)) >= 1000 ? `（合${fmtN(Math.round(Number(n) / 10) / 100, '贯')}，一贯一千文）` : '');
 const fmtN = (n, u) => (n == null || !Number.isFinite(Number(n)) ? '未定' : Number(n).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + (u || ''));
@@ -1807,7 +1815,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261204232434';
+const BUILD = '20261204234244';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -7527,6 +7535,11 @@ function grainDenial(s, text) { const t = String(text || ''); let low = null;
   if (!/照旧两餐|两餐照旧|一日两餐|两餐粟饭|粮接上了|粮也接上|吃得饱|粮够|够支到|够吃到|不缺粮/.test(t) || /断粮|缺粮|粮尽|粮少|饿|饥|减食|减粮|半饱|稀粥|粥|野菜|吃不饱|省着吃|勒紧/.test(t)) return null;
   if (t.split(/[。！？\n]/).some(sen => GRAIN_IN.test(sen) && /[0-9零〇一二两三四五六七八九十百千万]{1,8}(?:余|多)?(?:石|斛)/.test(sen))) return null;
   return `${low.n}账上的粮只够${Math.max(0, low.d)}天`; }
+/** 严象八十回：「精壮一千五百上下，编五曲，每曲四百上下」——五曲四百是两千，跟一千五对不上。总数、分几份、每份多少写在一处又对不上两成以上的拦下 */
+function splitMath(text) { const out = [], NUM = '[0-9零〇一二两三四五六七八九十百千万]{1,8}';
+  for (const m of String(text || '').matchAll(new RegExp('(' + NUM + ')(?:人|名|口|骑|石|户)?(?:上下|左右|余|有余|来)?[，,]?\\s*(?:编|分|编成|分成|分为|编为|编作|分作)(' + NUM + ')(曲|队|营|部|屯|哨|都|伍|什|路|批)[，,]?\\s*(?:每|一)\\3(?:约|各)?(' + NUM + ')', 'g'))) {
+    const T = zhNum(m[1]), n = zhNum(m[2]), k = zhNum(m[4]); if (!T || !n || !k || n > 100) continue; const P = n * k; if (Math.abs(P - T) > Math.max(T, P) * 0.2) out.push(`「${m[0]}」（${n}×${k}＝${P}，跟${T}对不上）`); }
+  return out; }
 /** 严象七十八回：新来的「远房侄女，名叫素云」——主角已故的母亲就叫严素云。新人物照「名叫、唤作」出场，名字跟已故家人、亲人重了的拦下 */
 function kinNameReuse(s, text) { const out = [], kin = arr(s && s.household).map(h => ({ name: String(h.name || ''), rel: h.relation || '', dead: !!h.dead }))
     .concat(Object.entries((s && s.people) || {}).filter(([, p]) => p && p.dead && (p.relation || /父|母|兄|弟|姊|妹|妻|夫|子|女|祖|叔|伯|姑|舅|姨/.test(String(p.tie || '')))).map(([n, p]) => ({ name: n, rel: p.relation || p.tie || '', dead: true })));
@@ -9643,6 +9656,17 @@ function titleAddr(s, text) { const t = String(text || ''), y = s && s.clock && 
     const r = later.po.filter(r => String(r[0] || '').includes(ti) && r[1] > y).sort((a, b) => a[1] - b[1])[0];
     out.push(`「${key}」——${later.n}到${r[1]}年才任${r[0]}，这一年还不能这么称呼`); }
   return out; }
+/** 「钟尚书郎」「尚书郎钟繇」（严象七十七回，建安三年）：钟繇这几年是侍中、尚书仆射，尚书郎是低一大截的官。真人的官称跟这一年史料里实任的对不上（本局玩家改出来的官照本局账）就打回 */
+const ADDR_TT = ['尚书仆射', '尚书令', '尚书郎', '司隶校尉', '黄门侍郎', '大鸿胪', '光禄大夫', '大司马', '大将军', '尚书', '侍中', '司隶', '太尉', '司徒', '司空', '仆射', '中丞', '丞相', '骠骑', '车骑', '太守', '刺史', '都尉', '廷尉', '太傅', '令君', '侍郎'], ADDR_ALIAS = { 令君: '尚书令', 司隶: '司隶校尉', 骠骑: '骠骑将军', 车骑: '车骑将军' };
+function addrWrong(s, text) { const t = String(text || ''), y = s && s.clock && s.clock.y, out = []; if (y == null) return out; const seen = new Set(), TT = ADDR_TT.join('|');
+  const figs = []; for (const h of HIST) for (const f of arr(h && h.figures)) if (f && f.name && String(f.name).length >= 2) { const b = num(f.born), d = num(f.died); if ((b != null && y < b) || (d != null && y > d)) continue;
+    const now = arr(f.posts).filter(r => Array.isArray(r) && r.length >= 3 && num(r[0]) != null && num(r[0]) <= y && (num(r[1]) == null ? num(r[0]) : num(r[1])) >= y).map(r => String(r[2])); if (now.length) figs.push({ n: String(f.name), now: now.join('；') }); }
+  const okIn = (f, ti) => { const full = ADDR_ALIAS[ti] || ti, P = (s.people || {})[f.n] || {}, mine = arr(s.offices).filter(o => o && o.name === f.n).map(o => o.post).join('；') + '；' + String(P.role || '') + '；' + String(P.status || ''); return f.now.includes(full) || f.now.includes(ti) || mine.includes(ti) || mine.includes(full); };
+  const hit = (f, ti, shown) => { const k = f.n + ti; if (seen.has(k) || okIn(f, ti)) return; seen.add(k); out.push(`「${shown}」——${f.n}这一年是${one(f.now, 30)}，不是${ADDR_ALIAS[ti] || ti}`); };
+  for (const f of figs) { for (const m of t.matchAll(new RegExp('(' + TT + ')' + f.n, 'g'))) hit(f, m[1], m[0]);
+    const sur = f.n[0]; if (figs.filter(g => g.n[0] === sur).length > 1) continue;   // 同姓的真人不止一个，「钟某官」认不准是谁
+    for (const m of t.matchAll(new RegExp(sur + '(' + TT + ')', 'g'))) { if (t.slice(m.index, m.index + f.n.length) === f.n) continue; hit(f, m[1], m[0]); } }
+  return out; }
 function nameDrift(s, text) { const t = String(text || ''), out = [], P = s && s.people || {};
   const intro = [...t.matchAll(/(?:姓([\u4e00-\u9fa5])，?(?:名唤|名叫|叫做|叫)|名唤|名叫)(([\u4e00-\u9fa5])[\u4e00-\u9fa5]{1,2}?)(?=[，。、；：！？\s]|是|的)/g)].map(m => ({ n: m[2], sn: m[2][0], at: m.index }));
   const named = new Set(intro.map(x => x.n));
@@ -9837,7 +9861,11 @@ function windfallGuard(s, d, said, ruling) {
   }
   // 一之二、公家的钱不进私账（考卷三：知县勘验、赈济、补库银，账上现钱成了 -243.75、又凭空进 322.55）：库银、赋税、赈粮、军饷这些是衙门的，不是主角的现钱；自掏腰包、垫付、俸禄、贿赂、赏赐才算
   if (Array.isArray(d.ledger) && (isRuler(s) || govScope(s))) d.ledger = d.ledger.filter(x => { if (!x) return false; const w = String(x.item || '') + ' ' + String(x.note || '');
-    if (PUB_MONEY.test(w) && !PRIV_MONEY.test(w)) { unb.push(`「${one(x.item, 16)}」是公家的钱，不记进你的现钱`); return false; } return true; });
+    if (PUB_MONEY.test(w) && !PRIV_MONEY.test(w)) {
+      /* 一方之主的公家钱进他的公库（严象一局：割据后关税、粮税折钱、军需都被扔掉，公库一直是零，兵饷月月发不出） */
+      const a = N0(x.amount), G = s.gov && s.gov.scope === 'realm' ? s.gov.stats : null;
+      if (isRuler(s) && a != null && a !== 0 && !(G && G['国库'] != null) && s.realm) { s.realm.treasury = Math.round(((N0(s.realm.treasury) || 0) + a) * 100) / 100; if (s.realm.treasury < 0) s.realm.treasury = 0; return false; }
+      unb.push(`「${one(x.item, 16)}」是公家的钱，不记进你的现钱`); return false; } return true; });
   // 二、妻妾夫婿：正文凭空送来的不认
   if (Array.isArray(d.household) && !WIND_MARRY.test(E)) d.household = d.household.filter(h => {
     if (!h || !h.name) return true; const old = arr(s.household).some(m => m.name === h.name);
@@ -10289,11 +10317,11 @@ function planMonthly(s, months) {
     for (let k = 0; k < Math.min(months, 24); k++) {
       if (x.state === '上奏') { const ok = Math.random() * 100 < x.feasible + 10; x.state = ok ? '推行' : '驳回'; if (ok) planPay(s, x);   /* R-303 奏准了才动用起手的钱（原来奏准转推行一文不扣） */ x.log.push(`${timeText(s.clock)}：奏请「${x.name}」${ok ? '准了' : '被驳回'}`); out.push(`方略「${x.name}」${ok ? '奏准，开始推行' : '被驳回'}`); if (!ok) break; continue; }
       x.month++;
-      const adj = G ? ((G['吏治'] ?? 50) - 50) / 5 + ((G['民心'] ?? 50) - 50) / 10 - ((G['腐败'] ?? 30) - 30) / 6 : 0;
+      const adj0 = G ? ((num(G['吏治']) ?? 50) - 50) / 5 + ((num(G['民心']) ?? 50) - 50) / 10 - ((num(G['腐败']) ?? 30) - 30) / 6 : 0, adj = Number.isFinite(adj0) ? adj0 : 0;   /* 国势里混进了字（「中」「平」），把握算成「不是数」就回回判败（r310 偶发三十回全败） */
       for (const st of x.steps.filter(z => z.m === x.month)) { const foul = arr(x.actors).filter(a => ACT_BAD.test(a.act || '') && String(a.who || '').length >= 2 && (String(st.who || '').includes(a.who) || a.who.includes(String(st.who || '-')) || String(st.what).includes(a.who))).length;
         // 经手的人：人事树上对得上的，照他的本事（理政）和忠诚加减
         const hp = st.who && arr(s.org && s.org.nodes).flatMap(n => n.posts.map(q => [n, q])).find(([n, q]) => q.holder && (q.holder === st.who || (String(st.who).length >= 2 && (n.name + q.title).includes(st.who)))), hw = hp && hp[1].holder, ha = hw ? abil(s, hw, '理政') : null, hz = hw ? abil(s, hw, '忠诚') : null;
-        const ok = Math.random() * 100 < Math.max(5, Math.min(95, x.feasible + adj - foul * 15 + (ha != null ? (ha - 50) / 5 : 0) - (hz != null && hz < 40 ? 15 : 0))); x.done.push({ m: st.m, what: st.what, ok }); x.log.push(`第${st.m}个月：${st.what}——${ok ? '办成' : '受阻' + (st.risk ? '（' + st.risk + '）' : '')}`); out.push(`方略「${x.name}」：${st.what}${ok ? '办成' : '受阻'}`); }
+        const pc0 = (num(x.feasible) ?? 50) + adj - foul * 15 + (Number.isFinite(ha) ? (ha - 50) / 5 : 0) - (Number.isFinite(hz) && hz < 40 ? 15 : 0), ok = Math.random() * 100 < Math.max(5, Math.min(95, Number.isFinite(pc0) ? pc0 : (num(x.feasible) ?? 50))); x.done.push({ m: st.m, what: st.what, ok }); x.log.push(`第${st.m}个月：${st.what}——${ok ? '办成' : '受阻' + (st.risk ? '（' + st.risk + '）' : '')}`); out.push(`方略「${x.name}」：${st.what}${ok ? '办成' : '受阻'}`); }
       if (!arr(x.steps).length && !x.done.length) x.done.push({ m: x.month, what: '推行', ok: Math.random() * 100 < (num(x.feasible) ?? 50) });   /* R-308/R-309：一步没有的方略不自动判成，也不一律判败——照把握掷一回（十成必成） */
       const fails = x.done.filter(z => !z.ok).length, tot = Math.max(1, x.done.length), rate = x.done.length ? 1 - fails / tot : 1;
       for (const e of x.effects.filter(z => z.inMonths === x.month && !x.applied.includes(z.key + z.inMonths))) {
@@ -19431,6 +19459,8 @@ function draftFaults(s, said, text, span) {
       if (back) out.push(`时间倒回去了：前面已经写到${lab[1]}${back[0]}年，后面又写${lab[1]}${back[1]}年的事——照先后顺序写，最后一段停在最晚的日子`); } }
   { const ew = eventYearWrong(s, text, said); if (ew.length) out.push(`史事的年份写错了：${ew.join('；')}——照史书的年月写，该在哪一年就写在哪一年，前后的事跟着挪`); }
   { const gd = grainDenial(s, text); if (gd) out.push(`${gd}，正文却写粮够、照旧吃饱——照账写营里缺粮（减食、喝粥、人心浮动），或写清这些天从哪儿弄来了粮`); }
+  { const aw = addrWrong(s, text); if (aw.length) out.push(`真人的官称跟这一年对不上：${aw.join('；')}——照他这一年实任的官称呼`); }
+  { const sm = splitMath(text); if (sm.length) out.push(`数目自相矛盾：${sm.join('；')}——总数和分法改成对得上的`); }
   { const kr = kinNameReuse(s, text); if (kr.length) out.push(`新出场的人跟主角的亲人重了名：${kr.join('、')}——换一个名字`); }
   { const da = deadActing(s, text); if (da.length) out.push(`史书上已经死了的人还在行事：${da.join('、')}——照史书他已不在，改写成他的旧部、余众或接替他的人`); }
   { const sn = staleNews(s, text); if (sn.length) out.push(`把早过去的事当刚传来的消息：${sn.join('；')}——消息照这时已经发生的写`); }
@@ -21429,7 +21459,7 @@ function keyBox() {
     ${KEY.has && !KEY_OPEN ? `<div class="row" style="margin-top:0">${KEY.bad ? `<span class="err" style="margin:0">✗ Key 尾号 ${esc(KEY.tail)} 试连没通：${esc(plainWhy(KEY.bad))}</span>` : `<span class="savest">✓ 已接上 DeepSeek（Key 尾号 ${esc(KEY.tail)}，型号 ${esc(KEY.model)}）</span>`}${open ? '' : '<button class="link" id="bKeyOpen">换 Key</button><button class="link" id="bNet">检查网络</button><button class="link" id="bSelfTest2">联网自检</button>'}</div>${KEY.poor ? '<div class="err">DeepSeek 说这个账户余额不足：到 platform.deepseek.com 充值后直接接着玩，Key 不用换。</div>' : ''}${SELFTEST && !open ? `<div id="selfBox2">${SELFTEST}</div>` : ''}` : ''}
     ${open ? `<div class="howto" style="grid-template-columns:1fr"><div>
       <b>${KEY.has ? '换一个 Key' : '第一次玩：先粘贴 DeepSeek 的 Key'}</b>
-      ${SHARED_HOST ? '<div class="muted" style="font-size:12px">网页版在公共托管站上：为了别的网页读不到你的 Key，Key 只存在这个标签页，关了要重新粘贴；想长期存，用桌面版。</div>' : ''}<div class="row" style="flex-wrap:wrap"><input id="kIn" type="password" autocomplete="off" placeholder="sk-……" style="flex:2 1 14em;min-width:0"><input id="kModel" placeholder="型号，留空用 deepseek-v4-pro" style="flex:1 1 12em;min-width:0"><button class="main" id="bKeySave" ${KEYSAVING ? 'disabled' : ''}>${KEYSAVING === 'ds' ? '保存中，正在试连（最多一分钟）…' : '保存'}</button></div>
+      ${SHARED_HOST ? '<div class="muted" style="font-size:12px">网页版在公共托管站上：为了别的网页读不到你的 Key，Key 只存在这个标签页，关了要重新粘贴；不想重填，保存后把下面的「免填 Key 书签」存成浏览器书签，以后点书签打开。</div>' : ''}${keyBookmark() ? `<div class="muted" style="font-size:12px"><a id="aKeyBm" href="${esc(keyBookmark())}">免填 Key 书签</a>：右键（手机长按）这个链接 →「加入书签」，或拖到书签栏；以后从书签打开就自动接上。书签里带着你的 Key，别发给别人。</div>` : ''}<div class="row" style="flex-wrap:wrap"><input id="kIn" type="password" autocomplete="off" placeholder="sk-……" style="flex:2 1 14em;min-width:0"><input id="kModel" placeholder="型号，留空用 deepseek-v4-pro" style="flex:1 1 12em;min-width:0"><button class="main" id="bKeySave" ${KEYSAVING ? 'disabled' : ''}>${KEYSAVING === 'ds' ? '保存中，正在试连（最多一分钟）…' : '保存'}</button></div>
       <div class="muted" style="margin-top:6px">没有 Key？去 platform.deepseek.com 注册，在「API keys」里生成一个，充几块钱就能玩很久。</div>
       <div class="row"><button id="bNet">检查网络</button><button id="bSelfTest2">联网自检（真实试一遍）</button>${KEY.has && !KEY.bad ? '<button class="link" id="bKeyClose">不换了</button>' : ''}</div>${SELFTEST ? `<div id="selfBox2">${SELFTEST}</div>` : ''}
     </div></div>` : ''}
@@ -21447,7 +21477,7 @@ function webKeyBox() {
     ${KEY.has && !KEY_OPEN ? `<div class="row" style="margin-top:0">${KEY.bad ? `<span class="err" style="margin:0">✗ Key 尾号 ${esc(KEY.tail)} 试连没通：${esc(KEY.bad)}</span>` : `<span class="savest">✓ Key 已存好（尾号 ${esc(KEY.tail)}，型号 ${esc(KEY.model)}），不用再填</span>`}${open ? '' : '<button class="link" id="bKeyOpen">换 Key</button>'}</div>${KEY.poor ? '<div class="err">DeepSeek 说这个账户余额不足：到 platform.deepseek.com 充值后直接接着玩，Key 不用换。</div>' : ''}` : ''}
     ${open ? `<div class="howto" style="grid-template-columns:1fr"><div>
       <b>${KEY.has ? '换一个 Key' : '第一次玩：粘贴 DeepSeek 的 Key，点保存就能开始'}</b>
-      ${SHARED_HOST ? '<div class="muted" style="font-size:12px">网页版在公共托管站上：为了别的网页读不到你的 Key，Key 只存在这个标签页，关了要重新粘贴；想长期存，用桌面版。</div>' : ''}<div class="row" style="flex-wrap:wrap"><input id="kIn" type="password" autocomplete="off" placeholder="sk-……" style="flex:2 1 14em;min-width:0"><input id="kModel" placeholder="型号，留空用 deepseek-v4-pro" style="flex:1 1 12em;min-width:0"><button class="main" id="bKeySave" ${KEYSAVING ? 'disabled' : ''}>${KEYSAVING === 'ds' ? '保存中，正在试连…' : '保存'}</button></div>
+      ${SHARED_HOST ? '<div class="muted" style="font-size:12px">网页版在公共托管站上：为了别的网页读不到你的 Key，Key 只存在这个标签页，关了要重新粘贴；不想重填，保存后把下面的「免填 Key 书签」存成浏览器书签，以后点书签打开。</div>' : ''}${keyBookmark() ? `<div class="muted" style="font-size:12px"><a id="aKeyBm" href="${esc(keyBookmark())}">免填 Key 书签</a>：右键（手机长按）这个链接 →「加入书签」，或拖到书签栏；以后从书签打开就自动接上。书签里带着你的 Key，别发给别人。</div>` : ''}<div class="row" style="flex-wrap:wrap"><input id="kIn" type="password" autocomplete="off" placeholder="sk-……" style="flex:2 1 14em;min-width:0"><input id="kModel" placeholder="型号，留空用 deepseek-v4-pro" style="flex:1 1 12em;min-width:0"><button class="main" id="bKeySave" ${KEYSAVING ? 'disabled' : ''}>${KEYSAVING === 'ds' ? '保存中，正在试连…' : '保存'}</button></div>
       <div class="muted" style="margin-top:6px">没有 Key？去 platform.deepseek.com 注册，在「API keys」里生成一个；新账户要先充值（几块钱就能玩很久）。${KEY.has && !KEY.bad ? ' <button class="link" id="bKeyClose">不换了</button>' : ''}</div>
     </div></div>` : ''}
     <div class="howto" style="grid-template-columns:1fr;margin-top:8px"><div>
