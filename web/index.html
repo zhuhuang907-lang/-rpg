@@ -1807,7 +1807,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261204220843';
+const BUILD = '20261204223120';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -9527,8 +9527,14 @@ function syncOwnTroops(s, reply) {
   const f = mine[0], o = N0(f.troops), nar = String(reply || '').replace(/「[^」]*」|“[^”]*”/g, '');
   let n = null; for (const sen of nar.split(/[。！？\n]/)) { if (!/本部|你部|我部|麾下|手下|所部|募|补编|连原有|营中兵|营里兵|营中的兵|营里的兵/.test(sen)) continue;
     const m = sen.match(/(?:凑到|凑足|补到|补足到|补编到|补编至|补到了|募到|扩到|增到|扩充到|练到|练成|仍近|仍有|剩下|只剩|还剩|共计|合计|满)([0-9零〇一二两三四五六七八九十百千万]{1,7})(?:人|名|余人)?/); if (m) { const v = zhNum(m[1]); if (v) n = v; } }
-  if (n == null || n < o * 0.3 || n > o * 5 || Math.abs(n - o) < Math.max(5, o * 0.1)) return null;
-  f.troops = String(n); f.troops0 = Math.max(N0(f.troops0) || 0, n); return `${f.name}照正文改为${n}人（原${o}）`;
+  /* 正文只写「青壮四十余，编进营里」「降了六十余，编进营里」这种添了多少的（严象六十二、六十三回：几回添了三百多人，兵数一直停在两千二）：上一回记下的数加上去；账房这一回已经加过的不重复加 */
+  const prev = f.prevT && f.prevT.turn < s.turn ? N0(f.prevT.n) : null;
+  if (n == null && prev != null) { let A = 0; for (const sen of nar.split(/[。！？\n]/)) { if (!/编进营|编入营|编进了营|编入|收编|补入|编了一队|编为一|编成一|并入营|归营|入了营/.test(sen) || /不愿|放走|遣散|回乡|若|如果|要是/.test(sen)) continue;
+      for (const m of sen.matchAll(/(?:青壮|壮丁|丁壮|降卒|降众|降了|降者|新兵|流民壮丁|精壮)([0-9零〇一二两三四五六七八九十百千]{1,6})(余|多)?(?:人|名|口)?/g)) { const v = zhNum(m[1]); if (v && v < 3000) A += v; } }
+    const d = o - prev; if (A >= 20 && d < A * 0.5) { const v = o + A - Math.max(0, d); f.troops = String(v); f.troops0 = Math.max(N0(f.troops0) || 0, v); f.prevT = { turn: s.turn, n: v }; return `${f.name}照正文添了${A}人，改为${v}人（原${o}）`; } }
+  const done = v => { f.prevT = { turn: s.turn, n: N0(f.troops) }; return v; };
+  if (n == null || n < o * 0.3 || n > o * 5 || Math.abs(n - o) < Math.max(5, o * 0.1)) return done(null);
+  f.troops = String(n); f.troops0 = Math.max(N0(f.troops0) || 0, n); return done(`${f.name}照正文改为${n}人（原${o}）`);
 }
 /** 严象第50回：「带一千人东进郿县、武功、雍县，收县寺……自称行右扶风事」办成了，正文三县都开仓交粮，地盘账一条没有，身份还是受任的官——
  *  号令里要收、占、取、据哪几个县，行动单判办成、正文写到那个县认了（交粮、开城、开仓、归附），程序记进地盘 */
