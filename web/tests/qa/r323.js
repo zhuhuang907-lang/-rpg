@@ -342,6 +342,19 @@ const path = require('path');
       const d = { forces: [{ name: '降众一曲', leader: '严象', troops: 2436, grain: 0 }] }; ledgerGuard(s, d, null);
       if (N0(d.forces[0].grain) !== 1136) bad.push('记账把自家随军粮 1136 石改成 ' + d.forces[0].grain);
       s.forces = F0; s.protagonist = P0; ID_MEMO = ID0; }
+    // 原话里顺带提到的地名（告到华阴、带去许县）记成自家地盘，还多出「的县」（严象七十八回）
+    { const T0 = s.territory, P0 = s.protagonist, ID0 = ID_MEMO; s.protagonist = { ...P0, name: '严象' }; ID_MEMO = null;
+      s.territory = [{ place: '池阳县', ruler: '严象' }, { place: '美阳县', ruler: '严象' }];
+      const said = '冯则告到长安、华阴，我不跟他打笔墨官司。我写信给冯则：五县、池阳的三成粮，是县寺立券、营里画押收的。抄一份送段煨，一份让苏信带去许县。\n趁开春，周孝带五百人去长安城西细柳一带——那里没人管——招抚流民，编成屯户，收成营里与当地县寺三七分。';
+      const rc = [{ text: '周孝带五百人去长安城西细柳一带招抚流民，编成屯户，开荒屯田，收成与当地县寺三七分。', state: '办成' }, { text: '回信冯则：五县、池阳三成粮是县寺立券收的', state: '办成' }];
+      const got = takeLand(s, rc, '写毕，抄一份送华阴段都尉，一份封好，交苏信带去许县。\n\n二月廿八，苏信从许县回来。周孝在细柳招抚了二百来户。', said);
+      if (got.length) bad.push('顺带提到的地名记成了自家地盘：' + got.join('、'));
+      s.territory = T0; s.protagonist = P0; ID_MEMO = ID0; }
+    // 新人物跟已故的母亲重名（严象七十八回：「远房侄女，名叫素云」，母亲严素云）
+    { const H0 = s.household; s.household = [{ relation: '母', name: '严素云', dead: true }];
+      if (typeof kinNameReuse !== 'function' || !kinNameReuse(s, '妇人道：「这是老夫人的远房侄女，名叫素云，家里没人了。」').length) bad.push('新人物跟已故母亲严素云重名，交稿检查没拦');
+      else if (kinNameReuse(s, '母亲严素云的坟前，柳发了芽。名叫阿满的小厮在扫地。').length) bad.push('提到母亲本人也被当成重名');
+      s.household = H0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);

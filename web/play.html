@@ -1807,7 +1807,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261204231310';
+const BUILD = '20261204231738';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -7516,6 +7516,12 @@ function postClash(n, post, place, y) { if (y == null) return null; const f = fi
   return null; }
 /** 史书上已经死了的真人还在正文里行事（严象七十二回：建安三年五月写「李傕府的移文又到了」「李傕、郭汜的兵在街上抢人」，郭汜建安二年已死、李傕建安三年四月已被斩）：
  *  主角亲手救下、改了命的（fateSaved）不算；提到他死、旧部、生前的不算 */
+/** 严象七十八回：新来的「远房侄女，名叫素云」——主角已故的母亲就叫严素云。新人物照「名叫、唤作」出场，名字跟已故家人、亲人重了的拦下 */
+function kinNameReuse(s, text) { const out = [], kin = arr(s && s.household).map(h => ({ name: String(h.name || ''), rel: h.relation || '', dead: !!h.dead }))
+    .concat(Object.entries((s && s.people) || {}).filter(([, p]) => p && p.dead && (p.relation || /父|母|兄|弟|姊|妹|妻|夫|子|女|祖|叔|伯|姑|舅|姨/.test(String(p.tie || '')))).map(([n, p]) => ({ name: n, rel: p.relation || p.tie || '', dead: true })));
+  for (const m of String(text || '').matchAll(/(?:名叫|名唤|叫做|唤作|唤做|小名|乳名|闺名|名字叫|名字唤)([一-龥]{2,3})/g)) { const n = m[1];
+    for (const k of kin) { if (!k.name || k.name.length < 2) continue; const given = k.name.length >= 3 ? k.name.slice(-2) : k.name.slice(-1); if ((n === k.name || n === given || n.slice(-2) === given && given.length === 2) && !out.includes(n)) out.push(`${n}（跟${k.dead ? '已故的' : ''}${k.rel ? k.rel : ''}${k.name}重名）`); } }
+  return out; }
 function deadActing(s, text) { const c = s && s.clock; if (!c || c.y == null) return []; const t = String(text || ''), out = [], seen = new Set(), now = c.y * 12 + (c.m || 1);
   const saved = new Set(Object.keys((s && s.fateSaved) || {}));
   for (const h of HALL(s)) for (const f of arr(h && h.figures)) { const n = f && f.name, d = f && num(f.died); if (!n || n.length < 2 || d == null || seen.has(n) || saved.has(n) || !t.includes(n)) continue; seen.add(n);
@@ -9578,17 +9584,18 @@ function syncOwnGrain(s, reply) {
 }
 /** 严象第50回：「带一千人东进郿县、武功、雍县，收县寺……自称行右扶风事」办成了，正文三县都开仓交粮，地盘账一条没有，身份还是受任的官——
  *  号令里要收、占、取、据哪几个县，行动单判办成、正文写到那个县认了（交粮、开城、开仓、归附），程序记进地盘 */
-const TAKE_VERB = /收|占|取|据|拿下|接管|兼并|归我|归营|夺/, TAKE_OK = /交粮|交|开城|开了城|开仓|开了仓|认了|愿认|归附|降|献|应了|照旧当|仓簿|借粟|借粮|立券|画了?押|出城相?迎|出城相见|挂白旗|愿归|归营里节制|听营里节制/;
+const TAKE_VERB = /收|占|取|据|拿下|接管|兼并|归我|归营|夺/, TAKE_OK = /交粮|交了粮|交出|交割|交印|交了印|交仓|开城|开了城|开仓|开了仓|认了|愿认|归附|降|献|应了|照旧当|仓簿|借粟|借粮|立券|画了?押|出城相?迎|出城相见|挂白旗|愿归|归营里节制|听营里节制/;
 function takeLand(s, rc, reply, said) { const out = [], nar = String(reply || '').replace(/「[^」]*」/g, ''), me = (s.protagonist || {}).name || '你';
   /* 行动单只写「逐县收粮」、县名在玩家原话里的（严象七十一回：「美阳、漆县、汧县、杜阳、好畤五县」一县一县借了粮、立了券，地盘一个没记）：从原话里按地名库认出县名补上 */
-  const saidNames = []; for (const tok of String(said || '').split(/[、，。；：\s]/)) { let nm = tok.replace(/^.*?(?:还有|只有|有|把|收|取|占|据|到|往|去|进|打|拿下)/, '').replace(/(?:[一二三四五六七八九十几两]县|县城|县寺|等县|诸县|各县).*$/, '').replace(/县$/, '').trim(); if (nm.length < 1 || nm.length > 3 || /[一二三四五六七八九十百千\d]|人|兵|粮/.test(nm)) continue; let xy = null; try { xy = placeXY(s, nm.length === 1 ? nm + '县' : nm) || placeXY(s, nm + '县'); } catch (_) { } if (xy) saidNames.push(nm.length === 1 ? nm + '县' : nm); }
+  const saidNames = [], TAKE_SAID = /(?:收|占|取|据|拿下|接管|兼并)(?![成的拾到信留养容尾场回])/;   /* 只认跟「收、占、取」同一句的县名（严象七十八回：「冯则告到长安、华阴」「交苏信带去许县」，华阴、许县都记成了自家地盘） */
+  for (const cl of String(said || '').split(/[。；\n]/)) { if (!TAKE_SAID.test(cl) && !/逐县|各县|诸县|一县一县|[两三四五六七八九十几]县/.test(cl)) continue; for (const tok of cl.split(/[、，：\s]/)) { let nm = tok.replace(/^.*?(?:还有|只有|有|把|收|取|占|据|到|往|去|进|打|拿下)/, '').replace(/(?:[一二三四五六七八九十几两]县|县城|县寺|等县|诸县|各县).*$/, '').replace(/县$/, '').trim(); if (nm.length < 1 || nm.length > 3 || /[一二三四五六七八九十百千\d]|人|兵|粮/.test(nm) || /^[的了是在把被给向从和与及之其这那]/.test(nm)) continue; let xy = null; try { xy = placeXY(s, nm.length === 1 ? nm + '县' : nm) || placeXY(s, nm + '县'); } catch (_) { } if (xy) saidNames.push(nm.length === 1 ? nm + '县' : nm); } }
   /* 号令只说「先收槐里以东、渭水南北几个没人管的县」（严象七十三回：正文「七月十五到池阳，坞主出城相见，愿归营里节制」）：正文里「到某县」接着认了的，按地名库认出县名 */
   const narNames = []; for (const m of nar.matchAll(/(?:到了?|至|进了?|抵)([\u4e00-\u9fa5]{1,3}?)(?:县|城)?[，。]/g)) { const nm = m[1]; if (!nm || /[一二三四五六七八九十]|营|帐|县寺|城下|门/.test(nm)) continue; let xy = null; try { xy = placeXY(s, nm.length === 1 ? nm + '县' : nm) || placeXY(s, nm + '县'); } catch (_) { } if (xy && !narNames.includes(nm)) narNames.push(nm.length === 1 ? nm + '县' : nm); }
   for (const a of arr(rc)) { if (!a || !/办成/.test(String(a.state || a[2] || '')) ) continue; let tx = String(a.text || a.what || a[1] || ''); if (!TAKE_VERB.test(tx)) continue; if (saidNames.length && /逐县|各县|诸县|一县一县|几县|五县|四县|三县/.test(tx + String(said || ''))) tx += '。收' + saidNames.join('、') + '县';
     if (narNames.length && /几个|诸县|各县|以东|以西|以南|以北|没人管|无主/.test(tx + String(said || ''))) tx += '。收' + narNames.join('、') + '县';
     for (const seg of tx.split(/[，。；]/)) { if (!/县|城|郡/.test(seg)) continue;
-      for (let nm of seg.split(/、|和|及/)) { nm = nm.replace(/^.*?(?:东进|西进|南下|北上|进|到|往|把|取|收|占|据|拿下)/, '').replace(/(?:县寺|县城|的县寺).*$/, '').replace(/(县|城)$/, '').trim(); if (nm.length < 1 || nm.length > 3 || /[一二三四五六七八九十百千\d]|人|兵/.test(nm)) continue;
-        const full = nm.length === 1 ? nm + '县' : nm; let i = nar.indexOf(nm), ok = false; while (i >= 0 && !ok) { if (TAKE_OK.test(nar.slice(i, i + 160))) ok = true; i = nar.indexOf(nm, i + nm.length); }
+      for (let nm of seg.split(/、|和|及/)) { nm = nm.replace(/^.*?(?:东进|西进|南下|北上|进|到|往|把|取|收|占|据|拿下)/, '').replace(/(?:县寺|县城|的县寺).*$/, '').replace(/(县|城)$/, '').trim(); if (nm.length < 1 || nm.length > 3 || /[一二三四五六七八九十百千\d]|人|兵/.test(nm) || /^[的了是在把被给向从和与及之其这那]/.test(nm)) continue;
+        const full = nm.length === 1 ? nm + '县' : nm; let i = nar.indexOf(nm), ok = false; while (i >= 0 && !ok) { if (TAKE_OK.test(nar.slice(i, i + 160).split('\n')[0])) ok = true; i = nar.indexOf(nm, i + nm.length); }
         if (!ok) continue; if (arr(s.territory).some(t => t && geoStem(String(t.place || '')) === geoStem(full))) continue;
         { let xy = null; try { xy = placeXY(s, full) || placeXY(s, nm + '县'); } catch (_) { } if (!xy && !new RegExp(nm + '(?:县|城)').test(nar + tx) && !/县$/.test(full)) continue; if (/^(?:粮|营|兵|仓|县|城|道|关|路|地|田)$/.test(nm)) continue; }   /* 「逐县收粮」拆出来的「粮县」「营县」（严象七十一回）不是县 */
         s.territory = arr(s.territory).concat([{ place: full + (/县$/.test(full) ? '' : '县'), ruler: me, loyalty: 40, note: '照号令收来', src: '照号令' }]); out.push(full); } } }
@@ -19412,6 +19419,7 @@ function draftFaults(s, said, text, span) {
     if (lab) { let hi = 0, back = null; for (const m of nar.matchAll(new RegExp(lab[1] + '([元一二三四五六七八九十]{1,3})年', 'g'))) { const n = m[1] === '元' ? 1 : zhNum(m[1]); if (!n) continue; if (n < hi && !/^[^。]{0,6}(?:时|那年|那时|以前|之前|旧事|往事)/.test(nar.slice(m.index + m[0].length, m.index + m[0].length + 8))) back = [hi, n]; hi = Math.max(hi, n); }
       if (back) out.push(`时间倒回去了：前面已经写到${lab[1]}${back[0]}年，后面又写${lab[1]}${back[1]}年的事——照先后顺序写，最后一段停在最晚的日子`); } }
   { const ew = eventYearWrong(s, text, said); if (ew.length) out.push(`史事的年份写错了：${ew.join('；')}——照史书的年月写，该在哪一年就写在哪一年，前后的事跟着挪`); }
+  { const kr = kinNameReuse(s, text); if (kr.length) out.push(`新出场的人跟主角的亲人重了名：${kr.join('、')}——换一个名字`); }
   { const da = deadActing(s, text); if (da.length) out.push(`史书上已经死了的人还在行事：${da.join('、')}——照史书他已不在，改写成他的旧部、余众或接替他的人`); }
   { const sn = staleNews(s, text); if (sn.length) out.push(`把早过去的事当刚传来的消息：${sn.join('；')}——消息照这时已经发生的写`); }
   { const fl = futureLeak(s, text, said); if (fl.length) out.push(`把还没发生的事写成已经发生了：${fl.join('；')}——这一年还没到，删掉或改成传闻、筹划`); }
