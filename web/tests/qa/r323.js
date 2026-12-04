@@ -296,6 +296,17 @@ const path = require('path');
       const ok1 = '转过年初平二年，关东的兵散了。\n\n初平三年四月，长安传来消息：董卓入朝，为吕布所杀。';
       if (draftFaults(s, said, ok1, '').some(x => /史事的年份写错了/.test(x))) bad.push('年份写对了也被拦');
       s.clock = C0; }
+    // 正文借进来的粮没进随军粮（严象七十一至七十五回：月月断粮，士气归零、起疫、哗变）
+    { const F0 = s.forces, P0 = s.protagonist, T0 = s.turn, ID0 = ID_MEMO; s.protagonist = { ...P0, name: '严象' }; ID_MEMO = null;
+      s.forces = [{ name: '降众一曲', leader: '严象', owner: '你', troops: 2400, grain: 0 }];
+      if (typeof syncOwnGrain !== 'function') bad.push('正文借进来的粮不记进随军粮（没有入粮结算）');
+      else { syncOwnGrain(s, '王闳与两个坞主低声议了一阵。王闳转回来：「将军，某家借粟四百石。李家借三百石。」\n\n五县一县一县借了粮，共借粟两千二百石，运到槐里入了仓。');
+        if (N0(s.forces[0].grain) !== 2900) bad.push('借粟四百、三百、两千二百石，随军粮应是 2900，实是 ' + s.forces[0].grain);
+        s.turn += 1; syncOwnGrain(s, '池阳借的九百石粟，运到槐里，路上损耗了些。营中减食，每人一月吃一石。秋后要还四百石。');
+        if (N0(s.forces[0].grain) !== 2900) bad.push('提旧账、每月吃、要还的粮也被记成收进来：' + s.forces[0].grain);
+        s.turn += 1; syncOwnGrain(s, '冯则叫人送来秋粮三成，共一千二百石。');
+        if (N0(s.forces[0].grain) !== 4100) bad.push('郡府送来一千二百石没记进：' + s.forces[0].grain); }
+      s.forces = F0; s.protagonist = P0; s.turn = T0; ID_MEMO = ID0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);

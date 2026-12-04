@@ -1807,7 +1807,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261204225747';
+const BUILD = '20261204230246';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -9551,6 +9551,20 @@ function syncOwnTroops(s, reply) {
   const done = v => { f.prevT = { turn: s.turn, n: N0(f.troops) }; return v; };
   if (n == null || n < o * 0.3 || n > o * 5 || Math.abs(n - o) < Math.max(5, o * 0.1)) return done(null);
   f.troops = String(n); f.troops0 = Math.max(N0(f.troops0) || 0, n); return done(`${f.name}照正文改为${n}人（原${o}）`);
+}
+/** 严象七十一至七十五回：正文借粟两千二百石、坞主借九百石、郡府交来三成秋粮，账上随军粮一直是 0，程序月月判「军中断粮」，士气掉到 0、起疫、逃散、哗变——
+ *  正文里收进来的粮（借、运来、交来、拨来、收得、入仓）记进主角兵马的随军粮；同一个数六回之内只记一次（回头提旧账不重复记） */
+const GRAIN_IN = /借了?|借给|借来|运到|运来|运进|送来|送到|交来|交了|缴来|缴了|解来|拨来|拨给|收得|收了|收进|收上来|分得|分到|入仓|入了仓|入营|进仓|凑了|凑出|募得|捐了|捐出|献了|献粮/;
+function syncOwnGrain(s, reply) {
+  const mine = arr(s && s.forces).filter(f => myForce(s, f) && N0(f.troops) > 0); if (!mine.length) return null;
+  const f = mine.slice().sort((a, b) => N0(b.troops) - N0(a.troops))[0], g0 = N0(f.grain) || 0;
+  if (f.prevG && f.prevG.turn < s.turn && g0 > N0(f.prevG.n) + 50) { f.prevG = { turn: s.turn, n: g0 }; return null; }   // 账房这一回已经加过
+  const seen = arr(s.grainSeen).filter(x => x && s.turn - x.turn <= 6); let A = 0; const got = [];
+  for (const sen of String(reply || '').split(/[。！？\n；]/)) {
+    if (!GRAIN_IN.test(sen) || /还给|还清|归还|偿还|还了|欠|吃了|吃掉|耗了|损耗了?[0-9零〇一二两三四五六七八九十百千]|够支|够吃|若|要是|如果|倘|不借|不肯|没借|借不|只够|每月|一月|每人|一人|发了|发给|散给|赈|给百姓|还要|还差|缺|借的|收的|运的|前番|上回|先前|去年|那回|当初/.test(sen)) continue;
+    for (const m of sen.matchAll(/([0-9零〇一二两三四五六七八九十百千万]{1,8})(余|多)?(?:石|斛)/g)) { const v = zhNum(m[1]); if (!v || v < 20 || v > 200000) continue; if (seen.some(x => x.n === v) || got.includes(v)) continue; got.push(v); A += v; } }
+  f.prevG = { turn: s.turn, n: g0 + A }; if (!A) return null;
+  f.grain = String(g0 + A); s.grainSeen = seen.concat(got.map(n => ({ turn: s.turn, n }))).slice(-30); return `${f.name}随军粮照正文收进${A}石（原${g0}石）`;
 }
 /** 严象第50回：「带一千人东进郿县、武功、雍县，收县寺……自称行右扶风事」办成了，正文三县都开仓交粮，地盘账一条没有，身份还是受任的官——
  *  号令里要收、占、取、据哪几个县，行动单判办成、正文写到那个县认了（交粮、开城、开仓、归附），程序记进地盘 */
@@ -21009,7 +21023,7 @@ function applyReply(s, d, said) {
   if (play) { const lf = ledForce(s, said, extra.acts); if (lf) extra.ledForce = lf.name; }
   if (play) { const tl = takeLand(s, extra.acts, d.reply, said); if (tl.length) extra.tookLand = tl; }
   if (play && kinFetched(s, said, extra.acts, d.reply)) extra.kinWithMe = true;
-  if (play) { const st = syncOwnTroops(s, d.reply); if (st) extra.ownTroops = st; }
+  if (play) { const st = syncOwnTroops(s, d.reply); if (st) extra.ownTroops = st; } if (play) { const sg = syncOwnGrain(s, d.reply); if (sg) extra.ownGrain = sg; }
   // 兵马、地盘这一回的增减：记进账目，并摆到正文下面（不用翻册子也看得见）
   if (play) {
     const mv = [];
