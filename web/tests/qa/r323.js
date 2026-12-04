@@ -238,6 +238,8 @@ const path = require('path');
       { const s2 = Object.assign({}, s, { clock: { y: 196, m: 1, d: 20 }, offices: [] }); if (!titleAddr(s2, '冯翊先开口：「将军，钟司隶这话，是应了，还是推了？」').length) bad.push('196年叫钟繇钟司隶没拦'); if (titleAddr(s2, '赵司徒遣人来，荀侍中回书').length) bad.push('赵温这年正是司徒，也被拦'); }
       { const s3 = Object.assign({}, s, { clock: { y: 196, m: 5, d: 1 }, offices: [{ post: '北地太守', place: '北地郡', name: '傅燮', src: '史书', basis: '傅燮任汉阳太守在灵帝末；北地郡光和六年无载，虚拟' }, { post: '广汉太守', place: '广汉郡', name: '张任', src: '史书', basis: '广汉郡光和六年无载；张任为汉末刘璋将' }, { post: '陈仓主簿', place: '陈仓', name: '刘干', src: '拟', basis: '无史料可查，按县主簿例拟名刘干（幽州人），到任一年余。' }] }); officeSweep(s3);
         const left = s3.offices.map(o => o.name).join(); if (/傅燮|张任/.test(left)) bad.push('官位表自认虚拟的真人还留着：' + left); if (!/刘干/.test(left)) bad.push('拟名的小吏被误删'); }
+      { const s4 = Object.assign({}, s, { clock: { y: 196, m: 6, d: 1 }, offices: [{ post: '议郎（后坐事免，本年复为议郎）', place: '洛阳', name: '曹操', src: '史料', since: '183' }, { post: '折冲校尉？不确；以公族子弟居', place: '洛阳', name: '袁术', src: '史料', since: '196' }, { post: '司徒', place: '许', name: '赵温', src: '史料', since: '195' }] }); officeSweep(s4);
+        const left = s4.offices.map(o => o.name).join(); if (/曹操|袁术/.test(left)) bad.push('十几年前的史料官、拿不准的官名还挂着：' + left); if (!/赵温/.test(left)) bad.push('这一年在任的史料官被误删'); }
     // ㊹ 成稿里还留着几年后的史事：删那一句（严象第49回：初平四年腊月写李傕郭汜又相攻）
     { const C0 = s.clock; s.clock = { y: 193, m: 7, d: 5, h: 8, yearLabel: '初平四年' }; const said = '就这么一直过到兴平元年春天';
       const tx = '十一月，营中兵练到一千八百余。十二月，长安传来消息：李傕、郭汜又相攻，城中大乱，天子东迁之意甚急。驿书到陈仓，字句含糊。\n\n转过年来，营门口来了一个人。';
