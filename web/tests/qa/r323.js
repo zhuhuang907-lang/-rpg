@@ -126,6 +126,12 @@ const path = require('path');
       syncOwnTroops(s, '到四月中，京兆、扶风两处来投的乡里子弟，连原有的凑到五百人，每人一身冬衣。'); if (N0(s.forces[0].troops) !== 500) bad.push('正文写凑到五百人，账上没改：' + s.forces[0].troops);
       syncOwnTroops(s, '城里有守军三千人，满城都是人。'); if (N0(s.forces[0].troops) !== 500) bad.push('别人的兵数被当成自家的');
       s.forces = F0; s.protagonist = P0; ID_MEMO = ID0; }
+    // ㉒ 「一直过到中平三年秋天」「到年底」：正文停在一夜要打回（严象五十回）
+    { const C0 = s.clock; s.clock = { y: 185, m: 11, d: 6, h: 20, yearLabel: '中平二年' };
+      const k = aheadSeason(s, '一直过到中平三年秋天，这期间的事都写出来'), k0 = dayIdx({ y: 186, m: 7, d: 1 }) - dayIdx(s.clock); if (k !== k0) bad.push('「到中平三年秋天」没算对：' + k + ' 应 ' + k0);
+      if (aheadSeason(s, '一直过到明年开春') !== dayIdx({ y: 186, m: 1, d: 1 }) - dayIdx(s.clock)) bad.push('「到明年开春」没算对');
+      if (!draftFaults(s, '守着父亲，一直过到中平三年秋天', '你跪在榻前，握住父亲的手。入夜，营东那边忽然起了动静。', '').some(x => /一直过到/.test(x))) bad.push('说过到中平三年秋，正文停在一夜，没拦');
+      s.clock = C0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
