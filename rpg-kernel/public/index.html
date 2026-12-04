@@ -1807,7 +1807,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261204080128';
+const BUILD = '20261204083048';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -7490,9 +7490,19 @@ function fateCheck(s, who, what) {
   s.fateSaved = s.fateSaved || {}; s.fateSaved[who] = { y: s.clock.y, why: one(what, 40) }; return true;
 }
 /** 名字撞了别朝的名人（刘继元三十回：北汉的代州防御使起名「郭守敬」，郭守敬是元朝人）：名臣包里有这个名字、却不是这一年前后在世的 */
-function famousElsewhere(n, y) { n = String(n || '').trim(); if (n.length < 2 || y == null) return null; if (figByName(n, y)) return null;
-  for (const R of FIGLIB) for (const f of arr(R && R.people)) if (f.n === n && ((f.d != null && y > f.d + 30) || (f.b != null && y < f.b - 10))) return f;
-  for (const h of HIST) for (const f of arr(h && h.figures)) if (f && f.name === n) { const b = num(f.born), d = num(f.died); if ((d != null && y > d + 30) || (b != null && y < b - 10)) return { n, b, d }; }   // 史料表里的人（郭守敬在元那一段）
+function famousElsewhere(n, y) { n = String(n || '').trim(); if (n.length < 2 || y == null) return null;
+  const L = []; for (const R of FIGLIB) for (const f of arr(R && R.people)) if (f.n === n) L.push({ n, b: f.b, d: f.d });
+  for (const h of HIST) for (const f of arr(h && h.figures)) if (f && f.name === n) L.push({ n, b: num(f.born), d: num(f.died) });
+  const known = L.filter(f => f.b != null || f.d != null); if (!known.length) return null;
+  if (known.some(f => (f.b == null || f.b <= y) && (f.d == null || f.d >= y))) return null;   // 有一位同名的这一年在世：不算撞
+  return known.find(f => (f.d != null && f.d < y) || (f.b != null && f.b > y - 12)) || null; }   // 都已死了（李固 147 卒，183 年当国相）或还没长大（严象五十回）
+/** 真人此刻的官职、所在：名臣包里有年表的，拟给他的官对不上年表就不认（严象五十回：皇甫嵩 183 年是北地太守，局里成了长安县尉；董卓成了京兆虎牙都尉） */
+function postClash(n, post, place, y) { const f = figByName(n, y); if (!f || y == null) return null;
+  const pair = (a, b) => { a = String(a || '').replace(/[（(].*$/, ''); b = String(b || ''); if (!a || !b) return false; if (a.includes(b) || b.includes(a)) return true; for (let i = 0; i < a.length - 1; i++) if (b.includes(a.slice(i, i + 2))) return true; return false; };
+  const po = arr(f.po).filter(r => r && r[1] != null && r[1] <= y && (r[2] == null ? r[1] : r[2]) >= y);
+  if (po.length) { if (po.some(r => pair(r[0], post) || pair(post, r[0]))) return null; return `${n}这一年是${po.map(r => r[0]).join('、')}`; }
+  const w = arr(f.w).filter(r => r && r[0] != null && r[0] <= y && (r[1] == null ? r[0] : r[1]) >= y && r[2]);
+  if (w.length && place) { if (w.some(r => String(r[2]).split(/[、，,]/).some(pl => pair(pl, place) || pair(place, pl)))) return null; return `${n}这一年在${w.map(r => r[2]).join('、')}`; }
   return null; }
 function eraClash(s, text) { const y = s && s.clock && s.clock.y; if (y == null) return []; const out = new Set(), t = String(text || '');
   for (const k of Object.keys(s.people || {}).concat(arr(s.offices).map(o => o && o.name))) { if (!k || k.length < 2 || out.has(k) || (s.protagonist && k === s.protagonist.name) || !t.includes(k)) continue; const f = famousElsewhere(k, y); if (f) out.add(`${k}（${f.b != null ? f.b : '?'}—${f.d != null ? f.d : '?'}）`); }
@@ -8081,17 +8091,20 @@ function lastStoryDay(s, text) { const c0 = s.clock; if (!c0 || c0.y == null) re
   const t = String(text || '').replace(/「[^」]*」|“[^”]*”|『[^』]*』/g, m => '　'.repeat(m.length)), D = '一二三四五六七八九';
   const zh = w => { if (!w) return 0; if (w === '十') return 10; if (w.length === 1) return D.indexOf(w) + 1; if (w[0] === '十') return 10 + D.indexOf(w[1]) + 1; return (D.indexOf(w[0]) + 1) * 10 + (w[2] ? D.indexOf(w[2]) + 1 : 0); };
   const mon = { 正: 1, 腊: 12, 冬: 11, 十一: 11, 十二: 12 };
-  const re = /(次年|来年|明年|翌年|开春后?|转过年)?[^。]{0,3}?(?:(正|腊|冬|十一|十二|[一二三四五六七八九十])月)?(?:(初|十|廿|二十|三十)([一二三四五六七八九十]?)[日号]?|([一二三四五六七八九十])[日号])/g;
-  let m, y = c0.y, mo = c0.m, last = null;
-  while ((m = re.exec(t))) { const pre = t.slice(Math.max(0, m.index - 6), m.index + (m[1] ? m[1].length : 0));
+  const re = /(次年|来年|明年|翌年|开春后?|转过年)?[^。]{0,3}?(?:(正|腊|冬|十一|十二|[一二三四五六七八九十])月(?:(初|十|廿|二十|三十)([一二三四五六七八九十]?)[日号]?|(底|末|尾|中旬|下旬|上旬|中|里|间|初))|(初|十|廿|二十|三十)([一二三四五六七八九十]?)([日号]?))/g;
+  const POS = { 底: 29, 末: 29, 尾: 29, 下旬: 25, 中旬: 15, 中: 15, 里: 5, 间: 5, 上旬: 5, 初: 1 };
+  let m, y = c0.y, mo = c0.m, last = null, seenMon = false;
+  while ((m = re.exec(t))) { const end = m.index + m[0].length, pre = t.slice(Math.max(0, m.index - 6), m.index + (m[1] ? m[1].length : 0));
     if (/去岁|去年|前年|昨岁|上年|旧年|往年|那年|当年|早年|先帝|先前|昔年|上回|上次|定于|定在|约定|约在|限|期以|期在|等到|待到|赶在|改在|拟于|准于|至迟/.test(pre)) continue;   // 约定的日子（「定于三月初四行刑」）不是时间走到了
-    if (/^[^。，；]{0,3}(?:前|以前|之前|为期|为限|动身|启程|行刑|问斩|再议|再报|交齐|到齐)/.test(t.slice(m.index + m[0].length, m.index + m[0].length + 8))) continue;
-    if (!m[2] && m[5]) continue;   // 「三日」这样只写数的不当日子（「三日后」）
-    if (!m[2] && !m[3]) continue;
-    if (/[后内里间来]/.test(t[m.index + m[0].length] || '') && !m[2]) continue;
-    let ny = y, nm = mo; if (m[2]) { nm = mon[m[2]] || zh(m[2]); if (!nm || nm > 12) continue; if (m[1] || nm < mo - 2) ny = y + 1; }
-    const dd = m[3] ? (m[3] === '初' ? zh(m[4] || '一') : m[3] === '十' ? (m[4] ? 10 + zh(m[4]) : 10) : /廿|二十/.test(m[3]) ? 20 + zh(m[4] || '') : 30) : 1;
-    if (!dd || dd > 30) continue; y = ny; mo = nm; last = { y, m: nm, d: dd, at: m.index + m[0].length }; }
+    if (/^[^。，；]{0,3}(?:前|以前|之前|为期|为限|动身|启程|行刑|问斩|再议|再报|交齐|到齐)/.test(t.slice(end, end + 8))) continue;
+    let ny = y, nm = mo, dd;
+    if (m[2]) { nm = mon[m[2]] || zh(m[2]); if (!nm || nm > 12) continue; if (m[1] || nm < mo - 2) ny = y + 1; seenMon = true;
+      dd = m[5] ? POS[m[5]] : m[3] === '初' ? zh(m[4] || '一') : m[3] === '十' ? (m[4] ? 10 + zh(m[4]) : 10) : /廿|二十/.test(m[3]) ? 20 + zh(m[4] || '') : 30; }
+    else {   // 只写日子的：「十一月」的「十一」、「第十一日」「十余日」都不是日子（严象五十回）；没写过月份时只认「初九」「廿二」
+      if (t[end] === '月' || /[第余过了走行又再这那每头隔]$/.test(t.slice(Math.max(0, m.index - 1), m.index)) || /^[余多来后内]/.test(t.slice(end, end + 1))) continue;
+      const strong = /^(?:初|廿|二十|三十)/.test(m[6] || ''); if (!strong && !(m[8] && seenMon)) continue;
+      dd = m[6] === '初' ? zh(m[7] || '一') : m[6] === '十' ? (m[7] ? 10 + zh(m[7]) : 10) : /廿|二十/.test(m[6]) ? 20 + zh(m[7] || '') : 30; }
+    if (!dd || dd > 30) continue; y = ny; mo = nm; last = { y, m: nm, d: dd, at: end }; }
   if (!last) return null;
   if (/此后|转眼|一晃|数月|几个月|半年|过了[^。]{0,4}[月年]|光阴/.test(t.slice(last.at))) return null;
   const k = dayIdx({ y: last.y, m: last.m, d: last.d }) - dayIdx(c0); return k >= 0 && k <= 400 ? k : null; }
@@ -17033,7 +17046,7 @@ function countyWrong(s, name, place) { const y = s && s.clock && s.clock.y; cons
   const ex = Math.min(...L.map(e => num(e.exam) || 9999)); if (y < ex) return true;   // 还没考中就做了官
   const P = L.filter(e => { const c = cyCounty(e.place); return c.length >= 2 && String(place || '').includes(c); }); return P.length > 0 && !P.some(e => e.from <= y && y <= (e.to || e.from)); }
 function countySeed(s) { const L = countyNow(s); if (!L.length) return; const seen = new Set(arr(s.offices).map(o => o.name + '|' + o.post));
-  const add = L.filter(e => !seen.has(e.name + '|' + e.post)).map(e => ({ post: e.post, place: e.place, name: e.name, since: String(e.from), until: '', src: e.ap ? '推算' : '史料', trust: true }));   /* R-308：任期表上写「约」「待核」的不盖史料章（人照表坐上，标推算） */
+  const add = L.filter(e => !seen.has(e.name + '|' + e.post)).map(e => ({ post: e.post, place: e.place, name: e.name, since: String(e.from), until: '', src: e.ap ? '推算' : '史料', trust: true, data: true }));   /* R-308：任期表上写「约」「待核」的不盖史料章（人照表坐上，标推算） */
   if (add.length) mergeOffices(s, add); }
 function mergeOffices(s, list, src0) {
   s.offices = arr(s.offices);
@@ -17043,7 +17056,8 @@ function mergeOffices(s, list, src0) {
     const name = one(String(x.name || '').replace(/[（(][^）)]*[）)]?/g, ''), 10).replace(/某|佚名|名佚|不详|无考|失考|^\?+$/g, '').trim(); if (name.length < 2) continue;
     x = { ...x, post: String(x.post).replace(/[（(](?:一作|又作|或作|亦作|一说|或云|疑)[^）)]*(?:[）)]|$)/g, '').trim() }; if (!x.post) continue;   // 「枢密副使（一作宣徽使）」只留本名，不把考异注带进官位（刘继元三十回）
     if (s.protagonist && name === s.protagonist.name && isRuler(s)) continue;   // 主角已经即位：不再挂太原府尹这类旧职
-    if (!/史料|史书|确/.test(x.src || '') && famousElsewhere(name, s.clock && s.clock.y)) continue;   // 拟的名字撞了别朝名人（郭守敬当北汉代州防御使）：不认
+    if (!x.data && famousElsewhere(name, s.clock && s.clock.y)) { noteErr('官位表里的人这一年不在世', name + ' ' + x.post); continue; }   // 撞了别朝名人（郭守敬当北汉代州防御使）、这一年早死了的（李固 147 卒当 183 年的国相）：不认
+    if (!x.data) { const pc = postClash(name, x.post, x.place, s.clock && s.clock.y); if (pc) { noteErr('官位表对不上真人年表', `${name}任${x.post}——${pc}`); continue; } }
     if (!x.trust && countyWrong(s, name, x.place)) continue;   // R-304 任期表上的真人不在任上的年份，不认（江盈科万历二十年才中进士，十八年写成在吴县理政）
     const o = { post: one(x.post, 16), rank: one(x.rank, 24), superior: one(x.superior, 24), place: one(x.place, 16), name, since: one(x.since, 10), until: one(x.until, 10), src: /史料|史书|确/.test(x.src || '') ? (x.trust === true || offVerified(s, name) ? '史料' : '推断') : /推/.test(x.src || '') ? '推断' : src0 || '拟', basis: one(x.basis, 60), note: one(x.note, 40), at: s.turn };
     const same = s.offices.filter(e => geoStem(e.place) === geoStem(o.place) && e.post === o.post && ofNow(s, e));
@@ -20515,7 +20529,7 @@ function applyReply(s, d, said) {
     // 不满一天的钟点：每回至少过一个时辰；过了半夜就算下一天
     const hrs = Math.max(0, Math.min(23, Number(d.elapsedHours) || 0));
     if (s.clock.h == null) s.clock.h = 8;
-    const sh = storyHour(rep2.slice(-400));
+    const sh = storyHour(rep2.slice(-400)) ?? storyHour(rep2);   // 末尾没写时辰，往前找正文最后写到的那个
     if (days) s.clock.h = sh != null ? sh : 8;   // 过了几天：照正文最后写到的时辰，没写就是那天早上（原来夹在 7–20 之间，到了戌时就一直停在戌时）
     else if (sh != null && sh !== s.clock.h) { if (sh < s.clock.h && s.clock.h - sh > 6) days = 1; s.clock.h = sh; }   // 正文写到天明、入夜：钟点照正文；写到第二天早上就过一天
     else { const h2 = s.clock.h + Math.max(2, Math.round(hrs)); if (h2 >= 24) days = Math.floor(h2 / 24); s.clock.h = h2 % 24; }

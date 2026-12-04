@@ -45,12 +45,18 @@ const path = require('path');
     if (lastStoryDay(s, '十一月十二，宋军到了城南。十一月廿八，雪下了一夜。') !== 25) bad.push('正文最后写到十一月廿八，钟没照它走');
     if (lastStoryDay(s, '诏下：定于三月初四行刑。十一月初五，雪停了。') !== 2) bad.push('「定于三月初四行刑」被当成时间走到了三月');
     if (storyHour('一直坐到天明。') !== 6) bad.push('正文写到天明，钟点不跟');
+    { const s3 = { clock: { y: 183, m: 4, d: 10 } };   // 严象五十回：「第十一日」「十余日」不是十一号；「十一月末」的十一不是日子；「腊月里」这样只写月的也认
+      if (lastStoryDay(s3, '此后十余日，三人北上。第七日过野王县。第十一日出了陉道。') != null) bad.push('「第十一日」被当成十一号');
+      const k = lastStoryDay(s3, '八月里，小方又领了两个人。十一月末，有人敲门。腊月里，你把细册誊清。'); if (!(k > 200)) bad.push('正文写到腊月，钟只认到第 ' + k + ' 天'); }
     { const s2 = s; s2.clock = { y: 968, m: 11, d: 3, h: 20 }; applyReply(s2, { elapsedDays: 120, ledger: [], reply: '十一月十二，宋军到了城南。十一月廿八清晨，雪停了，你登上城楼。' }, '一直到年底，照常守城'); if (!(s2.clock.m === 11 && s2.clock.d === 28)) bad.push(`正文写到十一月廿八，抬头成了 ${s2.clock.m} 月 ${s2.clock.d} 日`); if (s2.clock.h !== 6) bad.push('正文写到清晨，抬头时辰是 ' + s2.clock.h); }
     // ⑥ 下诏不挂没有下文
     const A = ['下诏：太原府及诸州今冬田租减三成', '遣郑珙使辽，请明春出兵', '编天雄军三千']; for (const w of A) { const x = actNew(s, { type: '令', what: w, state: '在办' }); x.turn = s.turn; x.touched = s.turn; }
     s.turn += 4; applyActs(s, {}); for (const w of A) if ((arr(s.acts).find(x => x.what === w) || {}).state === '没有下文') bad.push(`「${w}」挂成没有下文`);
     // ⑦ 名字、官位
     if (!famousElsewhere('郭守敬', 968)) bad.push('968 年的人叫郭守敬（元朝人），没认出撞名');
+    if (!famousElsewhere('李固', 183)) bad.push('李固 147 年已死，183 年还能当国相');
+    if (!postClash('皇甫嵩', '长安县尉', '长安', 183)) bad.push('皇甫嵩 183 年是北地太守，局里成了长安县尉没拦');
+    if (postClash('皇甫嵩', '北地太守', '北地', 183)) bad.push('皇甫嵩照年表任北地太守被错拦');
     mergeOffices(s, [{ post: '代州防御使', place: '代州', name: '郭守敬', src: '拟' }, { post: '枢密副使（一作宣徽使）', place: '太原府', name: '郑珙', src: '史料' }, { post: '太原府尹', place: '太原府', name: '刘继元', src: '史料' }]);
     if (arr(s.offices).some(o => o.name === '郭守敬')) bad.push('拟的郭守敬进了官位表');
     if (arr(s.offices).some(o => /一作/.test(o.post))) bad.push('官名里带「一作」考异注');
