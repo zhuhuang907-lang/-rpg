@@ -75,6 +75,12 @@ const path = require('path');
       const mb = mainlineBeat(S2, '过了年，照旧登记道众，一直到二月', null); if (mb && /黄巾|三十六方/.test(mb.text) && /前兆/.test(mb.phase) && !/砸下来/.test(mb.phase)) bad.push('玩家说过到二月，黄巾起事只叫写前兆：' + mb.phase.slice(0, 40));
       if (futureLeak(S2, '二月里，巨鹿张角三十六方同日起事，平乡亭的道众都裹了黄巾。', '过了年，一直到二月').length) bad.push('玩家要过到二月，写二月的黄巾起事被当成提前写未来'); 
       try { const lb = eraLabel(S2, 184); } catch (_) { } S2.clock = { y: 184, m: 2, d: 25 }; if (/中平/.test(eraLabel(S2, 184))) bad.push('184 年二月就叫中平（十二月才改元）'); }
+    // ⑫ 本地本月的大事材料叫写发生，正文说还没到（严象五十回）
+    { const s4 = s; s4.mainNow = { key: 'x', loc: true, upcoming: false, text: '184年2月：黄巾起义仍以张角三十六方同日起事', phase: '就在这个月：这一回写它发生、消息传来，落到主角身上' };
+      if (!draftFaults(s4, '等起事', '张方说：「起事的事，日子还没到，渠帅没有明令下来。」', '').some(x => /大事没写它发生/.test(x))) bad.push('本月本地的黄巾起事写成「日子还没到」，交稿检查没拦');
+      if (draftFaults(s4, '等起事', '二月初五夜里，张角三十六方同日起事，平乡亭的道众裹了黄巾，烧了亭舍。', '').some(x => /大事没写它发生/.test(x))) bad.push('写了起事还被当成没写'); s4.mainNow = null; }
+    // ⑬ 出门在外的人不替家里付吃穿（严象五十回：游学冀州，月月替长安一家三口付钱，父亲饿病）
+    { s.household = [{ relation: '父', name: '严彦', age: 48 }, { relation: '母', name: '严素云', age: 45 }]; s.at = '冀州巨鹿郡平乡县'; if (hhFeeds(s) !== 1) bad.push('出门在外，还在替家里几口人付吃穿'); s.at = ''; if (hhFeeds(s) !== 3) bad.push('在家时没照全家算'); s.household = []; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);

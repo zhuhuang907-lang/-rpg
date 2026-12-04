@@ -1807,7 +1807,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261204091215';
+const BUILD = '20261204091521';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -16079,7 +16079,9 @@ const hhOf = s => (s.hh2 = s.hh2 || { debt: [], lease: 0, hunger: 0, log: [] });
 const hhMouths = s => 1 + arr(s.household).filter(m => m && !m.dead).length;
 const hhHands = s => 1 + arr(s.household).filter(m => m && !m.dead && (num(m.age) == null || (num(m.age) >= 14 && num(m.age) <= 60)) && !/妻|妾|母|女|婢/.test(m.relation || '')).length;
 function hhNote(s, t) { const H = hhOf(s); H.log = arr(H.log).concat([{ when: timeText(s.clock), t }]).slice(-14); return lifeNote(s, '家计', t); }
-function hhNeed(s) { const E = econOf(s); if (!E || !E.rice || !E.wage) return null; const n = hhMouths(s); return Math.round((n * 0.25 * E.rice + n * E.wage * 3) * 100) / 100; }   // 一口一月吃米约二斗五升（大人一日一升、孩子少些），柴盐衣着约三天工钱（原来九斗米加两天工钱，一家五口一月要吃掉四石多米）
+/** 这个月主角的现钱要养几口：出门在外（游学、投军、行商），只养自己一口——家里人靠家里的田产过（严象五十回：二十岁的儿子游学在冀州，月月替长安一家三口付吃穿，钱扣光，「父亲饿病了」） */
+const hhFeeds = s => { const at = String((s && s.at) || ''), home = String((s && s.place && s.place.full) || ''); const away = !!at && !/家|家中|家里|老宅|宅/.test(at) && !(home && (home.includes(at) || geoStem(at) === geoStem(home))); return away && !arr(s.household).some(m => m && !m.dead && m.withMe) ? 1 : hhMouths(s); };
+function hhNeed(s, n0) { const E = econOf(s); if (!E || !E.rice || !E.wage) return null; const n = n0 != null ? n0 : hhMouths(s), v = n * 0.25 * E.rice + n * E.wage * 3; return /^文$/.test(String((s.money || {}).unit || '')) ? Math.round(v) : Math.round(v * 100) / 100; }   // 一口一月吃米约二斗五升（大人一日一升、孩子少些），柴盐衣着约三天工钱（原来九斗米加两天工钱，一家五口一月要吃掉四石多米）
 /** 不算小户人家的（商人、官、将）欠的私债也按月滚息（小户的在 hhMonthly 里算）；R-289 考卷：借质库三十贯「按月还息」每月不扣 */
 function debtMonthly(s) { if (isCommoner(s) && econOf(s)) return [];   /* 小户人家行情推好了由 hhMonthly 算息 */ const H = hhOf(s), ym = Math.floor(ymOf(s.clock)), u = (s.money || {}).unit || ''; if (!arr(H.debt).length || H.dYM === ym) return []; H.dYM = ym;
   const L = H.debt.filter(d => (d.ym == null || d.ym < ym)); if (!L.length) return []; for (const d of L) d.amt = Math.round(d.amt * (1 + (d.rate || 0.03)) * 100) / 100;   /* 借进来的当月不算息 */
@@ -16087,7 +16089,8 @@ function debtMonthly(s) { if (isCommoner(s) && econOf(s)) return [];   /* 小户
 function hhMonthly(s) { if (!isCommoner(s)) return []; const H = hhOf(s), E = econOf(s), ym = Math.floor(ymOf(s.clock)), m = s.clock.m || 1, out = [], u = (s.money || {}).unit || ''; if (!E || H.ym === ym) return []; if (!H.began) { H.began = 1; if (H.ym == null) { H.ym = ym; return []; } } H.ym = ym;   // 开局那个月的吃穿开局时已经算在家底里：从下个月起才按月扣（长考卷：开局五两，第三回问个价就扣光）
   /* R-293 真玩：家业账月结已经扣了口粮、房租、盐菜（四百四十文），这里又另扣一家吃穿三千九百多文——同一笔开销扣两回，月月挨饿、父亲饿病。家业账里有吃用开销的，就不另扣；现钱见底才算挨饿 */
   const estFood = arr((s.estate || {}).expense).some(e => e && /口粮|吃|米|粮|食|伙食|饭/.test(String(e.item || '')));
-  const need = estFood ? ((N0(s.money && s.money.cash) || 0) > 0 ? 0 : arr(s.estate.expense).reduce((a, e) => a + (N0(e && e.amount) || 0), 0)) : hhNeed(s); if (need != null) { const cash = N0(s.money && s.money.cash) || 0; if (cash >= need) { cashAdd(s, -need); H.hunger = 0; } else { cashAdd(s, -cash); H.hunger = (H.hunger || 0) + 1; out.push(`一家${hhMouths(s)}口这个月吃穿要${fmtN(need, u)}，钱不够，挨了饿`); if (H.hunger >= 2) { const sick = arr(s.household).find(x => x && !x.dead && !x.sick); if (sick) { sick.sick = true; out.push(`${sick.relation || ''}${sick.name}饿病了`); } } } }
+  const feeds = hhFeeds(s), alone = feeds === 1 && hhMouths(s) > 1;
+  const need = estFood && !alone ? ((N0(s.money && s.money.cash) || 0) > 0 ? 0 : arr(s.estate.expense).reduce((a, e) => a + (N0(e && e.amount) || 0), 0)) : hhNeed(s, feeds); if (need != null) { const cash = N0(s.money && s.money.cash) || 0; if (cash >= need) { cashAdd(s, -need); H.hunger = 0; } else { cashAdd(s, -cash); H.hunger = (H.hunger || 0) + 1; out.push(alone ? `这个月自己吃穿要${fmtN(need, u)}，钱不够，挨了饿` : `一家${feeds}口这个月吃穿要${fmtN(need, u)}，钱不够，挨了饿`); if (H.hunger >= 2 && !alone) { const sick = arr(s.household).find(x => x && !x.dead && !x.sick); if (sick) { sick.sick = true; out.push(`${sick.relation || ''}${sick.name}饿病了`); } } } }
   if (H.lease && (m === 9 || m === 10) && H.harvestY !== s.clock.y) { H.harvestY = s.clock.y; const zai = num(((s.gov || {}).stats || {})['灾情']) ?? 20, yr = Math.max(0.3, 1 - Math.max(0, zai - 20) / 100), g = Math.round(H.lease * (E.yield || 0) * (E.rice || 0) * (1 - (E.rentRate || 0.5)) * yr * 100) / 100; cashAdd(s, g); out.push(`佃的${H.lease}亩收了秋，交了租，到手约${fmtN(g, u)}${yr < 1 ? '（年景不好）' : ''}`); }
   H.debt = arr(H.debt).filter(d => d && d.from !== '挪借');   // 旧存档里程序编的债主（见上回写）作废
   for (const d of arr(H.debt)) { d.amt = Math.round(d.amt * (1 + (d.rate || 0.03)) * 100) / 100; }
@@ -18190,7 +18193,7 @@ function mainlineBeat(s, said, span) {
     : best.dm > 0 ? `还没发生（约${days}天后${e.d ? '，' + (e.m || '') + '月' + e.d + '日' : ''}）：这一回写它的前兆——风声、调动、筹备、物价人心的变化、知情人的举动；书中人只能看到这些，不知道结局`
     : best.dm === 0 ? (e.d && (s.clock.d || 1) < e.d ? `就在本月${e.d}日：这一回写临近那一天的紧张；玩家这一步跨过那一天，就写它砸下来` : '就在这个月：这一回写它发生、消息传来，落到主角身上')
     : (hk === 1 ? '已经发生，此地眼下只有风闻（说法走了样、真假难辨）：' : '刚刚发生过，') + '这一回写它的余波——消息怎样传到这里、走了样；朝局、军情、市面、人心怎样跟着变；跟主角有关的人怎样各自应对';
-  return { key: best.key, days: best.dm >= 0 ? days : 0, upcoming: (best.dm > 0 && !arrives) || (best.dm === 0 && e.d && (s.clock.d || 1) < e.d), text: `${when}：${e.text}${e.status && e.status !== '照史' ? '（本局：' + e.status + '）' : ''}`, phase };
+  return { key: best.key, loc: !!best.loc, days: best.dm >= 0 ? days : 0, upcoming: (best.dm > 0 && !arrives) || (best.dm === 0 && e.d && (s.clock.d || 1) < e.d), text: `${when}：${e.text}${e.status && e.status !== '照史' ? '（本局：' + e.status + '）' : ''}`, phase };
 }
 /** 大事深挖：这一回的历史主线那件大事，联网查它的经过、人物、兵力、诏令、时人反应、波及哪里，整理成细节卡（每件大事每个阶段查一次） */
 const phaseOf = mb => /还没发生/.test(mb.phase) ? '前兆' : /余波/.test(mb.phase) ? '余波' : '发生';
@@ -19147,6 +19150,8 @@ function draftFaults(s, said, text, span) {
   const en = (String(text).match(/[A-Za-z]{4,}/g) || []).filter(w => !/^(DeepSeek)$/i.test(w));
   if (en.length >= 2) out.push(`正文里夹了英文（${en.slice(0, 3).join('、')}）：全程用中文`);
   for (const name of bannedTopics(s, said)) { const re = BORING.find(x => x[0] === name)[1]; if (countIn(text, re) >= 1) out.push(`又写了「${name}」这类题材：这一回不许写，换成别的事`); }
+  { const mb = s.mainNow; if (mb && mb.loc && !mb.upcoming && /写它发生|砸下来/.test(mb.phase || '')) { const core = String(mb.text || '').replace(/^[^：]*：/, '').split(/[，。；（(]/)[0], G = new Set(); for (let i = 0; i < core.length - 1; i++) G.add(core.slice(i, i + 2)); let hit = 0; for (const g of G) if (String(text).includes(g)) hit++; const deny = /(日子|时候)还没到|还没(有)?(明令|起事|动手)|尚未(起事|举事)/.test(String(text));
+      if (hit < 3 || deny) out.push(`这个月本地的大事没写它发生：「${one(core, 30)}」——照史书写它砸下来、落到主角身上，不许写成还没到`); } }   /* 严象五十回：184 年二月在巨鹿，材料写明「就在这个月：写它发生」，正文却说「起事日子还没到」 */
   { const fl = futureLeak(s, text, said); if (fl.length) out.push(`把还没发生的事写成已经发生了：${fl.join('；')}——这一年还没到，删掉或改成传闻、筹划`); }
   { const sv = String(said || ''); if (REPORT_RE.test(sv) && !AFTER_RE.test(sv)) { const miss = reportItems(sv).filter(it => { const k = it.replace(/情形|虚实|动静|消息|如何|怎样/g, ''); return k.length >= 2 && !String(text).includes(k.slice(0, 2)); }); if (miss.length) out.push(`玩家要报的没报：${miss.join('、')}——让知情的人当面逐项报，有数报实数，查不到就说查不到`); } }
   { const eb = endingBan(s, said), ek = endKinds(text).filter(k => eb.includes(k)); if (ek.length) out.push(`结尾又用了「${ek.join('、')}」的路数（最近几回反复用）：结尾换一种，停在这一步的结果或一个人的反应上`); }
