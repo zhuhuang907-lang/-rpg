@@ -169,6 +169,12 @@ const path = require('path');
       const k2 = lastStoryDay(s, '九月，董卓废了少帝。\n\n初平元年春，董卓迁都长安。'), k3 = dayIdx({ y: 190, m: 1, d: 1 }) - dayIdx(s.clock); if (k2 !== k3) bad.push('「初平元年春」抬头没换：' + k2 + ' 应 ' + k3);
       if (!draftFaults(s, '一直过到初平元年冬天', '入了冬，洛阳的消息一阵紧似一阵。过了半月，县寺来人了。\n\n腊月里，长安来人。', '').some(x => /一直过到/.test(x))) bad.push('要过到初平元年冬，正文停在腊月，因「过了半月」被放过');
       s.clock = C0; }
+    // ㉙ 乱世里带着自家一千多兵的守将，被参两个月后不悄悄革职（严象五十回）
+    { const C0 = s.clock, P0 = s.protagonist, CA = s.career, F0 = s.forces, I0 = s.impeach, ID0 = ID_MEMO, O0 = s.off;
+      s.clock = { y: 190, m: 3, d: 1, h: 8, yearLabel: '初平元年' }; s.protagonist = { ...P0, name: '严象', role: '军司马' }; ID_MEMO = null; s.career = { office: '军司马', post: '守陈仓道' };
+      s.forces = [{ name: '降众一曲', leader: '严象', owner: '你', troops: 1200 }]; s.impeach = { by: '御史', charge: '结党营私', ym: Math.floor(ymOf(s.clock)) - 3 }; if (s.off) s.off.ym = null;
+      const L = offMonthly(s); if (!s.career.office || /罢官/.test(s.protagonist.role)) bad.push('乱世里带一千二百兵的守将被参就悄悄革了职：' + L.join('；'));
+      s.clock = C0; s.protagonist = P0; s.career = CA; s.forces = F0; s.impeach = I0; ID_MEMO = ID0; s.off = O0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
