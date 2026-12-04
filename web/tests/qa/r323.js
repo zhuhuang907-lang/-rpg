@@ -157,6 +157,12 @@ const path = require('path');
       if (!/约(2|3)年|约3[0-9]个月/.test(jumpBlock(s, '', said))) bad.push('写戏没收到「日子往前走约三年」：' + jumpBlock(s, '', said).slice(0, 40));
       if (!draftFaults(s, said, '白叔宝具了结。周孝扶着帐柱说了一番话。', '').some(x => /一直过到/.test(x))) bad.push('三年的日子写成一天，没拦');
       s.clock = C0; }
+    // ㉗ 「中平四年秋……转过年来，中平五年秋……到了冬月」：抬头到中平五年冬月（严象五十回）
+    { const C0 = s.clock; s.clock = { y: 186, m: 1, d: 30, h: 14, yearLabel: '中平三年' };
+      const k = lastStoryDay(s, '开春，赵平沿城墙挖壕。\n\n中平四年秋，董卓处来了文书。\n\n转过年来，中平五年秋，西边风声一日紧似一日。\n\n到了冬月，陈仓道上的烽燧白日里就点起了烟。'), k0 = dayIdx({ y: 188, m: 11, d: 1 }) - dayIdx(s.clock);
+      if (k !== k0) bad.push('中平五年冬月没算对：' + k + ' 应 ' + k0);
+      s.clock = C0; }
+    if (!/「皇甫将军已受命」/.test(stutterFix(s, '麴义接了一句：「皇皇甫将军已受命」。'))) bad.push('复姓叠字「皇皇甫」没收回');
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
