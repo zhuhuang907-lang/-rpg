@@ -198,6 +198,10 @@ const path = require('path');
       if (!quoteFaults('我对他说：「把粮先运过来，钱后面再算。」', '你说：「我们明日就拔营东去，粮不要了。」')) bad.push('真改了原话没拦');
       const C0 = s.clock; s.clock = { y: 193, m: 6, d: 5, h: 8, yearLabel: '初平四年' }; const fl = futureLeak(s, '六月末，长安传来消息：袁术在淮南杀了扬州刺史陈温，占了寿春。', '写信给张鲁');
       if (fl.some(x => /称帝|僭号/.test(x))) bad.push('袁术据寿春被当成四年后称帝：' + fl.join('；')); s.clock = C0; }
+    // ㊲ 「营中兵练到一千八百余」照改自家兵数（严象第49回：账上还是一千一百九十五）
+    { const F0 = s.forces, P0 = s.protagonist; s.protagonist = { ...P0, name: '严象' }; s.forces = [{ name: '降众一曲', leader: '严象', owner: '你', troops: '1195' }];
+      syncOwnTroops(s, '营中马二十余匹，不够分。\n\n十一月，营中兵练到一千八百余，骑射的能上马放箭的，不过百来人。'); if (String(s.forces[0].troops) !== '1800') bad.push('营中兵练到一千八百，账上是 ' + s.forces[0].troops);
+      s.forces = F0; s.protagonist = P0; }
     // ㉞ 要过好几个月：收尾几句不许再叫「时间只推进到这一步做完」「停在压力最紧的那一刻」「写完这件事就停」（严象第48回停在开头一个月）
     { const C0 = s.clock; s.clock = { y: 193, m: 6, d: 5, h: 8, yearLabel: '初平四年' }; const said = '写信给张鲁。就这么一直过到兴平元年春天。';
       const t = jumpFix(s, said, IRON_TAIL + '\n【字数】正文六百到一千字，不超出；写完这件事就停（要交账的）') + jumpFix(s, said, '照这一折写成一场戏，停在压力最紧的那一刻。');
