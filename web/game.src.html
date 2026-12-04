@@ -8324,6 +8324,21 @@ const COND_RE = /若|如果|一旦|倘|要是|如若|假如|到.{0,6}(?:还|仍)
 function condBlock(s) { const L = arr(s.acts).filter(x => x && /令/.test(x.type || '') && COND_RE.test(String(x.what || '')) && !/办成|驳回|搁下/.test(x.state || '') && (s.turn - (x.turn || 0)) < 20).slice(-5);
   return L.length ? '【玩家已经下过的条件令（条件一到就照办，写出照办的经过和结果；不许再派人来请示「要不要照办」「何时动手」）】' + L.map(x => `第${x.turn}回：${one(x.what, 60)}`).join('；') + '\n' : ''; }
 /** 玩家下令自己领一拨人（「新附那一曲二百人，加周什长二十三人，我带出城」），号令办成了、账上却没有他统带的兵：程序照号令立一支，主角统带（严象五十回：带着两百多人投官军，抬头兵马一直是零） */
+/** 家眷接到了身边（严象五十回：腊月爹娘坐牛车到了营里，开春又写「长安来的急书，老夫人问宅子保不保」）：记下家里人跟着主角，往后家里的事当面写，不再从原籍来信 */
+const KIN_W = '家眷|家小|老小|爹娘|父母|双亲|老母|老父|妻儿|妻小|妻子|家里人|一家|全家|母亲|父亲|你娘|你爹|老太爷|老夫人';
+const FETCH_KIN = new RegExp('(?:接|迎|搬|送)[^。；]{0,10}?(?:' + KIN_W + ')[^。；]{0,10}?(?:来|到|过来|进)');
+const KIN_ARRIVE = new RegExp('(?:' + KIN_W + ')[^。！？「」]{0,24}?(?:到了|下了车|下车|进了?营|进了?城|到营|接来了|接到了|安顿下来)');
+function kinWith(s) { return arr(s && s.household).filter(m => m && !m.dead && m.withMe && m.name !== (s.protagonist || {}).name); }
+function kinFetched(s, said, rc, reply) {
+  if (!s || !s.protagonist || !arr(s.household).some(m => m && !m.dead && m.name !== s.protagonist.name)) return false;
+  const ordered = FETCH_KIN.test(String(said || '')) && arr(rc).some(r => r && /办成/.test(r.state || '') && /接|迎|搬|送/.test(r.what || '') && new RegExp(KIN_W).test(r.what || ''));
+  const arrived = KIN_ARRIVE.test(String(reply || '').replace(/「[^」]*」/g, ''));
+  if (!ordered && !arrived) return false;
+  const at = s.at || geoCenter(s) || '身边'; let n = 0;
+  for (const m of arr(s.household)) if (m && !m.dead && m.name !== s.protagonist.name && !m.withMe) { m.withMe = at; m.away = false; n++; }
+  return n > 0;
+}
+const kinWithBlock = s => { const L = kinWith(s); return L.length ? `【家眷在身边】${L.slice(0, 6).map(m => (m.relation || '') + m.name).join('、')}已经接到主角身边（${one(L[0].withMe, 20)}），不在原籍：家里人的事当面写（就在帐里、屋里），不许写从原籍来信、托人捎话、驿使带话报家里人的事。\n` : ''; };
 const LED_VERB = /(?:我|自己|亲自)(?:来)?(?:带|领|率|统|管)|归我|跟我|随我|收编|编进|编入|交给我|交我|拨给我|拨我/;
 function ledForce(s, said, rc) {
   const w = String(said || ''); if (!s || !s.protagonist || !LED_VERB.test(w)) return null;
@@ -17598,6 +17613,7 @@ function directorBlock(s, said) {
   const sb0 = sentBlock(s), sb = (sb0 ? sb0 + '\n' : '') + reportBlock(s, said) + condBlock(s);
   return heatBlock(s) + '\n' + timeBlock(s) + (ab ? ab + '\n' : '') + (fp ? fp + '\n' : '') + (sb ? sb + '\n' : '') + (mb ? `【这一回的历史主线（程序据史料挑的；玩家做的事是正戏，这条主线是他身处的历史：是背景，顺得进去就在此地带一笔，不为它造事；到了日子写它砸下来）】\n${mb.text}\n${mb.phase}。牵涉的真人照史料写真名真事；他们多半远在别处、与主角无涉，只以消息传到，不拉到主角跟前。\n` : '')
     + (eventDetailBlock(s) ? eventDetailBlock(s) + '\n' : '') + newsBlock(s)
+    + kinWithBlock(s)
     + (endingBan(s, said).length ? `【结尾不许再用的路数（最近几回反复用了）】${endingBan(s, said).join('、')}——这一回结尾换一种：停在玩家这一步的结果上、停在一个人的反应上、停在一个摆在眼前的局面上都行，不要又拿人来求见、来报信收尾。\n` : '') + droppedBlock(s, said)
     + (ban.length ? `【这一回不许再写的题材（最近写得太多了）】${ban.join('、')}——一个字都不要提，换别的事。\n` : '')
     + (familyQuiet(s) ? `【家里】已经好几回没写家里了：这一回让家里人（${arr(s.household).filter(m => !m.dead && !m.away).slice(0, 4).map(m => m.relation + m.name + (m.alias ? '（称' + m.alias + '）' : '')).join('、')}）露一面：可以只是此刻的样子和心思，也可以是有件事找到主角面前（要钱、要个说法、闯了祸、病了、跟人起了争执）——看这一回顺什么写，不固定；主角在外面办事，就以口信、书信的样子到他面前，或者这回不写家里。\n` : '')
@@ -18068,6 +18084,7 @@ function draftFaults(s, said, text, span) {
       if (!(ld != null && ld >= want * 0.6) && !/此后|转眼|一晃|光阴|数月|几个月|月余|过了[^。]{0,4}(月|旬)|到了[^。]{0,3}(正|腊|冬|十一|十二|[一二三四五六七八九十])月/.test(nar)) out.push(`玩家说要一直过到约${want}天后，正文停在了开头的一两天：把这段日子写完——中间要紧的几件事各写一段、其余一笔带过，写到他说的那个时候为止，不许停在半路的悬念上`); } }   /* 严象五十回：「此后整编道众，一直到四月」，正文停在伏击前夜 */
   { const fl = futureLeak(s, text, said); if (fl.length) out.push(`把还没发生的事写成已经发生了：${fl.join('；')}——这一年还没到，删掉或改成传闻、筹划`); }
   { const sv = String(said || ''); if (REPORT_RE.test(sv) && !AFTER_RE.test(sv)) { const miss = reportItems(sv).filter(it => { const k = it.replace(/情形|虚实|动静|消息|如何|怎样/g, ''); return k.length >= 2 && !String(text).includes(k.slice(0, 2)); }); if (miss.length) out.push(`玩家要报的没报：${miss.join('、')}——让知情的人当面逐项报，有数报实数，查不到就说查不到`); } }
+  if (kinWith(s).length && /(?:长安|原籍|老家|家乡|乡里|家里|郡府|驿使|驿骑)[^。！？]{0,14}?(?:来的|捎来|寄来|转来|带来|托人)?[^。！？]{0,6}?(?:急书|家书|书信|木牍|一封信|来信)|托人写的(?:书|信)/.test(String(text || ''))) out.push(`家里人（${kinWith(s).slice(0, 3).map(m => (m.relation || '') + m.name).join('、')}）已经接到主角身边了，正文却写原籍来信、托人捎话报家里的事：家里人的事改成当面写，或者删掉这段`);   /* 严象五十回 */
   { const eb = endingBan(s, said), ek = endKinds(text).filter(k => eb.includes(k)); if (ek.length) out.push(`结尾又用了「${ek.join('、')}」的路数（最近几回反复用）：结尾换一种，停在这一步的结果或一个人的反应上`); }
   { const L = arr(s.dropped).filter(x => (s.turn || 0) - x.turn < 10), sd = String(said || ''); const hit = []; for (const x of L) for (const n of x.names) if (!sd.includes(n) && new RegExp(n + '.{0,12}(求见|递状|喊冤|翻案|跪|托人|带话|要见)|(求见|递状|喊冤|翻案)[^。]{0,12}' + n).test(text)) hit.push(n); if (hit.length) out.push(`玩家已说到此为止的旁枝又找上门了（${[...new Set(hit)].join('、')}）：删掉，玩家自己再提才写`); }
   // AI 腔：套话一多就打回（每千字超过两处，或一共四处以上）
@@ -19660,6 +19677,7 @@ function applyReply(s, d, said) {
   const keepMarch = x => { const nm = x.name || x.leader, c = arr(s.campaigns).find(c => c.force === nm && /待发|行军|围城/.test(c.state)); if (!c) return x; const y = { ...x }; delete y.at; delete y.status; return y; };
   if (Array.isArray(d.forces) && d.forces.length) s.forces = mergeRows(s.forces, rows(d.forces, 20).map(x => forceAlias(s, x)).map(keepLead).map(keepMen).map(keepMarch).map(x => ({ ...x, src: 'AI记账', name: x.name || x.leader, ...(N0(x.troops) != null ? { troops: String(Math.max(0, Math.round(N0(x.troops)))) } : {}) })), 'name', 30); forcesDedupe(s);
   if (play) { const lf = ledForce(s, said, extra.acts); if (lf) extra.ledForce = lf.name; }
+  if (play && kinFetched(s, said, extra.acts, d.reply)) extra.kinWithMe = true;
   // 兵马、地盘这一回的增减：记进账目，并摆到正文下面（不用翻册子也看得见）
   if (play) {
     const mv = [];

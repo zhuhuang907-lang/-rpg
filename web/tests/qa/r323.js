@@ -109,6 +109,17 @@ const path = require('path');
       if (k1 !== k0) bad.push('段首「十月，」没认：' + k1 + ' 应 ' + k0);
       if (lastStoryDay(s, '他说十月，再议。') != null) bad.push('句中「十月，」被当成日子');
       s.clock = C0; }
+    // ⑳ 家眷接到身边后又写原籍来信（严象五十回）
+    { const H0 = s.household, P0 = s.protagonist, A0 = s.at; s.protagonist = { ...P0, name: '严象' }; s.at = '冀州钜鹿郡下曲阳县';
+      s.household = [{ relation: '父', name: '严彦', age: 50 }, { relation: '母', name: '严素云', age: 46 }];
+      if (kinFetched(s, '我带兵去打下曲阳', [{ type: '令', what: '打下曲阳', state: '办成' }], '城破了。')) bad.push('没接家眷也记成接来了');
+      if (!kinFetched(s, '派周孝带十人去长安接我爹娘来营', [{ type: '令', what: '派周孝去长安接爹娘', state: '办成' }], '周孝领了过所走了。')) bad.push('接爹娘的令办成了没记家眷在身边');
+      if (hhFeeds(s) !== hhMouths(s)) bad.push('家眷在身边，还只养主角一个');
+      if (!draftFaults(s, '整训本部', '开春，军司马掀帘进来：「长安来的急书，严司马家里的。」他把木牍递过来。', '').some(x => /接到主角身边/.test(x))) bad.push('家眷在身边还写长安来信，交稿检查没拦');
+      if (draftFaults(s, '整训本部', '帐里，母亲把药碗端到父亲跟前。', '').some(x => /接到主角身边/.test(x))) bad.push('当面写家里人也被拦');
+      s.household = [{ relation: '父', name: '严彦', age: 50 }];
+      if (!kinFetched(s, '整训本部', [], '腊月里，营门口来了一队牛车。父亲半卧在车斗里，到了营里，咳了一阵。')) bad.push('正文写爹到了营里，没记家眷在身边');
+      s.household = H0; s.protagonist = P0; s.at = A0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);
