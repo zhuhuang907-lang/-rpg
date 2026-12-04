@@ -175,6 +175,20 @@ const path = require('path');
       s.forces = [{ name: '降众一曲', leader: '严象', owner: '你', troops: 1200 }]; s.impeach = { by: '御史', charge: '结党营私', ym: Math.floor(ymOf(s.clock)) - 3 }; if (s.off) s.off.ym = null;
       const L = offMonthly(s); if (!s.career.office || /罢官/.test(s.protagonist.role)) bad.push('乱世里带一千二百兵的守将被参就悄悄革了职：' + L.join('；'));
       s.clock = C0; s.protagonist = P0; s.career = CA; s.forces = F0; s.impeach = I0; ID_MEMO = ID0; s.off = O0; }
+    // ㉚ 「冯宽听你说完，慢条斯理：「……」」是别人答话，不当主角编的台词删（严象五十回）
+    { const x = '冯家坞上，冯宽听你说完，慢条斯理：「我冯家与明廷同族。明廷若应，我应。」'; if (stripOwnLines('我去冯家坞说合', x) !== x) bad.push('别人听完答的话被当成主角的台词删了：' + stripOwnLines('我去冯家坞说合', x)); }
+    // ㉛ 没准的升官整段删，不留后半截（严象五十回）
+    { const P0 = s.protagonist; s.protagonist = { ...P0, name: '严象' };
+      const tx = '营里粮紧，你照旧守着散关的卡，赵安按月送账来。\n\n过了半月，长安来了诏书，授你为校尉，守陈仓道如故。诏书末尾附一句相国府的札付：兵籍粮饷自筹。周孝把诏书捧回营里，念了一遍。\n\n入冬，坏钱的风声到了陈仓，市上粟价一日涨一回，营里人心浮动。';
+      const r = stripFacts(s, '守陈仓，屯田练兵', tx, null); if (r.cut.length && /札付|捧回营里/.test(r.text)) bad.push('升官那句删了，后半截「诏书末尾……」还挂着：' + r.text);
+      s.protagonist = P0; }
+    // ㉜ 要过的日子里的大事写错了年份（严象五十回：董卓初平三年被诛，写成初平二年）
+    { const C0 = s.clock, H0 = s.place; s.clock = { y: 190, m: 10, d: 1, h: 8, yearLabel: '初平元年' };
+      const said = '一直过到初平三年夏天', bad1 = '腊月里，营里粮只够三日。\n\n转过年初平二年，关东的兵散了。四月里，长安传来消息：董卓入朝，为吕布所杀，王允录尚书事。';
+      if (!draftFaults(s, said, bad1, '').some(x => /史事的年份写错了/.test(x))) bad.push('董卓之死写在初平二年，没拦：' + JSON.stringify(eventYearWrong(s, bad1, said)));
+      const ok1 = '转过年初平二年，关东的兵散了。\n\n初平三年四月，长安传来消息：董卓入朝，为吕布所杀。';
+      if (draftFaults(s, said, ok1, '').some(x => /史事的年份写错了/.test(x))) bad.push('年份写对了也被拦');
+      s.clock = C0; }
     // ⑨ 漏字
     const cl = cleanStory('九月初二天明）你起身更衣。三司说道是公家的钱，不记进现钱。');
     if (/天明）|不记进现钱/.test(cl)) bad.push('正文开头半截括号、账房话没删：' + cl);

@@ -6753,6 +6753,19 @@ function histEvents(s, fromYM, toYM) {
   return out.sort((a, b) => evYM(a) - evYM(b));
 }
 /** 正文把几年后才发生的史事写成已经发生（刘继元三十回：968 年九月写「潘美下了贺州」，史书在 970 年）：事主和地点挨在一起出现、前头不是「若」「恐」这类假设的 */
+/** 玩家要过的日子里到的大事，正文写了，可落在错的年份上（严象五十回：董卓初平三年四月被诛，正文写成「转过年初平二年……四月里，董卓为吕布所杀」） */
+function eventYearWrong(s, text, said) { const out = [], t = String(text || '').replace(/「[^」]*」/g, m => '　'.repeat(m.length)), c0 = s && s.clock; if (!c0 || c0.y == null) return out;
+  let ahead = 0; try { ahead = Math.max(monthDayAhead(s, String(said || ''), true) || 0, aheadSeason(s, said) || 0); } catch (_) { }
+  if (ahead < 60) return out; const now = ymOf(c0); let L = []; try { L = histEvents(s, now, now + Math.ceil(ahead / 29.5)); } catch (_) { return out; }
+  const lab = String(c0.yearLabel || '').match(/^(.+?)[元一二三四五六七八九十]+年/), ERA = lab ? lab[1] : null;
+  const marks = []; for (const m of t.matchAll(/([\u4e00-\u9fa5]{2})([元一二三四五六七八九十]{1,3})年/g)) { const y = eraYearNum(c0, m[1], m[2]); if (y != null && y >= c0.y - 1 && y <= c0.y + 6) marks.push({ at: m.index, y }); }
+  if (!marks.length) return out;
+  for (const e of L) { if (e.y == null || e.y <= c0.y) continue; const who = arr(e.who).filter(n => n && n.length >= 2); const core = String(e.text || ''); const G = []; for (let i = 0; i < core.length - 1; i++) if (!/[，、；：。]/.test(core.slice(i, i + 2))) G.push(core.slice(i, i + 2));
+    for (const n of who) { let i = t.indexOf(n); while (i >= 0) { const win = t.slice(Math.max(0, i - 30), i + 30); const hit = G.filter(g => win.includes(g)).length;
+        if (hit >= 3) { const mk = marks.filter(k => k.at < i).pop(); if (mk && mk.y !== e.y) out.push(`「${one(core, 24)}」是${e.y}年${e.m ? e.m + '月' : ''}的事，正文写在了${mk.y}年`); i = -1; break; }
+        i = t.indexOf(n, i + n.length); } if (out.length) break; }
+    if (out.length >= 2) break; }
+  return out; }
 function futureLeak(s, text, said) { const now = ymOf(s.clock), t = String(text || ''), sd = String(said || ''), out = [];
   let ahead = 0; try { ahead = Math.max(Math.round((spanAsked(null, sd) || 0) * 30.5), monthDayAhead(s, sd, true) || 0); } catch (_) { }   // 玩家这一步要过的日子里会到的事，写它发生不算提前
   let L = []; try { L = histEvents(s, now + 1 + Math.ceil(ahead / 29.5), now + 60); } catch (_) { return out; }
@@ -8539,7 +8552,8 @@ ${text}`;
 /** 重写了还在的：把那一句删掉。删多了（剩不到六成）就不删，留给账闸把关 */
 function stripFacts(s, said, text, ruling) {
   const hits = factClaims(s, said, text, ruling); if (!hits.length) return { text, cut: [] };
-  let t = String(text); for (const h of hits) t = t.split(h.sent).join('');
+  let t = String(text); for (const h of hits) { const P = t.split('\n').find(p => p.includes(h.sent));   /* 删的那句是一段的头一句（「过了半月，长安来了诏书……授严象校尉」），这一段后面都在说这件事：整段删，不留「诏书末尾附一句……」的半截（严象五十回） */
+    if (h.kind === 'gain' && P && P.trim().startsWith(h.sent.trim())) t = t.split(P).join(''); else t = t.split(h.sent).join(''); }
   t = t.replace(/\n{3,}/g, '\n\n').trim();
   if (t.length < String(text).length * 0.6 || t.length < 40) return { text, cut: [] };
   return { text: t, cut: hits };
@@ -18057,8 +18071,8 @@ function stripOwnLines(said, text) {
   const S0 = String(said || '').replace(/[\s，,。；;：:、「」“”"！!？?]/g, ''); if (!text) return text; let cut = 0;
   /* R-280：「庄门先不关，」你说，「……」——主角的话被「你说」劈成两截，原来只删后半截、前半截挂在那里。先把两截并成一句再判 */
   const orig = text; text = String(text).replace(/「([^」]{1,80})[，,]」\s*你([^「」。！？\n]{0,4}?)(说|道)[，,：:]?\s*「([^」]{1,400})」/g, (all, a1, mid, v, a2) => `你${mid}${v}：「${a1}，${a2}」`);
-  const t = String(text).replace(/([^。！？\n」]*?)你[^「」。！？\n，：:]{0,5}?(?:说|道|答|应|问|回|喊|叫|嚷|吼|开口|吩咐)[^「。\n]{0,8}[：:]?\s*「([^」]{2,400})」([。！？]?)/g, (all, pre, q) => {
-    if (/(朝|向|对|冲|跟|和|与|给|替|叫|问|见|望|看|瞧|拉|扯|拦|请|劝|拜|教|让|领|带|随|陪|迎|喊住|叫住)\s*$/.test(pre || '')) return all;   /* R-280：「他翻身上马，朝你喊道」是别人对主角说话，原来当成主角的台词删了半句，剩「朝  岳云」 */
+  const t = String(text).replace(/([^。！？\n」]*?)你[^「」。！？\n，：:]{0,5}?(?:说|道|答|应|问|回|喊|叫|嚷|吼|开口|吩咐)([^「。\n]{0,8})[：:]?\s*「([^」]{2,400})」([。！？]?)/g, (all, pre, mid, q) => {
+    if (/(朝|向|对|冲|跟|和|与|给|替|叫|问|见|望|看|瞧|拉|扯|拦|请|劝|拜|教|让|领|带|随|陪|迎|喊住|叫住|听|等|待|候)\s*$/.test(pre || '') || /^(完|罢|毕|过|了这|了那)/.test(mid || '')) return all;   /* 「冯宽听你说完，慢条斯理：「……」」是别人听完了答话（严象五十回：冯宽这句整句被删，剩「冯家坞上。」） */   /* R-280：「他翻身上马，朝你喊道」是别人对主角说话，原来当成主角的台词删了半句，剩「朝  岳云」 */
     const Q = q.replace(/[\s，,。；;：:、！!？?]/g, ''); if (!Q) return all; let hit = 0; for (const ch of Q) if (S0.includes(ch)) hit++;
     const nums = q.match(/[零〇一二两三四五六七八九十百千万\d]{2,}/g) || [], badNum = nums.some(x => /[十百千万\d]/.test(x) && !String(said || '').includes(x));   /* 主角台词里改了玩家说的数目（三万写成一万五千） */
     if (hit / Q.length >= 0.6 && !badNum) return all; cut++; const P = String(pre || '').replace(/[，,]\s*$/, ''); if (P.trim().length <= 4) return ''; return /[，,]/.test(P) || !/[\u4e00-\u9fa5]$/.test(P) ? P.replace(/[，,][^，,]*$/, '') + '。' : ''; });   // 删到上一个逗号为止，不留半截
@@ -18132,6 +18146,7 @@ function draftFaults(s, said, text, span) {
   { const lab = String((s.clock || {}).yearLabel || '').match(/^(.+?)[元一二三四五六七八九十]+年/), nar = String(text || '').replace(/「[^」]*」|“[^”]*”/g, '');   /* 严象五十回：先写「到中平四年秋」，下一段又回到「中平三年正月，营里起了疫」，抬头跟着倒回去 */
     if (lab) { let hi = 0, back = null; for (const m of nar.matchAll(new RegExp(lab[1] + '([元一二三四五六七八九十]{1,3})年', 'g'))) { const n = m[1] === '元' ? 1 : zhNum(m[1]); if (!n) continue; if (n < hi && !/^[^。]{0,6}(?:时|那年|那时|以前|之前|旧事|往事)/.test(nar.slice(m.index + m[0].length, m.index + m[0].length + 8))) back = [hi, n]; hi = Math.max(hi, n); }
       if (back) out.push(`时间倒回去了：前面已经写到${lab[1]}${back[0]}年，后面又写${lab[1]}${back[1]}年的事——照先后顺序写，最后一段停在最晚的日子`); } }
+  { const ew = eventYearWrong(s, text, said); if (ew.length) out.push(`史事的年份写错了：${ew.join('；')}——照史书的年月写，该在哪一年就写在哪一年，前后的事跟着挪`); }
   { const fl = futureLeak(s, text, said); if (fl.length) out.push(`把还没发生的事写成已经发生了：${fl.join('；')}——这一年还没到，删掉或改成传闻、筹划`); }
   { const sv = String(said || ''); if (REPORT_RE.test(sv) && !AFTER_RE.test(sv)) { const miss = reportItems(sv).filter(it => { const k = it.replace(/情形|虚实|动静|消息|如何|怎样/g, ''); return k.length >= 2 && !String(text).includes(k.slice(0, 2)); }); if (miss.length) out.push(`玩家要报的没报：${miss.join('、')}——让知情的人当面逐项报，有数报实数，查不到就说查不到`); } }
   if (kinWith(s).length && /(?:长安|原籍|老家|家乡|乡里|家里|郡府|驿使|驿骑)[^。！？]{0,14}?(?:来的|捎来|寄来|转来|带来|托人)?[^。！？]{0,6}?(?:急书|家书|书信|木牍|一封信|来信)|托人写的(?:书|信)/.test(String(text || ''))) out.push(`家里人（${kinWith(s).slice(0, 3).map(m => (m.relation || '') + m.name).join('、')}）已经接到主角身边了，正文却写原籍来信、托人捎话报家里的事：家里人的事改成当面写，或者删掉这段`);   /* 严象五十回 */
