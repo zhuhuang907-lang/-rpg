@@ -252,6 +252,8 @@ const path = require('path');
         const s8 = Object.assign({}, s7, { forces: [{ name: '降众一曲', owner: '严象', leader: '严象', troops: '2306', status: '驻守', prevT: { turn: 62, n: 2206 } }] }); syncOwnTroops(s8, '青壮四十余，编进营里。降了六十余，编进营里。'); if (s8.forces[0].troops !== '2306') bad.push('账房已加过又重复加：' + s8.forces[0].troops); }
       { const s9 = Object.assign({}, s, { clock: { y: 196, m: 11, d: 5, h: 6, yearLabel: '建安元年' } }); const v = lastStoryDay(s9, '十一月十五，母亲挑了日子。婚期定在开春二月。\n\n十一月二十，你回槐里。\n\n十二月廿三，陈仓来人。');
         if (!(v > 40 && v < 60)) bad.push('「婚期定在开春」当成过了年，钟跳了一年：' + v); const v2 = lastStoryDay(s9, '十二月里雪大。\n\n到了开春，营里又下地。'); if (!(v2 > 50)) bad.push('「到了开春」不再走钟：' + v2); }
+      { const s10 = Object.assign({}, s, { clock: { y: 197, m: 2, d: 3, h: 8, yearLabel: '建安二年' } }); const a = aheadSeason(s10, '然后一直过到三月底，各县春耕，屯田的兵全下地。'); if (a > 0) bad.push('「过到三月底」当成过到年底：' + a);
+        if (staleNews(s10, '上表的事，不报李傕——长安那边自己都顾不上了，我们直接报许县。').length) bad.push('主角自己说的话当成旧消息'); }
     // ㊹ 成稿里还留着几年后的史事：删那一句（严象第49回：初平四年腊月写李傕郭汜又相攻）
     { const C0 = s.clock; s.clock = { y: 193, m: 7, d: 5, h: 8, yearLabel: '初平四年' }; const said = '就这么一直过到兴平元年春天';
       const tx = '十一月，营中兵练到一千八百余。十二月，长安传来消息：李傕、郭汜又相攻，城中大乱，天子东迁之意甚急。驿书到陈仓，字句含糊。\n\n转过年来，营门口来了一个人。';
