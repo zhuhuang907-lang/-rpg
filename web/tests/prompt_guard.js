@@ -307,8 +307,8 @@ const checks = [
   ['核不上大员腾位：宁缺毋滥写出缺进日志（R-203）', /核不出真人，位子空着待查/.test(src) && /needReal = true; vac/.test(src)],
   ['主角落位：seatSelf 照 career.office（含太守→知府异称）进树，你的位子卡上司同僚辖地（R-204）', /function seatSelf/.test(src) && /office\.replace\(\/太守\/g, '知府'\)/.test(src) && /你的位子/.test(src) && /function seatSelfLine/.test(src)],
   ['人名门禁：带标点的不是人名不收；朝堂全表 ✓核 徽标（R-205）', /带标点的不是人名/.test(src) && /✓核/.test(src)],
-  ['剧情程序体检：史论/总结腔黑名单、第二人称、对话场面、结尾行动钩（R-206）', /const ESSAY_RE = /.test(src) && /function storyRpgCheck/.test(src) && /通篇没用第二人称/.test(src) && /没有一段直接对话的场面/.test(src) && /结尾收死了/.test(src) && /const HOOK_RE = /.test(src)],
-  ['写作指令置顶三条 RPG 铁律：你是「你」、场景+台词、停在拿主意处，不许史论总结（R-207）', /function storyRules/.test(src) && /通篇第二人称/.test(src) && /至少一段带「」的直接对话/.test(src) && /结尾停在主角要拿主意的那一刻/.test(src)],
+  ['剧情程序体检：史论/总结腔黑名单、第二人称、对话场面、结尾行动钩（R-206）', /const ESSAY_RE = /.test(src) && /function storyRpgCheck/.test(src) && /通篇没用第二人称/.test(src) && /没有一段直接对话的场面/.test(src) && !/out\.push\(`结尾收死了/.test(src)],   /* R-302 撤掉了强制钩子：不再因结尾没停在拿主意处打回 */
+  ['写作指令置顶三条 RPG 铁律：你是「你」、场景+台词、停在拿主意处，不许史论总结（R-207）', /function storyRules/.test(src) && /通篇第二人称/.test(src) && /至少一段带「」的直接对话/.test(src) && !/结尾停在主角要拿主意的那一刻/.test(src) && /结尾看这一回的事自然停住/.test(src)],   /* R-302 */
   ['体检并进 preFaults：家常短步只查史论，打回带具体条目重写一次（R-208）', /if \(!st\.talk\) preFaults = preFaults\.concat\(storyRpgCheck\(S, said, st\.text, LIGHT\)\)/.test(src)],
   ['真人硬门槛：已故超过四十年、未出生的不收；照史料生卒与史事最后出现的年份认人（R-209）', /const PERSON_BACK = 40/.test(src) && /function eraPersonOk\(/.test(src) && /function eraPersonOkName\(/.test(src) && /史料最后见于/.test(src) && /不在名单上（模型顺手加的），不收/.test(src)],
   ['真人各个入口都设卡：档案名单、地方人物、人才年表、后进表、人事更替、朝堂表、touchFig（R-209）', /（地方人物）：/.test(src) && /（人才年表）/.test(src) && /（后进表）/.test(src) && /（人事更替表）/.test(src) && /（朝堂表）/.test(src) && /function touchFig[\s\S]{0,260}?eraPersonOkName/.test(src)],

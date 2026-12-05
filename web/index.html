@@ -1575,7 +1575,7 @@ function storyRules() {
 先立住三条 RPG 的骨头，一条都不许破——
 · 通篇第二人称：主角就是「你」，全篇照「你」的所见所闻写；不许跳成第三人称讲「某某如何如何」，不许上帝视角总结。
 · 这是一回戏，不是一节历史课：必有场面（此刻谁在哪里做什么），必有至少一段带「」的直接对话（说话人、神色、动作都要有，台词像活人说的）；史论、总结、旁白议论、年代大事罗列一概不写——史实只许化进场面和人物嘴里。
-· 结尾停在主角要拿主意的那一刻：一件刚落到他面前的事、一个等他回话的人、一个摆在眼前的选择，问一句或把事挑明就停；不许收尾总结，不许「尘埃落定」「后来的事……」。
+· 结尾看这一回的事自然停住（R-302：不固定一个收法，不必回回停在有人等主角回话）；不许收尾总结，不许「尘埃落定」「后来的事……」。
 身边的人怎么说、怎么想、怎么做，事情怎么一步步起变化。你写世界和别人，不替主角想、不替主角说。
 
 头一条铁律：主角的身体、言语、心思和每一个决定，百分之百归玩家——你不调整、不修正、不替他改得更合理，也不替他补上玩家没写的。
@@ -1815,7 +1815,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261205030726';
+const BUILD = '20261205074600';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -7534,7 +7534,9 @@ function postClash(n, post, place, y) { if (y == null) return null; const f = fi
 function grainDenial(s, text) { const t = String(text || ''); let low = null;
   for (const f of arr(s && s.forces)) { if (!myForce(s, f) || !(N0(f.troops) > 0)) continue; const d = Math.floor((N0(f.grain) || 0) / (N0(f.troops) * 0.02)); if (low == null || d < low.d) low = { d, n: f.name }; }
   if (!low || low.d >= 15) return null;
-  if (!/照旧两餐|两餐照旧|一日两餐|两餐粟饭|粮接上了|粮也接上|吃得饱|粮够|够支到|够吃到|不缺粮/.test(t) || /断粮|缺粮|粮尽|粮少|饿|饥|减食|减粮|半饱|稀粥|粥|野菜|吃不饱|省着吃|勒紧/.test(t)) return null;
+  /* 六路改代码 E02：传闻、来报、探子嘴上的「粮够」是别人说的，可以跟账不一样（玩家靠对读看出谎）；只拦营里亲眼的 */
+  const own = t.split(/[。！？\n]/).filter(sen => !/听说|听人说|据说|传闻|传言|风闻|来报|报说|回报|禀报|探子|探马|细作|打听|街上|外头说|谣|夸口|吹嘘|扬言|放出话/.test(sen)).join('。');
+  if (!/照旧两餐|两餐照旧|一日两餐|两餐粟饭|粮接上了|粮也接上|吃得饱|粮够|够支到|够吃到|不缺粮/.test(own) || /断粮|缺粮|粮尽|粮少|饿|饥|减食|减粮|半饱|稀粥|粥|野菜|吃不饱|省着吃|勒紧/.test(t)) return null;
   if (t.split(/[。！？\n]/).some(sen => GRAIN_IN.test(sen) && /[0-9零〇一二两三四五六七八九十百千万]{1,8}(?:余|多)?(?:石|斛)/.test(sen))) return null;
   return `${low.n}账上的粮只够${Math.max(0, low.d)}天`; }
 /** 严象八十回：「精壮一千五百上下，编五曲，每曲四百上下」——五曲四百是两千，跟一千五对不上。总数、分几份、每份多少写在一处又对不上两成以上的拦下 */
@@ -8164,7 +8166,7 @@ function eraYearNum(c0, era, numW) { const n = numW === '元' ? 1 : zhNum(String
   const st = eraStartNear(era, c0.y); return st != null ? st + n - 1 : null; }
 /** 玩家说「一直过到中平三年秋天」「到年底」「到明年开春」：照年号、年份、季节算出要过多少天（严象五十回：说过到中平三年秋，正文只写了父亲床前一夜） */
 function aheadSeason(s, text) {
-  const t = String(text || ''), c0 = s && s.clock; if (!c0 || c0.y == null) return 0;
+  const t = noPromise(text), c0 = s && s.clock; if (!c0 || c0.y == null) return 0;
   const m = t.match(/(?:到|至|直到|一直到|过到|捱到|熬到|守到)\s*(明年|来年|开年|次年|后年)?([\u4e00-\u9fa5]{2})?([元一二两三四五六七八九十]{1,3})?年?(?:的)?(开春|春天|春|入夏|夏天|夏|入秋|秋天|秋后|秋|入冬|冬天|冬|年底|年末|岁末|年关|底|末)/);
   if (!m) return 0; let y = c0.y;
   if (m[2] && /月|旬|日|号/.test(m[2])) return 0;   /* 「一直过到三月底」的「底」是那个月底，不是年底（严象六十七回：二月初说过到三月底，当成年底、要写三百多天，正文一口气写到六月） */
@@ -8174,7 +8176,7 @@ function aheadSeason(s, text) {
   const k = dayIdx({ y, m: mo, d: mo === 12 ? 25 : 1 }) - dayIdx(c0); return k > 0 && k <= 2200 ? k : 0;
 }
 function monthDayAhead(s, text, needTo) {
-  const t = String(text || ''), D = '一二三四五六七八九', zh = w => !w ? 0 : w === '十' ? 10 : w.length === 1 ? D.indexOf(w) + 1 : w[0] === '十' ? 10 + D.indexOf(w[1]) + 1 : w[0] === '廿' ? 20 + (w[1] ? D.indexOf(w[1]) + 1 : 0) : (D.indexOf(w[0]) + 1) * 10 + (w[2] ? D.indexOf(w[2]) + 1 : 0), mon = { 正: 1, 腊: 12, 冬: 11 };
+  const t = noPromise(text), D = '一二三四五六七八九', zh = w => !w ? 0 : w === '十' ? 10 : w.length === 1 ? D.indexOf(w) + 1 : w[0] === '十' ? 10 + D.indexOf(w[1]) + 1 : w[0] === '廿' ? 20 + (w[1] ? D.indexOf(w[1]) + 1 : 0) : (D.indexOf(w[0]) + 1) * 10 + (w[2] ? D.indexOf(w[2]) + 1 : 0), mon = { 正: 1, 腊: 12, 冬: 11 };
   const c0 = s.clock, now = dayIdx(c0); let best = null, curM = c0.m, curY = c0.y;
   const dayOf = (a, b) => a === '初' ? zh(b || '一') : a === '十' ? 10 + zh(b) : /廿|二十/.test(a || '') ? 20 + zh(b) : a === '三十' ? 30 : zh(b);
   const take = (y, mo, d) => { const c = { y, m: mo, d: Math.max(1, Math.min(30, d || 1)) }, k = dayIdx(c); if (k > now && (!best || k > best.k)) best = { ...c, k }; };
@@ -17847,7 +17849,7 @@ function sentOut(s) {
     const u = T.u || placeXY(s, T.place, s.clock.y); if (!u || !here || !u.lat || !here.lat) continue;
     const li = liOf(hav(here, u) * 1.3), days = Math.max(1, Math.ceil(li / (troop ? 70 : 180))), gone = now - a.day;   // 路比直线远三成；兵日行七十里，信使驿马日行一百八十里
     if (li < 30) continue;
-    out.push({ what: a.what, to: T.name + (T.place !== T.name ? '（在' + T.place + '）' : ''), li, days, left: Math.max(0, days - gone), arrived: gone >= days, troop, turn: a.turn });
+    out.push({ name: T.name, what: a.what, to: T.name + (T.place !== T.name ? '（在' + T.place + '）' : ''), li, days, left: Math.max(0, days - gone), arrived: gone >= days, troop, turn: a.turn });
   }
   return out.slice(-10);
 }
@@ -17866,6 +17868,12 @@ function sentAway(s) {
     for (const n of go) { P[n].where = `往${T.name}去了（第${a.turn || s.turn}回派出）`; P[n].away = s.turn; }
   }
 }
+/** 六路改代码 E06：派出去的信使还在路上，正文却写对方的回信、回话已经到了（严象遣使许县，下一回朝廷就回了）——照路程打回 */
+function sentEarly(s, text) { const t = String(text || ''); let L = []; try { L = sentOut(s); } catch (_) { return null; }
+  for (const x of L) { if (x.arrived || x.troop || !x.name || x.name.length < 2) continue;
+    for (let i = t.indexOf(x.name); i >= 0; i = t.indexOf(x.name, i + 1)) { const w = t.slice(i, i + x.name.length + 14), pre = t.slice(Math.max(0, i - 6), i);
+      if (/回信|复信|回书|复书|覆书|回话|复命|回音|回函|回帖|答书|批回/.test(w) && !/没|未|不曾|尚无|还无|等不到|盼/.test(pre + w)) return `${x.name}那边还没收到你的信（约${x.li}里，驿递约${x.days}日，还有约${x.left}日才到），正文却写了回音：照路程写，人还在路上`; } }
+  return null; }
 function sentBlock(s) {
   const L = sentOut(s); if (!L.length) return '';
   return '【主角派出去的人和信（程序照路程算的；【已到】的，收到的人已经看了、见了，照他的处境和脾气有反应，不许再说「还在路上」「未及送到」；还在路上的照所剩日子写）】\n' + L.map(x => `· 第${x.turn}回：${x.what} → ${x.to}，约${x.li}里，${x.troop ? '行军' : '驿递'}约${x.days}日${x.arrived ? '【已到】' : '，还在路上，约还有' + x.left + '日'}`).join('\n');
@@ -17929,7 +17937,7 @@ async function worldTick(s) {
     if (miss.length) { try { const r2 = await callClaude(wIn + '\n\n【必须改写】下面几件大事，主角的作为累计分量已过改写门槛，本局不能再照史书原样发生；upcoming 里给每件写 status「已变」或「取消」，why 从主角碰到的条件一步步推出来（谁因此没到场、谁起了疑、谁先动手、结果怎样），连带的后果一起推：\n' + miss.map(o => `· ${o.text}（${o.score} 分：${o.log.map(x => x.how).join('；')}）`).join('\n'), null, { maxTokens: 8000, temperature: 0.4, kind: '推演' }); const d2 = parseJSON(r2.text); if (d2 && Array.isArray(d2.upcoming)) d = d2; } catch (e) { if (e && e.code === 'cancelled') throw e; } } }
   for (const o of influencePending(s)) o.applied = Math.floor(o.score / INF_STEP);   // 这一档的影响已经交给推演改写过了
   const w = s.world, nowYM = ymOf(s.clock), old = arr(w.upcoming);
-  const up = d.upcoming.filter(u => u && u.text).map(u => ({ y: num(u.y) ?? s.clock.y, m: Math.min(12, Math.max(0, num(u.m) || 0)), text: one(u.text, 100), status: /变/.test(u.status || '') ? '已变' : /新/.test(u.status || '') ? '新出' : '照史', why: one(u.why, 100) }))
+  const up = d.upcoming.filter(u => u && u.text).map(u => ({ y: num(u.y) ?? s.clock.y, m: Math.min(12, Math.max(0, num(u.m) || 0)), text: one(u.text, 100), status: /取消|不会/.test(u.status || '') ? '取消' : /变/.test(u.status || '') ? '已变' : /新/.test(u.status || '') ? '新出' : '照史', why: one(u.why, 100) }))
     .filter(u => evYM(u) > nowYM && u.y <= s.clock.y + 10).sort((a, b) => a.y - b.y || a.m - b.m).slice(0, 20);   // 推演只管眼下十年，太远的不算数
   const report = [];
   for (const u of up) if (u.status !== '照史' && !old.some(o => o.status === u.status && one(o.text, 10) === one(u.text, 10))) report.push({ text: `${u.y}年${u.m ? u.m + '月' : ''}：${u.text}`, status: u.status, why: u.why });
@@ -18443,7 +18451,7 @@ function mainlineBeat(s, said, span) {
   const known = new Set(Object.keys(s.people || {}).concat(Object.keys(s.dossiers || {})));
   const tagRe = (ROLE_TAGS.find(([r]) => r.test(who)) || [null, /政局|战事|灾异|叛乱/])[1];
   const pool = new Map();
-  const put = e => { if (e && e.text && e.status !== '取消') pool.set(e.key || evKey(e), e); };
+  const put = e => { if (e && e.text && e.status !== '取消' && !(e.status === '照史' && histGate(s, e).length)) pool.set(e.key || evKey(e), e); };   /* 六路改代码 C2：照史要到场的人本局死了、被扣住、远在千里外，这一回不再勒令「照史书砸下来」（到日子由结算记成没照原样发生） */
   if (hasHist(s)) histEvents(s, now - 3, now + 8).map(e => histView(s, e)).forEach(put);
   arr(s.world && s.world.upcoming).filter(u => evYM(u) <= now + 8).forEach(put);
   arr(s.world && s.world.events).filter(e => evYM(e) >= now - 3).forEach(put);
@@ -18972,7 +18980,7 @@ function directorBlock(s, said) {
     + kinWithBlock(s)
     + (endingBan(s, said).length ? `【结尾不许再用的路数（最近几回反复用了）】${endingBan(s, said).join('、')}——这一回结尾换一种：停在玩家这一步的结果上、停在一个人的反应上、停在一个摆在眼前的局面上都行，不要又拿人来求见、来报信收尾。\n` : '') + droppedBlock(s, said)
     + (ban.length ? `【这一回不许再写的题材（最近写得太多了）】${ban.join('、')}——一个字都不要提，换别的事。\n` : '')
-    + (familyQuiet(s) ? `【家里】已经好几回没写家里了：这一回让家里人（${arr(s.household).filter(m => !m.dead && !m.away).slice(0, 4).map(m => m.relation + m.name + (m.alias ? '（称' + m.alias + '）' : '')).join('、')}）露一面：可以只是此刻的样子和心思，也可以是有件事找到主角面前（要钱、要个说法、闯了祸、病了、跟人起了争执）——看这一回顺什么写，不固定；主角在外面办事，就以口信、书信的样子到他面前，或者这回不写家里。\n` : '')
+    + (familyQuiet(s) ? `【家里】已经好几回没写家里了：这一回让家里人（${arr(s.household).filter(m => !m.dead && !m.away).slice(0, 4).map(m => m.relation + m.name + (m.alias ? '（称' + m.alias + '）' : '')).join('、')}）露一面：可以只是此刻的样子和心思，也可以是有件事找到主角面前（要钱、要个说法、闯了祸、跟人起了争执）——看这一回顺什么写，不固定；不写病危、临终嘱托、「有句话要当面说」；主角在外面办事，就以口信、书信的样子到他面前，或者这回不写家里。\n` : '')
     + (s.turn - (s.lastMove ?? s.turn) >= 2 ? `【局面已经 ${s.turn - s.lastMove} 回没有实在的进展】这一回玩家这一步要有实在的结果（办成、办砸、谈崩、得罪了人、钱粮名位变了），不要拿没有来由的意外来充数；不要再写来回寒暄、观望、打听而无下文。\n` : '');
 }
 const BORING = [
@@ -18996,7 +19004,8 @@ const endTail = t => { const x = String(t || '').trim(); return x.slice(-Math.ma
 function endKinds(text) { const t = endTail(text); return ENDINGS.filter(([, re]) => re.test(t)).map(([n]) => n); }
 function endingBan(s, said) { const recent = arr(s.chat).filter(c => c.role === 'gm' && c.kind !== 'talk').slice(-4), cnt = {};
   for (const c of recent) for (const k of endKinds(c.text)) cnt[k] = (cnt[k] || 0) + 1;
-  return Object.keys(cnt).filter(k => cnt[k] >= 2 && !(k === '有人在门外求见' && /召|传|宣|叫.{0,4}进来|见见|让他进/.test(String(said || '')))); }
+  const last = recent.length ? endKinds(recent[recent.length - 1].text) : [];   /* 六路改代码 E04：上一回刚用过的收法，这一回就不许接着用（原来要四回里用满两次才禁，同一种能先连过两回） */
+  return Object.keys(cnt).filter(k => (cnt[k] >= 2 || last.includes(k)) && !(k === '有人在门外求见' && /召|传|宣|叫.{0,4}进来|见见|让他进/.test(String(said || '')))); }
 /** 玩家说「到此为止」「不再追究」的旁枝：记下牵涉的人，往后十回不许再拿它来求见、递状、翻案（刘继元三十回：侯霸荣案说了了结，又拖了八回） */
 const DROP_RE = /到此为止|就此作罢|此事作罢|不必再提|不要再提|不许再提|不再追究|不予追究|不用再管|别再提|就此了结|翻篇|揭过|不再过问/;
 /** 官位表里已经记下的、对不上真人年表的（早先的局里混进来的「长安令张既」）：每回开写前清掉，不再写进戏里 */
@@ -19358,8 +19367,7 @@ function storyRpgCheck(s, said, text, light) {
       const r = perShi / num(E.rice); if (r > 3.5 || r < 1 / 3.5) { out.push(`正文写的米价（「${cut(m[0], 16)}」）跟本地行情（每石约${fmtN(E.rice, u)}）差得太远：照行情写，荒年围城也照行情的几成往上加，不凭空翻几倍`); break; } } } } catch (_) { /* 无 */ }
   { const m = t.match(/你(说了|报了|定了|给了|拍了)(个|一个)?(数目|数|准数|主意|板)|你(点了点头|点头应了|应允了|准了)|你(定了|拍板了?|拿定了主意)[。，；]/); if (m && !/[\d一二三四五六七八九十百千万]+(石|贯|两|文|人|匹|斤|日|天)|准|允|行|好|依|照办|应下/.test(String(said || ''))) out.push(`替主角拿了主意（「${m[0]}」）：玩家没定的数目、没答应的事，正文不替他定——停在等他开口的地方`); }   /* R-288 真玩：岳飞那局「你说了数目，孙革写……」 */
   { const m = t.match(/[^。；\n「」]{2,20}[；;]或[^。；\n「」]{2,20}[，。]/); if (m && !/「[^」]*$/.test(t.slice(0, t.indexOf(m[0])))) out.push(`旁白里两种写法都留着（「${cut(m[0], 30)}」）：只写真发生的那一种`); }   /* R-288 真玩：「过渡船；或过泠江木桥」 */
-  if (t.length > 200) { const tail = t.slice(-160);
-    if (!HOOK_RE.test(tail)) out.push(`结尾收死了（落尾是「${cut(tail.replace(/\s/g, ''), 24)}……」）：停在一处要主角拿主意的地方——一件刚落到他面前的事、一个等他回话的人、一个摆在眼前的选择，问一句或把事挑明就停`); }
+  /* R-302（2026-12-02 玩家：「我不需要你强制一定要留个故事」）：不再因结尾没停在「要主角拿主意」打回——六路改代码 C1 查出这一判还留着，跟 R-302 打架，模型只好回回用「病危、有句话要当面说」收尾 */
   return out;
 }
 /** 年谱写了这一回谁死了（斩首、伏诛、病故）：记进人物账，往后不许再出场（刘继元三十回：侯霸荣第十回斩了，第二十八回又在宫门外跪着递状） */
@@ -19470,6 +19478,7 @@ function draftFaults(s, said, text, span) {
   { const fl = futureLeak(s, text, said); if (fl.length) out.push(`把还没发生的事写成已经发生了：${fl.join('；')}——这一年还没到，删掉或改成传闻、筹划`); }
   { const sv = String(said || ''); if (REPORT_RE.test(sv) && !AFTER_RE.test(sv)) { const miss = reportItems(sv).filter(it => { const k = it.replace(/情形|虚实|动静|消息|如何|怎样/g, ''); return k.length >= 2 && !String(text).includes(k.slice(0, 2)); }); if (miss.length) out.push(`玩家要报的没报：${miss.join('、')}——让知情的人当面逐项报，有数报实数，查不到就说查不到`); } }
   if (kinWith(s).length && /(?:长安|原籍|老家|家乡|乡里|家里|郡府|驿使|驿骑)[^。！？]{0,14}?(?:来的|捎来|寄来|转来|带来|托人)?[^。！？]{0,6}?(?:急书|家书|书信|木牍|一封信|来信)|托人写的(?:书|信)/.test(String(text || ''))) out.push(`家里人（${kinWith(s).slice(0, 3).map(m => (m.relation || '') + m.name).join('、')}）已经接到主角身边了，正文却写原籍来信、托人捎话报家里的事：家里人的事改成当面写，或者删掉这段`);   /* 严象五十回 */
+  { const se = sentEarly(s, text); if (se) out.push(se); }
   { const eb = endingBan(s, said), ek = endKinds(text).filter(k => eb.includes(k)); if (ek.length) out.push(`结尾又用了「${ek.join('、')}」的路数（最近几回反复用）：结尾换一种，停在这一步的结果或一个人的反应上`); }
   { const L = arr(s.dropped).filter(x => (s.turn || 0) - x.turn < 10), sd = String(said || ''); const hit = []; for (const x of L) for (const n of x.names) if (!sd.includes(n) && new RegExp(n + '.{0,12}(求见|递状|喊冤|翻案|跪|托人|带话|要见)|(求见|递状|喊冤|翻案)[^。]{0,12}' + n).test(text)) hit.push(n); if (hit.length) out.push(`玩家已说到此为止的旁枝又找上门了（${[...new Set(hit)].join('、')}）：删掉，玩家自己再提才写`); }
   // AI 腔：套话一多就打回（每千字超过两处，或一共四处以上）
@@ -19492,7 +19501,10 @@ function draftFaults(s, said, text, span) {
 }
 /** 一下过很久（玩家选了一季一年，或说「过到年底」「过两年」）：把这段日子里照史料要来的事和主线阶段列出来，按日子写进去 */
 // 「一年之内查清」「三年之内多解一笔钱」「每年」是期限和规矩，不是叫日子往前过（R-257：说了一句「一年之内查清」，钟一下过了一年）
-const spanStrip = t => String(t || '').replace(/(到|至|过到|直到|捱到|熬到|守到)\s*(明年|来年)?[\u4e00-\u9fa5]{2}[元一二三四五六七八九十]{1,3}年(?![后以之间内])/g, '$1').replace(/(半|[一两二三四五六七八九十]|\d+)\s*(年|个?月|旬|日|天)\s*(之内|以内|之间|内|为期|为限|期满|一次|一报|一换)/g, '').replace(/每年|每月|每旬|年年|往年|今年|去年|一年到头/g, '');
+/* 六路改代码 E07：「粮够吃到开春」「婚期定在开春」是约定、不是要过的日子，不拨钟（司马乂：「粮够吃到明年春，这个月只过到月底」钟只走一个月） */
+const PROMISE_RE = /(?:够|足够|只够|还够|能|可以?)\s*(?:吃|支|用|花|供|养|顶|撑)?\s*(?:到|至)[^。，；！？\n]{0,10}|(?:吃|支|用|供|养)(?:到|至)[^。，；！？\n]{0,10}|(?:婚期|约定|约好|说好|定在|约在|期限|限期|日子定)[^。，；！？\n]{0,10}/g;
+const noPromise = t => String(t || '').replace(PROMISE_RE, '');
+const spanStrip = t => noPromise(t).replace(/(到|至|过到|直到|捱到|熬到|守到)\s*(明年|来年)?[\u4e00-\u9fa5]{2}[元一二三四五六七八九十]{1,3}年(?![后以之间内])/g, '$1').replace(/(半|[一两二三四五六七八九十]|\d+)\s*(年|个?月|旬|日|天)\s*(之内|以内|之间|内|为期|为限|期满|一次|一报|一换)/g, '').replace(/每年|每月|每旬|年年|往年|今年|去年|一年到头/g, '');
 function spanMonths(span, said) {
   const t = spanStrip(said);
   const SP = { xun: 0.3, month: 1, season: 3, year: 12 };
