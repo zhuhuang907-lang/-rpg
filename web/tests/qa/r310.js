@@ -30,8 +30,11 @@ const path = require('path'), fs = require('fs');
       s.plans = [{ name: '十成方略', state: '推行', feasible: 100, month: 0, steps: [], effects: [], done: [], log: [], applied: [], actors: [], cost: { months: 1 } }]; planMonthly(s, 1); if (s.plans[0].state !== '成') bad.push('把握十成、一步没有的方略没办成'); }
     s = mk(); s.plans = [{ name: '修渠', state: '推行', feasible: 100, month: 0, steps: [{ m: 1, who: '张三', what: '挖渠' }], effects: [], done: [], log: [], applied: [], actors: [{ who: '三', act: '阻挠' }], cost: { months: 1 } }];
     /* 每回从原样复制（原来从上一回跑过的复制：第一回掷到那五成之一的失败，后面二十九回照抄失败，偶发 30/30） */
-    const PL0 = JSON.stringify(s.plans[0]); let fouls = 0; for (let i = 0; i < 30; i++) { const t = JSON.parse(PL0); s.plans = [t]; planMonthly(s, 1); if (t.done[0] && !t.done[0].ok) fouls++; }
-    if (fouls > 3) bad.push('一个字的「三」被当成经手的张三，方略受阻 ' + fouls + '/30');
+    /* 把握十成也留约百分之五失手：三十回超过三回就判不合格会偶发误报（完整测试撞上 4/30）。改成各掷八百回比：一字「三」跟没人阻挠差不多，真张三阻挠明显多失手 */
+    const PL0 = JSON.stringify(s.plans[0]), rate = acts => { let f = 0; for (let i = 0; i < 800; i++) { const t = JSON.parse(PL0); t.actors = acts; s.plans = [t]; planMonthly(s, 1); if (t.done[0] && !t.done[0].ok) f++; } return f; };
+    const fOne = rate([{ who: '三', act: '阻挠' }]), fNone = rate([]), fFull = rate([{ who: '张三', act: '阻挠' }]);
+    if (fOne > fNone + 35) bad.push('一个字的「三」被当成经手的张三，方略受阻 ' + fOne + '/800（没人阻挠 ' + fNone + '/800）');
+    if (!(fFull > fNone + 30)) bad.push('经手的张三阻挠，方略没多失手：' + fFull + '/800（没人阻挠 ' + fNone + '/800）');
     /* 起手钱粮：平民要粮照米价折钱 */
     if (typeof planPay !== 'function') bad.push('方略起手的粮没扣（没有统一扣钱粮的地方）');
     else { s = mk(); s.money = { cash: 1000, unit: '文' }; const E = econOf(s), rice = E && E.rice; const x = { cost: { money: 100, grain: 2 }, feasible: 60 };

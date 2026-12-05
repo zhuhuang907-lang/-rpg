@@ -31,7 +31,7 @@ const path = require('path'), fs = require('fs'), os = require('os');
   await p.evaluate(() => { TAB = 'set'; render0(); }); await p.setInputFiles('#fSaveImport', gf); await p.waitForTimeout(800);
   const after = await p.evaluate(async id0 => ({ cur: S.id, old: !!(await store.load(id0)), msg: ERRMSG }), id0);
   if (after.cur === id0 || !after.old) errs.push('同一局导入把原来那一局覆盖了：' + JSON.stringify(after));
-  await p.evaluate(() => { BUSY = true; TAB = 'set'; render0(); });
+  await p.evaluate(() => { BUSY = true; THINK_T0 = Date.now(); TAB = 'set'; render0(); });   // 记下开始时刻：不记的话「忙了二十秒没在写就放开」的看门狗一秒内就放开（完整测试满负荷时撞上）
   if (await p.$('#bSaveExport')) { await p.click('#bSaveExport'); const m = await p.evaluate(() => ($('#updMsg') || {}).textContent || ''); if (!/等写完再导出/.test(m)) errs.push('忙的时候点导出没拦：' + m); }
   await p.evaluate(() => { BUSY = false; });
   console.log('ERRS', JSON.stringify(errs)); await b.close(); process.exit(errs.length ? 1 : 0);

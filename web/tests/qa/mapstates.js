@@ -58,5 +58,6 @@ const { chromium } = require('playwright');
   const ok6 = /data-mapu/.test(svg2) && /fill="transparent"/.test(svg2);
   console.log(JSON.stringify({ ok1, ok2, ok3, ok4, ok5, ok6, unit, cd, errs: errs.slice(0, 5) }, null, 1));
   await b.close();
-  process.exit(ok1 && ok2 && ok3 && ok4 && ok5 && ok6 && !errs.length ? 0 : 1);
+  const okAll = ok1 && ok2 && ok3 && ok4 && ok5 && ok6 && !errs.length; if (okAll) console.log('ERRS []');   // 完整测试认的通过标志
+  process.exit(okAll ? 0 : 1);
 })().catch(e => { console.error('崩了：' + e.message); process.exit(1); });

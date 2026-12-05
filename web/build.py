@@ -5,7 +5,7 @@ import json, pathlib, os, sys, re
 # 完整测试（qa.sh）跑着的时候不许重新构建：测到一半页面被换掉，结果就作废了（qa.sh 自己开头那次构建在上锁之前）
 try:
     _pid = int(open('/tmp/rpg-qa.lock').read().strip() or 0)
-    if _pid and _pid != os.getppid():
+    if _pid and _pid != os.getppid() and not os.environ.get('RPG_BUILD_SANDBOX'):   # 打包把关测试在临时目录里另打一份，不碰正在测的页面
         os.kill(_pid, 0)
         print('完整测试（qa.sh，进程 %d）正在跑，不许重新构建；等它跑完或先停掉它' % _pid); sys.exit(2)
 except (FileNotFoundError, ValueError, ProcessLookupError, PermissionError):

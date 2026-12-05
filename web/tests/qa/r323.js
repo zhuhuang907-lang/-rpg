@@ -403,8 +403,15 @@ const path = require('path');
         await a.click(); await p.waitForTimeout(300); await p.reload(); await p.waitForFunction(() => typeof applyReply === 'function').catch(() => {});
         const k2 = await p.evaluate(() => lsGet('hrpg:dskey')); if (k2 !== 'sk-bookmark12345678') r.push('点「免填 Key 书签」打开后没接上 Key：' + k2); } }
     await p.evaluate(() => { try { localStorage.clear(); sessionStorage.clear(); } catch (_) { } }); }
+  /* 点了按钮当场刷新、再存盘（完整测试满负荷：存盘慢，点完「入会馆」那个按钮过一会儿才消失，一排按钮往左挪，接着点的「赊货」落到「添雇伙计」上，赊账没落账） */
+  { await p.evaluate(() => { S = newSave({ name: '江春', gender: '男', age: 30, role: '扬州盐商', gregorianYear: 1758, month: 3, day: 1, place: '扬州', polity: '清' }); S.chat = [{ role: 'gm', text: '开场。' }]; S.money = { cash: 5000, unit: '两' }; BUSY = false; S.econ = { v: 2, y: 1758, pl: geoCenter(S), unit: '两', rice: 1.2, wage: 0.05, landPrice: 8, yield: 2, rentRate: 0.5, caravan: 300, ransom: 500, protect: 20, cloth: 1.5, interest: 0.03, juan: 108, pay: 1.8, payOff: 6, feast: 3, opera: 0.5, incense: 0.3, doctor: 0.8 };
+      window.__sv = store.save; const sv = store.save.bind(store); store.save = x => new Promise(r => setTimeout(r, 1500)).then(() => sv(x)); TAB = 'board'; VIEW = 'game'; SIDE_FOLD = false; render0(); });
+    if (!(await p.$('button[data-merc="guild"]'))) r.push('商人面板没出来');
+    else { await p.click('button[data-merc="guild"]'); const m = await p.evaluate(() => ({ guild: !!(S.merc && S.merc.guild), btn: !!document.querySelector('button[data-merc="guild"]') }));
+      if (!m.guild || m.btn) r.push('存盘慢时点了按钮画面没当场更新（按钮过一会儿才变、一排按钮挪位，接着点的落到别的按钮上）：' + JSON.stringify(m)); }
+    await p.waitForTimeout(1600); await p.evaluate(() => { store.save = window.__sv; }); }
   await b.close();
   const all = r.concat(errs);
   if (all.length) { console.log('FAIL r323'); for (const x of all) console.log(' - ' + x); process.exit(1); }
-  console.log('PASS r323 刘继元实玩的根子毛病');
+  console.log('PASS r323 刘继元实玩的根子毛病'); console.log('ERRS []');   // 完整测试认的通过标志
 })();

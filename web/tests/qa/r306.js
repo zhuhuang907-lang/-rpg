@@ -64,5 +64,6 @@ const PLAY = process.env.PLAY;
   console.log(out.bad.length ? '不合格\n' + out.bad.join('\n') : '成本闸回归：全部通过');
   console.log('页面错误', errs.length ? errs : '无');
   await b.close();
+  if (!out.bad.length && !errs.length) console.log('ERRS []');   // 完整测试认的通过标志
   process.exit(out.bad.length || errs.length ? 1 : 0);
 })();

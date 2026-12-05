@@ -10,7 +10,7 @@ try {
   execFileSync('tar', ['-C', ROOT, '--exclude=./rpg-kernel/node_modules', '--exclude=./rpg-kernel/data', '-cf', path.join(T, 'k.tar'), './rpg-kernel']); execFileSync('tar', ['-C', T, '-xf', path.join(T, 'k.tar')]);
   fs.copyFileSync(path.join(ROOT, 'rpg-kernel/data/calendar.json'), path.join(T, 'rpg-kernel/data/calendar.json'));
   fs.copyFileSync(BUILD, path.join(T, 'web/build.py'));
-  const run = () => spawnSync('python3', [path.join(T, 'web/build.py')], { encoding: 'utf8', cwd: T });
+  const run = () => spawnSync('python3', [path.join(T, 'web/build.py')], { encoding: 'utf8', cwd: T, env: Object.assign({}, process.env, { RPG_BUILD_SANDBOX: '1' }) });
   let r = run(); if (r.status !== 0) errs.push('正常打包没成：' + (r.stdout + r.stderr).slice(-300));
   if (!/各段大小/.test(r.stdout)) errs.push('打包没打印各段数据大小');
   const play = path.join(T, 'web/play.html'), t0 = fs.existsSync(play) ? fs.statSync(play).mtimeMs : 0;

@@ -6413,12 +6413,14 @@ function offFirstYear(n, y) { let m = null; for (const R of OFFLIB) { if (!R || 
 function postClash(n, post, place, y) { if (y == null) return null; const f = figByName(n, y);
   { const fy = offFirstYear(n, y); if (fy != null && fy >= y + 10 && !(f && arr(f.po).some(r => r && r[1] != null && r[1] <= y + 1))) return `${n}到${fy}年才出任官职`; }   /* 严象五十回：185 年写「长安令张既」，张既 220 年才任雍州刺史，这时十来岁 */
   if (!f) return null;
-  { const st = arr(f.po).map(r => r && r[1]).filter(v => v != null); if (st.length && Math.min(...st) > y + 1) return `${n}到${Math.min(...st)}年才出仕`; }   // 名臣年表上还没做官（赵云当 183 年的常山太守）
+  const low0 = /(^|[^都校])尉|丞|主簿|参军|掾|令史|书佐|功曹|直长|校书|正字|编修|主事|小吏|幕僚/.test(String(post || '')) && (f.b == null || y - f.b >= 16);
+  { const st = arr(f.po).map(r => r && r[1]).filter(v => v != null); const low = /(^|[^都校])尉|丞|主簿|参军|掾|令史|书佐|功曹|直长|校书|正字|编修|主事|小吏|幕僚/.test(String(post || '')), adult = f.b == null || y - f.b >= 16;
+    if (st.length && Math.min(...st) > y + 1 && !(low && adult)) return `${n}到${Math.min(...st)}年才出仕`; }   // 名臣年表上还没做官（赵云当 183 年的常山太守）；名臣年表只记大官，成年人此刻做县尉、主簿一类小官照史书收（房玄龄隋时为隰城尉）
   const pair = (a, b) => { a = String(a || '').replace(/[（(].*$/, ''); b = String(b || ''); if (!a || !b) return false; if (a.includes(b) || b.includes(a)) return true; for (let i = 0; i < a.length - 1; i++) if (b.includes(a.slice(i, i + 2))) return true; return false; };
   const po = arr(f.po).filter(r => r && r[1] != null && r[1] <= y && (r[2] == null ? r[1] : r[2]) >= y);
   if (po.length) { if (po.some(r => pair(r[0], post) || pair(post, r[0]))) return null; return `${n}这一年是${po.map(r => r[0]).join('、')}`; }
   const w = arr(f.w).filter(r => r && r[0] != null && r[0] <= y && (r[1] == null ? r[0] : r[1]) >= y && r[2]);
-  if (w.length && place) { if (w.some(r => String(r[2]).split(/[、，,]/).some(pl => pair(pl, place) || pair(place, pl)))) return null; return `${n}这一年在${w.map(r => r[2]).join('、')}`; }
+  if (w.length && place && !low0) { /* 名臣年表的行踪是大略（籍贯一记几十年）：成年人做县尉、主簿一类小官照史书收 */ if (w.some(r => String(r[2]).split(/[、，,]/).some(pl => pair(pl, place) || pair(place, pl)))) return null; return `${n}这一年在${w.map(r => r[2]).join('、')}`; }
   return null; }
 /** 史书上已经死了的真人还在正文里行事（严象七十二回：建安三年五月写「李傕府的移文又到了」「李傕、郭汜的兵在街上抢人」，郭汜建安二年已死、李傕建安三年四月已被斩）：
  *  主角亲手救下、改了命的（fateSaved）不算；提到他死、旧部、生前的不算 */
@@ -7910,7 +7912,8 @@ function geoData() {
 }
 // 史书、史料里的俗称、京城别名 → 当时的正式地名（按年代）
 // 「京师」照这一年的京城（2026-11-01 查实：九六〇年以前的京师一律当成幽州，隋文帝的人在北京）；「大兴」在隋是长安的大兴城，不是金元的大兴府
-const GEO_ALIAS = [[/^(北京|北平)$/, y => y >= 1403 ? '顺天' : y >= 1368 ? '北平' : y >= 1272 ? '大都' : y >= 1153 ? '中都' : '幽州'],
+const GEO_ALIAS = [[/^汉中$/, y => y >= 1370 ? '汉中' : y >= 784 ? '兴元' : y >= 618 ? '梁州' : '汉中'],   /* 宋元的「汉中」是兴元府（舆图测试：1068 年汉中到成都算不出路） */
+  [/^(北京|北平)$/, y => y >= 1403 ? '顺天' : y >= 1368 ? '北平' : y >= 1272 ? '大都' : y >= 1153 ? '中都' : '幽州'],
   [/^(京师|京城|都城|国都|京都)$/, y => y < -206 ? '咸阳' : y < 25 ? '长安' : y < 190 ? '洛阳' : y < 196 ? '长安' : y < 220 ? '许' : y < 317 ? '洛阳' : y < 589 ? '建康' : y < 907 ? '长安' : y < 1127 ? '开封' : y < 1276 ? '临安' : y < 1368 ? '大都' : y < 1421 ? '应天' : '顺天'],
   [/^(大兴城|大兴宫|大兴)$/, y => y >= 581 && y <= 618 ? '长安' : '大兴'], [/^南京$/, y => y >= 1368 && y < 1645 ? '应天' : y >= 1645 ? '江宁' : '应天'], [/^(东京|汴京|汴梁)$/, y => y >= 960 && y < 1127 ? '开封' : '开封'], [/^西京$/, y => y >= 960 && y < 1127 ? '河南' : '河南'], [/^临安$/, () => '临安'], [/^(长安|西安)$/, y => y >= 1369 ? '西安' : y >= 618 && y < 907 ? '京兆' : '长安'], [/^洛阳$/, y => y >= 25 && y < 589 ? '洛阳' : '河南'], [/^(建康|金陵|建业)$/, y => y < 280 ? '建业' : y < 589 ? '建康' : '江宁'], [/^盛京$/, () => '奉天']];
 function geoFind(stem, y, ctx) {
@@ -8475,7 +8478,7 @@ function syncOwnTroops(s, reply) {
   if (n == null && prev != null) { let A = 0; for (const sen of nar.split(/[。！？\n]/)) { if (!/编进营|编入营|编进了营|编入|收编|补入|编了一队|编为一|编成一|并入营|归营|入了营/.test(sen) || /不愿|放走|遣散|回乡|若|如果|要是/.test(sen)) continue;
       for (const m of sen.matchAll(/(?:青壮|壮丁|丁壮|降卒|降众|降了|降者|新兵|流民壮丁|精壮)([0-9零〇一二两三四五六七八九十百千]{1,6})(余|多)?(?:人|名|口)?/g)) { const v = zhNum(m[1]); if (v && v < 3000) A += v; } }
     /* 「收降三十余人」「来投的二百余人，都带兵器」（严象七十三回，后一句在使者回话里）：收降、来投的散兵直接算添兵（家口、百姓不算） */
-    for (const m of String(reply || '').matchAll(/(?:收降|招降|降了|来投的?|投营的?|归营的?|(?<![不没未肯])(?:投|归)?降的)(?:散兵|溃兵|降卒|兵)?([0-9零〇一二两三四五六七八九十百千]{1,6})(余|多)?(?:人|名|骑)(?![^。！？」]{0,12}(?:家口|口|百姓|妇孺|老弱))/g)) { const v = zhNum(m[1]); if (v && v < 3000) A += v; }
+    for (const m of String(reply || '').matchAll(/(^|[^不没未肯])(收降|招降|降了|来投的?|投营的?|归营的?|(?:投|归)?降的)(?:散兵|溃兵|降卒|兵)?([0-9零〇一二两三四五六七八九十百千]{1,6})(余|多)?(?:人|名|骑)(?![^。！？」]{0,12}(?:家口|口|百姓|妇孺|老弱))/g)) { if (/^[不没未肯]/.test(m[2])) continue; const v = zhNum(m[3]); if (v && v < 3000) A += v; }
     const d = o - prev; if (A >= 20 && d < A * 0.5) { const v = o + A - Math.max(0, d); f.troops = String(v); f.troops0 = Math.max(N0(f.troops0) || 0, v); f.prevT = { turn: s.turn, n: v }; return `${f.name}照正文添了${A}人，改为${v}人（原${o}）`; } }
   const done = v => { f.prevT = { turn: s.turn, n: N0(f.troops) }; return v; };
   if (n == null || n < o * 0.3 || n > o * 5 || Math.abs(n - o) < Math.max(5, o * 0.1)) return done(null);
@@ -8489,7 +8492,7 @@ function syncOwnGrain(s, reply) {
   const f = mine.slice().sort((a, b) => N0(b.troops) - N0(a.troops))[0], g0 = N0(f.grain) || 0;
   if (f.prevG && f.prevG.turn < s.turn && g0 > N0(f.prevG.n) + 50) { f.prevG = { turn: s.turn, n: g0 }; return null; }   // 账房这一回已经加过
   const seen = arr(s.grainSeen).filter(x => x && s.turn - x.turn <= 6), NUM = '[0-9零〇一二两三四五六七八九十百千万]{1,8}', RE_N = new RegExp('(' + NUM + ')(余|多)?(?:石|斛)', 'g');
-  const NO = /还给|还清|归还|偿还|还了|欠|吃了|吃掉|(?<!损)耗了|损耗了?[0-9零〇一二两三四五六七八九十百千]|够支|够吃|若|要是|如果|倘|不借|不肯|没借|借不|只够|每月|一月|每人|一人|发了|发给|散给|赈|给百姓|还要|还差|缺|借的|收的|运的|前番|上回|先前|去年|那回|当初/;
+  const NO = /还给|还清|归还|偿还|还了|欠|吃了|吃掉|(?:^|[^损])耗了|损耗了?[0-9零〇一二两三四五六七八九十百千]|够支|够吃|若|要是|如果|倘|不借|不肯|没借|借不|只够|每月|一月|每人|一人|发了|发给|散给|赈|给百姓|还要|还差|缺|借的|收的|运的|前番|上回|先前|去年|那回|当初/;
   /* 「合计一千七百八十石……入仓一千七百石」（严象七十七回：逐县列了数又报合计，两头都算，多记几百石）：有合计的那一段照合计（入了仓的照入仓数），段里逐笔的数、别段里重提的同一个数都不再算 */
   const paras = String(reply || '').split(/\n+/), cover = new Set(); let A = 0; const got = [];
   const tots = paras.map(pa => { for (const sen of pa.split(/[。！？；]/)) { if (!GRAIN_IN.test(sen) || NO.test(sen)) continue; const T = sen.match(new RegExp('(?:合计|共计|总计|一共|统共|共收|共得|共借|共)(' + NUM + ')(?:余|多)?(?:石|斛)')); if (!T) continue; const net = sen.match(new RegExp('(?:入仓|入了仓|进仓)(' + NUM + ')(?:余|多)?(?:石|斛)')); const v = zhNum((net || T)[1]); if (v && v <= 200000) { for (const m of pa.matchAll(RE_N)) cover.add(zhNum(m[1])); return v; } } return 0; });
@@ -9145,7 +9148,7 @@ function seeThrough(s, a) {
   if (arr(s.household).some(m => m.name === a.who && !m.dead) || (v && /family|close/.test(tieKind(s, a.who, v)))) return true;
   const t = num(a.tell); return t != null && t >= [85, 70, 55, 40][seeLv(s)];
 }
-const ACT_BAD = /阳奉阴违|掣肘|破坏|拖延|敷衍|渔利|出卖|告密/;
+const ACT_BAD = /阳奉阴违|掣肘|破坏|拖延|敷衍|渔利|出卖|告密|阻挠|作梗|刁难|暗中反对/;   // 「阻挠」原先不认（r310 测试写的就是阻挠，掷多少回都没影响）
 async function planAnalyze(s, said) {
   const y = s.clock.y, pol = s.place.polity || '', dy = pol + (/[代朝]$/.test(pol) ? '' : '代'), core = String(said).replace(/\s+/g, ' ').slice(0, 24);
   const keys = s.gov ? Object.keys(s.gov.stats) : [];
@@ -19041,7 +19044,7 @@ const stripOOC = t => String(t == null ? '' : t).replace(/^([\s\S]*?\S)\s*[（(]
 /* 严象第50回：「追兵没再來」——简体正文里夹了繁体字；常见几十个照简体改（人名地名里的异体不在此列） */
 const TRAD_MAP = { 來: '来', 們: '们', 個: '个', 這: '这', 說: '说', 為: '为', 無: '无', 與: '与', 過: '过', 還: '还', 進: '进', 開: '开', 關: '关', 門: '门', 將: '将', 軍: '军', 馬: '马', 時: '时', 兒: '儿', 會: '会', 對: '对', 從: '从', 後: '后', 聽: '听', 長: '长', 東: '东', 間: '间', 頭: '头', 見: '见', 問: '问', 讓: '让', 實: '实', 錢: '钱', 糧: '粮', 歲: '岁', 縣: '县', 營: '营', 兵器: '兵器', 戰: '战', 敵: '敌', 陣: '阵', 騎: '骑', 傳: '传', 報: '报', 處: '处', 樣: '样', 卻: '却', 麼: '么', 裡: '里', 邊: '边', 點: '点', 書: '书', 讀: '读', 寫: '写', 學: '学', 齊: '齐', 爾: '尔', 臉: '脸' };
 const TRAD_RE = new RegExp('[' + Object.keys(TRAD_MAP).filter(k => k.length === 1).join('') + ']', 'g');
-const tidyText = t => String(t == null ? '' : t).replace(TRAD_RE, c => TRAD_MAP[c] || c).replace(/(?<![A-Za-z0-9])[a-zA-Z]{1,2}\d{2,5}(?:\s*[、，,和及与]\s*[a-zA-Z]{1,2}\d{2,5})*(?![A-Za-z0-9])\s*/g, '')   /* 行动单的内部编号漏进正文（严象六十七回「a203、a244两桩拖着的事」） */
+const tidyText = t => String(t == null ? '' : t).replace(TRAD_RE, c => TRAD_MAP[c] || c).replace(/(^|[^A-Za-z0-9])[a-zA-Z]{1,2}\d{2,5}(?:\s*[、，,和及与]\s*[a-zA-Z]{1,2}\d{2,5})*(?![A-Za-z0-9])\s*/g, '$1')   /* 行动单的内部编号漏进正文（严象六十七回「a203、a244两桩拖着的事」） */
     .replace(/([\u4e00-\u9fa5]{1,4}(?:、[\u4e00-\u9fa5]{1,4}){1,8})\1/g, '$1')   /* 一串地名连写两遍（严象五十八回「陈仓、郿、武功、雍陈仓、郿、武功、雍四县」） */
     .replace(/([^，。！？；、\n「」]{4,24})[，,]\1(?=[，。！？；」\n])/g, '$1')   /* 「如今剩的不多，如今剩的不多」紧挨着的同一小半句删一个（严象五十回） */.replace(/「\s*」/g, '').replace(/([，、；])\s*([。！？])/g, '$2').replace(/([。！？])\s*[，、；]+(?=\S)/g, '$1').replace(/。{2,}/g, '。').replace(/[ \t　]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 /** 正文开头吊着半截括号（「九月初二天明）」）、正文里漏出账房的话（「不记进现钱」「回执」「存档」）：删掉（刘继元三十回第五、二十八回） */
@@ -21070,7 +21073,7 @@ function bgJobs(s0, d, g) {
     { id: 'cast', msg: '照史书查本地官绅小名单（平民身边要有真人）', due: () => castDue(s0), run: () => buildCast(s0).catch(e => { s0.castFail = s0.turn; throw e; }) },
     { id: 'logic', msg: '通读账册，挑不合常理、前后矛盾的地方', due: () => logicDue(s0), run: () => logicAudit(s0).catch(e => { s0.logicFail = s0.turn; throw e; }), ex: true },
     { id: 'gov', msg: '照史料定国势、阶层', due: () => govDue(s0), run: () => buildGov(s0).catch(e => { s0.govFail = s0.turn; throw e; }), ex: true },
-    { id: 'hooks', msg: '照此时此地的实情备几件会找上门的事', due: () => SETTINGS.hooks !== false && hooksDue(s0), run: () => buildHooks(s0).catch(e => { s0.hookFail = s0.turn; throw e; }) },
+    { id: 'hooks', msg: '照此时此地的实情备几件会找上门的事', due: () => SETTINGS.hooks !== false && hooksDue(s0), run: () => buildHooks(s0).catch(e => { s0.hookFail = s0.turn; throw e; }), free: !arr(s0.hooks).some(h => !h.used && (h.until == null || h.until >= Math.floor(ymOf(s0.clock)))) },   /* 备的事全过期了（一回过了三个月）：不排「每回一件」的队，当回补上，下一回平平无事时才有事可添（完整测试查出连着两回没补） */
     { id: 'affairs', msg: '拟这个月的时政', due: () => affairDue(s0), run: () => buildAffairs(s0).catch(e => { s0.affFail = s0.turn; throw e; }), needs: ['gov'] },
     { id: 'officers', msg: '照史料定官员的派系和本事', due: () => s0.org && courtiers(s0).some(c => !c.attr), run: () => buildOfficers(s0), needs: ['org'] },
     { id: 'ut', msg: '照本朝兵制排兵种', due: () => utDue(s0), run: async () => utEnsure(s0) },   // R-258：内置兵制表，不再等 AI 核
@@ -21453,12 +21456,12 @@ document.addEventListener('click', async e => {
       if (b.dataset.bookclear) { ARC.clearBook(S, b.dataset.bookclear); render(); return; }
     } }
   const scrollMapPanel = () => { try { const n = MAPZ.sel; if (!n) return; const el = [...document.querySelectorAll('.affair')].find(x => { const b = x.querySelector('b'); return b && b.textContent === n; }); if (el) el.scrollIntoView({ block: 'nearest' }); } catch (_) {} };   // 选中一处后详情滚进视野
-  { const sb = e.target.closest && e.target.closest('[data-shop]'); if (sb && S && !BUSY) { shopDo(S, sb.dataset.n, sb.dataset.shop, (($(`[data-shopamt="${CSS.escape(sb.dataset.n)}"]`) || {}).value || '')); try { await store.save(S); } catch (_) {} render(); return; } }
-  { const ab = e.target.closest && e.target.closest('[data-aim]'); if (ab && S) { const v = one((($('[data-aimin]') || {}).value || '').trim(), 80); S.aim = v; S.aimAt = S.turn; if (v) aimKeep(S); else S.goals = arr(S.goals).filter(g => !g.fixed); try { await store.save(S); } catch (_) {} render(); return; } }
+  { const sb = e.target.closest && e.target.closest('[data-shop]'); if (sb && S && !BUSY) { shopDo(S, sb.dataset.n, sb.dataset.shop, (($(`[data-shopamt="${CSS.escape(sb.dataset.n)}"]`) || {}).value || '')); render(); try { await store.save(S); } catch (_) {} return; } }
+  { const ab = e.target.closest && e.target.closest('[data-aim]'); if (ab && S) { const v = one((($('[data-aimin]') || {}).value || '').trim(), 80); S.aim = v; S.aimAt = S.turn; if (v) aimKeep(S); else S.goals = arr(S.goals).filter(g => !g.fixed); render(); try { await store.save(S); } catch (_) {} return; } }
   { const cb = e.target.closest && e.target.closest('[data-city]');
-    if (cb && S) { if (BUSY) { ORGMSG = '这一回还在写，写完再办'; render(); return; } const n = cb.dataset.n, k = cb.dataset.city; cityDo(S, n, k, k === 'tax' ? (($(`[data-citytax="${CSS.escape(n)}"]`) || {}).value || '常') : k === 'gov' ? (($(`[data-citygov="${CSS.escape(n)}"]`) || {}).value || '') : ''); try { await store.save(S); } catch (_) {} render(); return; } }
+    if (cb && S) { if (BUSY) { ORGMSG = '这一回还在写，写完再办'; render(); return; } const n = cb.dataset.n, k = cb.dataset.city; cityDo(S, n, k, k === 'tax' ? (($(`[data-citytax="${CSS.escape(n)}"]`) || {}).value || '常') : k === 'gov' ? (($(`[data-citygov="${CSS.escape(n)}"]`) || {}).value || '') : ''); render(); try { await store.save(S); } catch (_) {} return; } }
   { const ad = e.target.closest && e.target.closest('[data-adm]');
-    if (ad && S) { if (BUSY) { ORGMSG = '这一回还在写，写完再改'; render(); return; } const to = (($('[data-admto]') || {}).value || '').trim(), P = MAPZ.pt || {}; admDo(S, ad.dataset.adm, { n: ad.dataset.n || '', to, lon: P.lon, lat: P.lat }); if (ad.dataset.adm === 'rename' && S.myAdm && S.myAdm.ren && to) MAPZ.sel = to; try { await store.save(S); } catch (_) {} render(); return; }
+    if (ad && S) { if (BUSY) { ORGMSG = '这一回还在写，写完再改'; render(); return; } const to = (($('[data-admto]') || {}).value || '').trim(), P = MAPZ.pt || {}; admDo(S, ad.dataset.adm, { n: ad.dataset.n || '', to, lon: P.lon, lat: P.lat }); if (ad.dataset.adm === 'rename' && S.myAdm && S.myAdm.ren && to) MAPZ.sel = to; render(); try { await store.save(S); } catch (_) {} return; }
     if (MAPG.drag && Date.now() - MAPG.drag < 400) return;   // 刚拖过、缩放过图，这一下不算点
     const sv = e.target.closest && e.target.closest('svg.smap');
     if (sv && S && MAPC.box && !e.target.closest('[data-mapu],[data-mapprov],[data-mapgo],[data-mapnear],[data-mapforce],[data-mapfig],[data-mapview],.mctl,.mlayers')) { const B = MAPC.box, r = sv.getBoundingClientRect(), X = (e.clientX - r.left) / r.width * B.W, Y = (e.clientY - r.top) / r.height * B.H;
@@ -21491,41 +21494,41 @@ document.addEventListener('click', async e => {
     } }
   const t = e.target.closest('button'); if (!t) return;
   if (S && t.dataset.libfind) { await libFind(S, ($('#libQ') || {}).value); render(); return; }   // 翻史书（R-192）
-  if (S && !BUSY && t.dataset.ms) { msAct(S, t.dataset.ms, ($('#msQty') || {}).value); try { await store.save(S); } catch (_) {} render(); return; }   // 市面与民生（R-168）
-  if (S && !BUSY && (t.dataset.zz || t.id === 'bMao')) { if (t.id === 'bMao') maocaiAsk(S); else zhongzhengAct(S, t.dataset.zz); try { await store.save(S); } catch (_) {} render(); return; }   // 九品中正、举茂才（R-156）
-  if (S && !BUSY && t.dataset.facact) { factionAct(S, t.dataset.fac, t.dataset.facact); try { await store.save(S); } catch (_) {} render(); return; }   // 对付朋党（R-261）
-  if (S && !BUSY && t.id === 'bExamTrack') { const E = examOf(S); E.track = E.track === '明经' ? '进士' : '明经'; ORGMSG = `改报${E.track}科`; try { await store.save(S); } catch (_) {} render(); return; }   // R-263 唐有明经、进士两科
-  if (S && !BUSY && t.id === 'bTiao') { examTiao(S); try { await store.save(S); } catch (_) {} render(); return; }   // 举人大挑、拣选（R-261）
-  if (S && !BUSY && (t.id === 'bExam' || t.id === 'bXiao' || t.id === 'bStudy')) { if (t.id === 'bExam') examApply(S); else if (t.id === 'bXiao') examRecommend(S); else { const E = examOf(S); if (E.studyFrom != null) { E.studyFrom = null; S.focus = ''; ORGMSG = '不再闭门读书'; } else { E.studyFrom = Math.floor(ymOf(S.clock)); S.focus = '读书'; ORGMSG = '开始闭门读书：每过一个月文墨长一些，应考把握大一些'; } } try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && t.id === 'bReform' && !REFORM_P) { ORGMSG = '正在拟定章程……'; REFORM_P = 1; render(); try { await reformStart(S, ($('#refName') || {}).value || '', ($('#refBody') || {}).value || ''); } catch (er) { ORGMSG = '没推行成：' + errText(er); } REFORM_P = null; try { await store.save(S); } catch (_) {} render(); return; }
+  if (S && !BUSY && t.dataset.ms) { msAct(S, t.dataset.ms, ($('#msQty') || {}).value); render(); try { await store.save(S); } catch (_) {} return; }   // 市面与民生（R-168）
+  if (S && !BUSY && (t.dataset.zz || t.id === 'bMao')) { if (t.id === 'bMao') maocaiAsk(S); else zhongzhengAct(S, t.dataset.zz); render(); try { await store.save(S); } catch (_) {} return; }   // 九品中正、举茂才（R-156）
+  if (S && !BUSY && t.dataset.facact) { factionAct(S, t.dataset.fac, t.dataset.facact); render(); try { await store.save(S); } catch (_) {} return; }   // 对付朋党（R-261）
+  if (S && !BUSY && t.id === 'bExamTrack') { const E = examOf(S); E.track = E.track === '明经' ? '进士' : '明经'; ORGMSG = `改报${E.track}科`; render(); try { await store.save(S); } catch (_) {} return; }   // R-263 唐有明经、进士两科
+  if (S && !BUSY && t.id === 'bTiao') { examTiao(S); render(); try { await store.save(S); } catch (_) {} return; }   // 举人大挑、拣选（R-261）
+  if (S && !BUSY && (t.id === 'bExam' || t.id === 'bXiao' || t.id === 'bStudy')) { if (t.id === 'bExam') examApply(S); else if (t.id === 'bXiao') examRecommend(S); else { const E = examOf(S); if (E.studyFrom != null) { E.studyFrom = null; S.focus = ''; ORGMSG = '不再闭门读书'; } else { E.studyFrom = Math.floor(ymOf(S.clock)); S.focus = '读书'; ORGMSG = '开始闭门读书：每过一个月文墨长一些，应考把握大一些'; } } render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && !BUSY && t.id === 'bReform' && !REFORM_P) { ORGMSG = '正在拟定章程……'; REFORM_P = 1; render(); try { await reformStart(S, ($('#refName') || {}).value || '', ($('#refBody') || {}).value || ''); } catch (er) { ORGMSG = '没推行成：' + errText(er); } REFORM_P = null; render(); try { await store.save(S); } catch (_) {} return; }
   if (S && S.jail && (t.dataset.threat || t.dataset.fisc || t.dataset.work || t.dataset.camp || t.dataset.merc || t.dataset.priv || t.dataset.soldier || t.dataset.land || t.dataset.wl || t.dataset.city)) { ORGMSG = '你还被关着，先想法出去'; render(); return; }   /* 在押不得执政（局面页核验：御寇、赋税工程、营务走货、军阶、置田、政治组在押全拦） */
-  if (S && !BUSY && t.dataset.threat) { threatAct(S, t.dataset.threat); try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && t.dataset.rebel) { rebelAct(S, t.dataset.rebel); try { await store.save(S); } catch (_) {} render(); return; }
+  if (S && !BUSY && t.dataset.threat) { threatAct(S, t.dataset.threat); render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && !BUSY && t.dataset.rebel) { rebelAct(S, t.dataset.rebel); render(); try { await store.save(S); } catch (_) {} return; }
   if (S && !BUSY && t.dataset.parley && !PARLEY_P) {   // 当面说（R-148）
     const k = t.dataset.parley + ':' + t.dataset.pt, ask = ($(`[data-pask="${CSS.escape(k)}"]`) || {}).value || '', said = ($(`[data-psay="${CSS.escape(k)}"]`) || {}).value || '';
     PARLEY_P = 1; ORGMSG = '正在当面说，等他回话……'; render();
     try { await parley(S, t.dataset.parley, t.dataset.pt, ask, said); } catch (er) { if (!(er && er.code === 'cancelled')) ORGMSG = '没说成（' + errText(er) + '），再说一次'; } finally { PARLEY_P = null; }
-    try { await store.save(S); } catch (_) {} render(); return; }
+    render(); try { await store.save(S); } catch (_) {} return; }
   if (S && !BUSY && (t.dataset.council || t.dataset.ult || t.dataset.law || t.dataset.contract || t.dataset.claim || t.dataset.inner || t.dataset.cult || t.dataset.study || t.dataset.wl)) {   // 政治（R-146 第四期）；义军军阀的按钮用 data-wl，不和宣战的 data-war 撞（2026-11-10 撞了以后宣战按钮点了不宣战）
     if (t.dataset.council) { const k = t.dataset.council; councilSet(S, k, ($(`[data-cseat="${k}"]`) || {}).value ?? null, ($(`[data-ctask="${k}"]`) || {}).value || null); }
     else if (t.dataset.inner) innerAct(S, t.dataset.inner, t.dataset.how); else if (t.dataset.ult) ultimatumAct(S, t.dataset.ult); else if (t.dataset.law) lawSet(S, t.dataset.law, t.dataset.v); else if (t.dataset.claim) claimAdd(S, t.dataset.claim); else if (t.dataset.cult || t.dataset.study || t.dataset.wl) { try { if (t.dataset.cult) { const r = await cultAct(S, t.dataset.cult, ($('#qText') || {}).value || ''); if (r && $('#qText') && t.dataset.cult === 'poem') $('#qText').value = ''; } else if (t.dataset.study) { const r = await studyAct(S, t.dataset.study, ($('#qText') || {}).value || ''); if (r && $('#qText') && ['read', 'buybook', 'apprentice'].includes(t.dataset.study)) $('#qText').value = ''; } else if (t.dataset.wl) { await warlordAct(S, t.dataset.wl, ($('#qText') || {}).value || ''); if ($('#qText') && ['yuefa'].includes(t.dataset.wl)) $('#qText').value = ''; } } catch (er) { if (!(er && er.code === 'cancelled')) ORGMSG = '这件没办成（' + errText(er) + '），再点一次'; } }   /* 要问 AI 的按钮出错不再整页报错（2026-11-10 全按钮普查查出：传檄问 AI 出错把错抛到页上） */ else contractSet(S, t.dataset.contract, t.dataset.k);
-    try { await store.save(S); } catch (_) {} render(); return; }
+    render(); try { await store.save(S); } catch (_) {} return; }
   if (S && !BUSY && (t.dataset.hh || t.dataset.loan || t.dataset.route)) {   // 百姓线、国债商路（R-146）
     if (t.dataset.hh) hhAct(S, t.dataset.hh, ($('#hhAmt') || {}).value); else if (t.dataset.loan) { if (t.dataset.loan === 'repay') loanRepay(S); else loanTake(S, t.dataset.loan, ($('#loanAmt') || {}).value); } else routeOpen(S, t.dataset.route);
-    try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && t.dataset.crown) { crownSelf(S, ($('#crownName') || {}).value || ''); try { await store.save(S); } catch (_) {} render(); return; }   // 扯旗称王（R-147）
-  if (S && !BUSY && t.dataset.affw) { affairAct(S, t.dataset.affw, t.dataset.way); try { await store.save(S); } catch (_) {} render(); return; }   // 时政定办法（融会贯通）
+    render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && !BUSY && t.dataset.crown) { crownSelf(S, ($('#crownName') || {}).value || ''); render(); try { await store.save(S); } catch (_) {} return; }   // 扯旗称王（R-147）
+  if (S && !BUSY && t.dataset.affw) { affairAct(S, t.dataset.affw, t.dataset.way); render(); try { await store.save(S); } catch (_) {} return; }   // 时政定办法（融会贯通）
   if (S && !BUSY && (t.dataset.base || t.dataset.duty || t.dataset.brib || t.dataset.imp || t.dataset.facinv)) {   // 山寨、臣子线（R-147、R-149）
     if (t.dataset.base) { if (t.dataset.base === 'found') baseFound(S); else baseBuild(S, t.dataset.base); } else if (t.dataset.duty) dutyAct(S, t.dataset.duty, t.dataset.way);
     else if (t.dataset.brib) bribeAct(S, t.dataset.brib === 'yes'); else if (t.dataset.imp) impeachAct(S, t.dataset.imp); else facInviteAct(S, t.dataset.facinv === 'yes');
-    try { await store.save(S); } catch (_) {} render(); return; }
+    render(); try { await store.save(S); } catch (_) {} return; }
   if (S && !BUSY && (t.dataset.flife || t.dataset.tfr) && !PARLEY_P) {   // 终身大事、外放内调（R-153、R-157、R-149 尾项）
     const k = t.dataset.flife, AS = k === 'marry' || k === 'royalmarry'; if (AS) { PARLEY_P = 1; ORGMSG = '托媒人说亲……'; render(); }
     try { if (t.dataset.tfr) transferAct(S, t.dataset.tfr); else if (k === 'marry') await marryAsk(S, ''); else if (k === 'royalmarry') await marryAsk(S, 'royal'); else if (k === 'heqin') heqinAct(S); else if (k === 'palace') palaceEnter(S); else if (k === 'dao' || k === 'fo') vowAct(S, k); }
     catch (er) { if (!(er && er.code === 'cancelled')) ORGMSG = '没办成（' + errText(er) + '），再试一次'; } finally { if (AS) PARLEY_P = null; }
-    try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && t.dataset.royal) { royalAct(S, t.dataset.royal); try { await store.save(S); } catch (_) {} render(); return; }   // 皇子、王爷、贵族（R-157）
-  if (S && !BUSY && t.dataset.logi) { logiAct(S, t.dataset.logi, { f: t.dataset.f, place: t.dataset.place || ($('#depPlace') || {}).value || '', n: (t.dataset.place && $(`[data-shipn="${CSS.escape(t.dataset.place)}"]`) || {}).value }); try { await store.save(S); } catch (_) {} render(); return; }   // 后勤（R-155）
+    render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && !BUSY && t.dataset.royal) { royalAct(S, t.dataset.royal); render(); try { await store.save(S); } catch (_) {} return; }   // 皇子、王爷、贵族（R-157）
+  if (S && !BUSY && t.dataset.logi) { logiAct(S, t.dataset.logi, { f: t.dataset.f, place: t.dataset.place || ($('#depPlace') || {}).value || '', n: (t.dataset.place && $(`[data-shipn="${CSS.escape(t.dataset.place)}"]`) || {}).value }); render(); try { await store.save(S); } catch (_) {} return; }   // 后勤（R-155）
   if (S && !BUSY && (t.dataset.gear || t.dataset.jh || t.dataset.lair || t.dataset.wish || t.dataset.summon || t.dataset.lord) && !PARLEY_P) {   // 江湖（R-152）
     const AS = t.dataset.jh === 'talk'; if (AS) { PARLEY_P = 1; ORGMSG = '正在跟看守说，等他回话……'; render(); }
     try { if (S.jail && !t.dataset.jh) ORGMSG = '你还被关着，先想法出去';
@@ -21534,7 +21537,7 @@ document.addEventListener('click', async e => {
       else if (t.dataset.lair) lairGo(S, t.dataset.lair); else if (t.dataset.wish === 'pay') wishPay(S); else if (t.dataset.wish === 'go') wishGo(S);
       else if (t.dataset.summon) summonAct(S, t.dataset.summon); else if (t.dataset.lord === 'leave') leaveLord(S); else if (t.dataset.lord) serveLord(S, t.dataset.lord);
     } catch (er) { if (!(er && er.code === 'cancelled')) ORGMSG = '没办成（' + errText(er) + '），再试一次'; } finally { if (AS) PARLEY_P = null; }
-    try { await store.save(S); } catch (_) {} render(); return; }
+    render(); try { await store.save(S); } catch (_) {} return; }
   if (S && !BUSY && S.jail && (t.dataset.ptx || t.dataset.ptup || t.dataset.ptvil || t.dataset.pthire || t.dataset.ptq || t.dataset.enc)) { ORGMSG = '你还被关着，弟兄们群龙无首，先想法出去'; render(); return; }
   if (S && !BUSY && (t.dataset.ptx || t.dataset.ptup || t.dataset.ptpris || t.dataset.ptvil || t.dataset.pthire || t.dataset.ptq || t.dataset.enc) && !PARLEY_P) {   // 草根线（R-147）
     const k = t.dataset.ptx, AS = ['seek', 'quest'].includes(k) || t.dataset.enc === 'talk';
@@ -21545,51 +21548,51 @@ document.addEventListener('click', async e => {
       else if (t.dataset.pthire) ptHire(S, t.dataset.pthire); else if (t.dataset.ptq) questTake(S, t.dataset.ptq);
       else if (t.dataset.enc === 'fight') encFight(S); else if (t.dataset.enc === 'flee') encFlee(S); else if (t.dataset.enc === 'let') encLet(S); else if (t.dataset.enc === 'talk') await encTalk(S, ($(`[data-psay^="enc:"]`) || {}).value || '');
     } catch (er) { if (!(er && er.code === 'cancelled')) ORGMSG = '没办成（' + errText(er) + '），再试一次'; } finally { if (AS) PARLEY_P = null; }
-    try { await store.save(S); } catch (_) {} render(); return; }
+    render(); try { await store.save(S); } catch (_) {} return; }
   if (S && !BUSY && (t.dataset.arms || t.dataset.levy || t.dataset.group)) {   // 甲械、舟师、封臣出兵、军团（R-139）
     if (t.dataset.arms === 'shop') armsBuild(S); else if (t.dataset.arms === 'ship') shipBuild(S, ($('#shipN') || {}).value); else if (t.dataset.levy) levyCall(S, t.dataset.levy);
     else groupSet(S, ($('#gpName') || {}).value || '', [...document.querySelectorAll('[data-gpf]')].filter(x => x.checked).map(x => x.dataset.gpf), ($('#gpFront') || {}).value || '', t.dataset.group);
-    try { await store.save(S); } catch (_) {} render(); return; }
+    render(); try { await store.save(S); } catch (_) {} return; }
   if (S && !BUSY && (t.dataset.siege || t.dataset.pris || t.dataset.capt || t.dataset.scoutgo)) {   // 围城、俘虏、不待探报（R-139）
     if (t.dataset.scoutgo) scoutNow(S, t.dataset.f); else if (t.dataset.siege) siegeAct(S, t.dataset.f, t.dataset.siege); else if (t.dataset.pris) prisonerAct(S, t.dataset.n, t.dataset.pris); else captiveAct(S, t.dataset.n);
-    try { await store.save(S); } catch (_) {} render(); return; }
+    render(); try { await store.save(S); } catch (_) {} return; }
   if (S && !BUSY && (t.dataset.fop || t.dataset.memo || t.dataset.poff || t.dataset.gfree)) {   // 敌情、奏章（R-145）
     if (t.dataset.fop) foeOp(S, t.dataset.fop, t.dataset.g, ($(`[data-fopf="${CSS.escape(t.dataset.g)}"]`) || {}).value || '');
     else if (t.dataset.memo) memoAct(S, t.dataset.memo, t.dataset.mv);
     else if (t.dataset.poff) peaceAnswer(S, t.dataset.to, t.dataset.poff === 'yes');
     else { S.genFree = S.genFree === false; ORGMSG = S.genFree ? '许前线将领便宜行事' : '收回将领便宜行事之权，凡事等你下令'; }
-    try { await store.save(S); } catch (_) {} render(); return; }
+    render(); try { await store.save(S); } catch (_) {} return; }
   if (S && !BUSY && t.dataset.war) { const A = S.warAsk, k = t.dataset.war;
     if (k === 'cancel') { S.warAsk = null; ORGMSG = '作罢，不发兵'; }
     else if (k === 'peace') warPeace(S, t.dataset.to, t.dataset.term);
     else if (A && (k === 'declare' || k === 'surprise' || k === 'ask')) { const r = warStart(S, A.owner, t.dataset.cb || '', k === 'surprise'); S.warAsk = null;
       if (r && k !== 'ask') { const line = armyAct(S, 'march', { force: A.force, target: A.target, mode: '攻', tactic: A.tactic, pace: A.pace, li: A.li, paceName: A.pace || '常行', days: A.days }); const c = arr(S.campaigns).filter(x => x.force === A.force).slice(-1)[0]; if (c && k === 'surprise') c.surprise = true; if (line) { const ta = $('#said'); if (ta) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + line; } } }
-    try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && t.dataset.fund) { fundRaise(S, t.dataset.fund); try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && (t.dataset.fisc || t.dataset.work)) { if (t.dataset.fisc) fiscPolicy(S, t.dataset.fisc, t.dataset.v); else fiscWork(S, t.dataset.work); try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && t.dataset.fig) { if (t.dataset.fig === 'visit') { const ta = $('#said'); if (ta) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + `去拜访${t.dataset.n}`; render(); return; } figRecruit(S, t.dataset.n); try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && t.dataset.tlask) { tlAskAct(S, t.dataset.i, t.dataset.tlask === 'yes'); try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && t.dataset.reform) { reformAct(S, t.dataset.i, t.dataset.reform); try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && t.dataset.bluff) { bluffAct(S); try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && t.dataset.audit) { auditAct(S, t.dataset.audit); try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && t.dataset.scout) { scoutAct(S, t.dataset.scout); try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && t.dataset.howto) { S.howtoOff = true; try { await store.save(S); } catch (_) {} render(); return; }
+    render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && !BUSY && t.dataset.fund) { fundRaise(S, t.dataset.fund); render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && !BUSY && (t.dataset.fisc || t.dataset.work)) { if (t.dataset.fisc) fiscPolicy(S, t.dataset.fisc, t.dataset.v); else fiscWork(S, t.dataset.work); render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && !BUSY && t.dataset.fig) { if (t.dataset.fig === 'visit') { const ta = $('#said'); if (ta) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + `去拜访${t.dataset.n}`; render(); return; } figRecruit(S, t.dataset.n); render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && !BUSY && t.dataset.tlask) { tlAskAct(S, t.dataset.i, t.dataset.tlask === 'yes'); render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && !BUSY && t.dataset.reform) { reformAct(S, t.dataset.i, t.dataset.reform); render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && !BUSY && t.dataset.bluff) { bluffAct(S); render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && !BUSY && t.dataset.audit) { auditAct(S, t.dataset.audit); render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && !BUSY && t.dataset.scout) { scoutAct(S, t.dataset.scout); render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && t.dataset.howto) { S.howtoOff = true; render(); try { await store.save(S); } catch (_) {} return; }
   if (S && !BUSY && t.dataset.roster) { S.rosterFail = null; if (!ROSTER_P) { ROSTER_P = Promise.resolve().then(() => buildRoster(S)).catch(er => { S.rosterFail = S.turn; if (!(er && er.code === 'cancelled')) ORGMSG = '天下名录没查成（' + errText(er) + '），再点一次'; }).finally(() => { ROSTER_P = null; try { store.save(S); } catch (_) {} render(); }); } render(); return; }   /* 天下名录：玩家自己点查（R-287） */
-  if (S && !BUSY && t.dataset.rise) { const R = riseOf(S); if (R && RISE[t.dataset.rise]) { R.route = t.dataset.rise; R.lv = 0; R.prog = 0; R.since = lifeYM(S); R.guessed = true; R.log = arr(R.log).concat([{ ym: lifeYM(S), t: `走上「${RISE[t.dataset.rise].name}」这条路` }]).slice(-20); S.ck = S.ck || {}; if (S.ck.cur && !S.ck.cur.done) S.ck.cur = null; } try { await store.save(S); } catch (_) {} render(); return; }   /* R-292 出路：挑一条路 */
-  if (S && !BUSY && t.dataset.ia && t.dataset.iap) { EFF0 = effSnap(S); iaAct(S, t.dataset.iap, t.dataset.ia); try { await store.save(S); } catch (_) {} render(); return; }   /* R-295 交往 */
+  if (S && !BUSY && t.dataset.rise) { const R = riseOf(S); if (R && RISE[t.dataset.rise]) { R.route = t.dataset.rise; R.lv = 0; R.prog = 0; R.since = lifeYM(S); R.guessed = true; R.log = arr(R.log).concat([{ ym: lifeYM(S), t: `走上「${RISE[t.dataset.rise].name}」这条路` }]).slice(-20); S.ck = S.ck || {}; if (S.ck.cur && !S.ck.cur.done) S.ck.cur = null; } render(); try { await store.save(S); } catch (_) {} return; }   /* R-292 出路：挑一条路 */
+  if (S && !BUSY && t.dataset.ia && t.dataset.iap) { EFF0 = effSnap(S); iaAct(S, t.dataset.iap, t.dataset.ia); render(); try { await store.save(S); } catch (_) {} return; }   /* R-295 交往 */
   if (S && t.dataset.alert != null) { const i = +t.dataset.alert; ALERT_OPEN = ALERT_OPEN === i ? -1 : i; render(); return; }   /* R-295 提醒：点开看详情 */
-  if (S && !BUSY && t.dataset.ck != null) { ckAct(S, t.dataset.ck); try { await store.save(S); } catch (_) {} render(); return; }   /* 此月之事（R-287） */
-  if (S && !BUSY && (t.dataset.camp || t.dataset.merc || t.dataset.priv)) { if (t.dataset.camp) campAct(S, t.dataset.camp, ($('#campAmt') || {}).value); else if (t.dataset.merc) mercAct(S, t.dataset.merc, ($('#mercAmt') || {}).value); else privAct(S, t.dataset.priv); try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && t.dataset.soldier) { soldierAct(S, t.dataset.soldier); try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && t.dataset.entry) { entryAct(S, t.dataset.entry); try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && t.dataset.band) { bandAct(S, t.dataset.band, t.dataset.band === 'rob' ? ($('#bandTarget') || {}).value : ($('#bandWho') || {}).value); try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && t.dataset.land) { landAct(S, t.dataset.land, ($('#landN') || {}).value); try { await store.save(S); } catch (_) {} render(); return; }
-  if (S && !BUSY && t.dataset.fem) { femAct(S, t.dataset.fem, ($('#femN') || {}).value); try { await store.save(S); } catch (_) {} render(); return; }
+  if (S && !BUSY && t.dataset.ck != null) { ckAct(S, t.dataset.ck); render(); try { await store.save(S); } catch (_) {} return; }   /* 此月之事（R-287） */
+  if (S && !BUSY && (t.dataset.camp || t.dataset.merc || t.dataset.priv)) { if (t.dataset.camp) campAct(S, t.dataset.camp, ($('#campAmt') || {}).value); else if (t.dataset.merc) mercAct(S, t.dataset.merc, ($('#mercAmt') || {}).value); else privAct(S, t.dataset.priv); render(); try { await store.save(S); } catch (_) {} return; }   /* 先刷新再存盘：原先存完才刷新，电脑慢时玩家这当口填进框里的数被刷新冲掉，下一个按钮读到空框（完整测试满负荷撞上「赊货没落账」） */
+  if (S && !BUSY && t.dataset.soldier) { soldierAct(S, t.dataset.soldier); render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && !BUSY && t.dataset.entry) { entryAct(S, t.dataset.entry); render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && !BUSY && t.dataset.band) { bandAct(S, t.dataset.band, t.dataset.band === 'rob' ? ($('#bandTarget') || {}).value : ($('#bandWho') || {}).value); render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && !BUSY && t.dataset.land) { landAct(S, t.dataset.land, ($('#landN') || {}).value); render(); try { await store.save(S); } catch (_) {} return; }
+  if (S && !BUSY && t.dataset.fem) { femAct(S, t.dataset.fem, ($('#femN') || {}).value); render(); try { await store.save(S); } catch (_) {} return; }
   if (S && t.dataset.mapdomain) { if (mapToDomain(S)) { SIDE_FOLD = false; } render(); return; }
   if (S && !BUSY && t.dataset.shitu) { shituAct(S, t.dataset.shitu, ($('#shAmt') || {}).value); render(); try { await store.save(S); } catch (_) {} return; }   /* 先画后存：存档慢时别让紧接着填的数被重画冲掉 */
-  if (S && !BUSY && t.id === 'bFound') { founding(S, ($('#fGuo') || {}).value || '', ($('#fNian') || {}).value || '', ($('#fDu') || {}).value || ''); try { await store.save(S); } catch (_) {} render(); return; }
+  if (S && !BUSY && t.id === 'bFound') { founding(S, ($('#fGuo') || {}).value || '', ($('#fNian') || {}).value || '', ($('#fDu') || {}).value || ''); render(); try { await store.save(S); } catch (_) {} return; }
   if (S && !BUSY && t.id === 'bShop' && !(($('#shopKind') || {}).value || '').trim()) { ORGMSG = '先写开什么铺子、本钱多少、开在哪，再点「开张」'; render(); return; }
-  if (S && !BUSY && t.id === 'bShop') { ORGMSG = '问问行情……'; render(); try { await shopOpen(S, ($('#shopKind') || {}).value || '', ($('#shopCap') || {}).value || '', ($('#shopAt') || {}).value || ''); } catch (er) { ORGMSG = '没开成：' + errText(er); } try { await store.save(S); } catch (_) {} render(); return; }
+  if (S && !BUSY && t.id === 'bShop') { ORGMSG = '问问行情……'; render(); try { await shopOpen(S, ($('#shopKind') || {}).value || '', ($('#shopCap') || {}).value || '', ($('#shopAt') || {}).value || ''); } catch (er) { ORGMSG = '没开成：' + errText(er); } render(); try { await store.save(S); } catch (_) {} return; }
   const ds = t.dataset;
   if (ds.ex) { $('#qText').value = ds.ex; QTEXT = ds.ex; return; }
   if (t.id === 'bStop') { if (BGWAIT) STOP_PENDING = true; if (PREP) BG_STOP = true;   /* R-303 开局整理时点停下：原来只断当前请求，整理照样一轮轮跑到十五分钟 */ TURN && TURN.abort(); CTL && CTL.abort(); return; }
@@ -21597,29 +21600,29 @@ document.addEventListener('click', async e => {
   // 家族与谋划
   if (ds.judge && S) { ORGMSG = `正在请 DeepSeek 评定「${ds.judge}」的各项……`; t.disabled = true; render(); try { const r = await judgePeople(S, [ds.judge]); ORGMSG = r.length ? `评定好了：${ds.judge}` : '这回没评定成，稍后再试'; await store.save(S); } catch (e) { if (!(e && e.code === 'cancelled')) ORGMSG = '没评定成：' + errText(e); } render(); return; }
   if (ds.pchk && S) { t.disabled = true; render(); try { ORGMSG = await personCheckApply(S, ds.pchk); try { await store.save(S); } catch (_) {} } catch (e) { if (!(e && e.code === 'cancelled')) ORGMSG = '没核查成：' + errText(e); } render(); return; }
-  if (ds.amb !== undefined && S) { if (ds.amb) ORGMSG = pickAmbition(S, ds.amb); else { S.ambition = null; ORGMSG = '放下了这个志向'; } try { await store.save(S); } catch (_) {} render(); return; }
-  if (ds.heir && S) { setHeir(S, ds.heir); try { await store.save(S); } catch (_) {} render(); return; }
-  if (ds.harem && S) { haremAct(S, ds.harem, ds.hact); try { await store.save(S); } catch (_) {} render(); return; }
-  if (ds.focus && S) { S.focus = S.focus === ds.focus ? '' : ds.focus; try { await store.save(S); } catch (_) {} render(); return; }
-  if (ds.unscheme && S) { const x = arr(S.schemes).find(z => z.id === ds.unscheme); if (x) { x.state = '作罢'; x.end = timeText(S.clock); } try { await store.save(S); } catch (_) {} render(); return; }
+  if (ds.amb !== undefined && S) { if (ds.amb) ORGMSG = pickAmbition(S, ds.amb); else { S.ambition = null; ORGMSG = '放下了这个志向'; } render(); try { await store.save(S); } catch (_) {} return; }
+  if (ds.heir && S) { setHeir(S, ds.heir); render(); try { await store.save(S); } catch (_) {} return; }
+  if (ds.harem && S) { haremAct(S, ds.harem, ds.hact); render(); try { await store.save(S); } catch (_) {} return; }
+  if (ds.focus && S) { S.focus = S.focus === ds.focus ? '' : ds.focus; render(); try { await store.save(S); } catch (_) {} return; }
+  if (ds.unscheme && S) { const x = arr(S.schemes).find(z => z.id === ds.unscheme); if (x) { x.state = '作罢'; x.end = timeText(S.clock); } render(); try { await store.save(S); } catch (_) {} return; }
   if (ds.scheme && S) { const ty = (document.querySelector(`[data-sct="${CSS.escape(ds.scheme)}"]`) || {}).value, pt = ((document.querySelector(`[data-scp="${CSS.escape(ds.scheme)}"]`) || {}).value || '').trim(); ORGMSG = startScheme(S, ty, ds.scheme, pt); try { await store.save(S); } catch (_) {} render(); const el = document.querySelector('.side'); if (el) el.scrollTop = 0; return; }
-  if (ds.match && S && !BUSY) { ORGMSG = '托人打听合适的人家……'; render(); try { S.matchOffer = await matchCandidates(S, ds.match); ORGMSG = S.matchOffer.length ? '' : '一时没打听到合适的人家'; } catch (er) { ORGMSG = '没打听成：' + errText(er); } try { await store.save(S); } catch (_) {} render(); return; }
+  if (ds.match && S && !BUSY) { ORGMSG = '托人打听合适的人家……'; render(); try { S.matchOffer = await matchCandidates(S, ds.match); ORGMSG = S.matchOffer.length ? '' : '一时没打听到合适的人家'; } catch (er) { ORGMSG = '没打听成：' + errText(er); } render(); try { await store.save(S); } catch (_) {} return; }
   // 营生：打听、买卖、应下差事、招揽门客
-  if (t.id === 'bLocal' && S && !BUSY) { ORGMSG = '打听中……'; render(); try { await buildLocal(S); ORGMSG = ''; } catch (er) { ORGMSG = '没打听到：' + errText(er); } try { await store.save(S); } catch (_) {} render(); return; }
-  if (ds.trade && S) { if (BUSY) { ORGMSG = '这一回还在写，写完再买卖'; render(); return; } const q = (document.querySelector(`[data-tq="${CSS.escape(ds.item)}"]`) || {}).value; ORGMSG = trade(S, ds.item, q, ds.trade === 'sell'); try { await store.save(S); } catch (_) {} render(); return; }
+  if (t.id === 'bLocal' && S && !BUSY) { ORGMSG = '打听中……'; render(); try { await buildLocal(S); ORGMSG = ''; } catch (er) { ORGMSG = '没打听到：' + errText(er); } render(); try { await store.save(S); } catch (_) {} return; }
+  if (ds.trade && S) { if (BUSY) { ORGMSG = '这一回还在写，写完再买卖'; render(); return; } const q = (document.querySelector(`[data-tq="${CSS.escape(ds.item)}"]`) || {}).value; ORGMSG = trade(S, ds.item, q, ds.trade === 'sell'); render(); try { await store.save(S); } catch (_) {} return; }
   if (ds.pick && S) { const x = arr(S.press).find(z => z.id === ds.pick), i = parseInt(ds.i, 10); if (x && arr(x.choices)[i]) { x.picked = i; const ta = $('#said'); if (ta) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + x.choices[i].text; } render(); return; }
   if (ds.quest && S) { const q = arr(S.quests).find(x => x.id === ds.quest); if (q && q.state === '可接') { q.state = '已接'; const ta = $('#said'); if (ta) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + `我应下${q.giver}托的事：${q.title}——${q.desc}`; ORGMSG = `应下了「${q.title}」，已写进下一步`; try { await store.save(S); } catch (_) {} } render(); return; }
-  if (ds.hire && S) { if (BUSY) { ORGMSG = '上一步还在写，稍后再点'; render(); return; } ORGMSG = hire(S, ds.hire); try { await store.save(S); } catch (_) {} render(); return; }
+  if (ds.hire && S) { if (BUSY) { ORGMSG = '上一步还在写，稍后再点'; render(); return; } ORGMSG = hire(S, ds.hire); render(); try { await store.save(S); } catch (_) {} return; }
   // 召见大臣；兵种；军令
-  if (ds.aud && S && !BUSY) { const v = sel => { const el = document.querySelector(sel); return el ? el.value : ''; }; const names = [v(`[data-aud1="${CSS.escape(ds.aud)}"]`), v(`[data-aud2="${CSS.escape(ds.aud)}"]`)].filter(Boolean); ORGMSG = '召见中……'; render(); try { await audience(S, ds.aud, [...new Set(names)]); if (ORGMSG === '召见中……') ORGMSG = ''; } catch (er) { ORGMSG = '召见没成：' + errText(er); } try { await store.save(S); } catch (_) {} render(); return; }
-  if (t.id === 'bUt' && S && !BUSY) { ORGMSG = '核定中……'; render(); try { await buildUnitTypes(S); ORGMSG = ''; } catch (er) { ORGMSG = '没核定成：' + errText(er); } try { await store.save(S); } catch (_) {} render(); return; }
+  if (ds.aud && S && !BUSY) { const v = sel => { const el = document.querySelector(sel); return el ? el.value : ''; }; const names = [v(`[data-aud1="${CSS.escape(ds.aud)}"]`), v(`[data-aud2="${CSS.escape(ds.aud)}"]`)].filter(Boolean); ORGMSG = '召见中……'; render(); try { await audience(S, ds.aud, [...new Set(names)]); if (ORGMSG === '召见中……') ORGMSG = ''; } catch (er) { ORGMSG = '召见没成：' + errText(er); } render(); try { await store.save(S); } catch (_) {} return; }
+  if (t.id === 'bUt' && S && !BUSY) { ORGMSG = '核定中……'; render(); try { await buildUnitTypes(S); ORGMSG = ''; } catch (er) { ORGMSG = '没核定成：' + errText(er); } render(); try { await store.save(S); } catch (_) {} return; }
   if (t.id === 'bUtAdd' && S && !BUSY && !(($('#utName') || {}).value || '').trim()) { ORGMSG = '先写这个兵种的名字和打法，再点「定这个兵种」'; render(); return; }
-  if (t.id === 'bUtAdd' && S && !BUSY) { const nm0 = ($('#utName') || {}).value || '', de = ($('#utDesc') || {}).value || ''; ORGMSG = '核定中……'; render(); try { const r = await addUnitType(S, nm0, de); if (r) ORGMSG = `定下了：${r.name}`; } catch (er) { ORGMSG = '没核定成：' + errText(er); } try { await store.save(S); } catch (_) {} render(); return; }
-  if (ds.tech && S) { if (BUSY) { ORGMSG = '这一回还在写，写完再定'; render(); return; } techStart(S, ds.tech); try { await store.save(S); } catch (_) {} render(); return; }
-  if (ds.lulin && ds.ln && S && !BUSY) { const r = lulinAct(S, ds.ln, ds.lulin); if (r) ORGMSG = r; try { await store.save(S); } catch (_) {} render(); return; }
-  if (ds.dip && ds.dn && S && !BUSY) { const r = dipAct(S, ds.dn, ds.dip); if (r) ORGMSG = r; try { await store.save(S); } catch (_) {} render(); return; }
-  if (t.id === 'bTacEval' && S && !BUSY) { ORGMSG = '请 AI 照这个年代评估这个战法……'; render(); try { await tacEval(S, ($('#tacName') || {}).value || '', ($('#tacDesc') || {}).value || ''); } catch (er) { ORGMSG = '没评估成：' + errText(er); } try { await store.save(S); } catch (_) {} render(); return; }
-  if (t.id === 'bTechInv' && S && !BUSY) { ORGMSG = '问一问这个年代做不做得出来……'; render(); try { await techInvent(S, ($('#techName') || {}).value || '', ($('#techDesc') || {}).value || ''); } catch (er) { ORGMSG = '没判断成：' + errText(er); } try { await store.save(S); } catch (_) {} render(); return; }
+  if (t.id === 'bUtAdd' && S && !BUSY) { const nm0 = ($('#utName') || {}).value || '', de = ($('#utDesc') || {}).value || ''; ORGMSG = '核定中……'; render(); try { const r = await addUnitType(S, nm0, de); if (r) ORGMSG = `定下了：${r.name}`; } catch (er) { ORGMSG = '没核定成：' + errText(er); } render(); try { await store.save(S); } catch (_) {} return; }
+  if (ds.tech && S) { if (BUSY) { ORGMSG = '这一回还在写，写完再定'; render(); return; } techStart(S, ds.tech); render(); try { await store.save(S); } catch (_) {} return; }
+  if (ds.lulin && ds.ln && S && !BUSY) { const r = lulinAct(S, ds.ln, ds.lulin); if (r) ORGMSG = r; render(); try { await store.save(S); } catch (_) {} return; }
+  if (ds.dip && ds.dn && S && !BUSY) { const r = dipAct(S, ds.dn, ds.dip); if (r) ORGMSG = r; render(); try { await store.save(S); } catch (_) {} return; }
+  if (t.id === 'bTacEval' && S && !BUSY) { ORGMSG = '请 AI 照这个年代评估这个战法……'; render(); try { await tacEval(S, ($('#tacName') || {}).value || '', ($('#tacDesc') || {}).value || ''); } catch (er) { ORGMSG = '没评估成：' + errText(er); } render(); try { await store.save(S); } catch (_) {} return; }
+  if (t.id === 'bTechInv' && S && !BUSY) { ORGMSG = '问一问这个年代做不做得出来……'; render(); try { await techInvent(S, ($('#techName') || {}).value || '', ($('#techDesc') || {}).value || ''); } catch (er) { ORGMSG = '没判断成：' + errText(er); } render(); try { await store.save(S); } catch (_) {} return; }
   if (ds.xwait && S) { const d = num(ds.xwait) || 10, sp = $('#span'); if (sp) sp.value = d > 30 ? 'season' : d > 10 ? 'month' : 'xun'; const ta = $('#said'); if (ta && !/静候/.test(ta.value)) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + '按兵不动，静候前方军报。'; ORGMSG = '已把这一回的时长调好、写进下一步，点「发出」就过日子等军报'; render(); return; }
   if (ds.army && S) {
     if (BUSY) { ORGMSG = '这一回还在写，写完再下军令'; render(); return; }
@@ -21631,7 +21634,7 @@ document.addEventListener('click', async e => {
         if (ow && warRole(S) !== 'none' && myDomain(S).kind !== 'stronghold' && !warOf(S, ow)) { S.warAsk = { force: f0, target: tg, owner: ow, tactic: v(`[data-xtac="${CSS.escape(f0)}"]`), pace, li, days: f1 && li ? Math.max(1, Math.round(li / campPace(S, f1, pace))) : null }; ORGMSG = `${tg}归${ow}：先定名分——宣战、不宣而战，还是作罢`; render(); return; } }
       const line = armyAct(S, 'march', { force: f0, target: tg, mode: ds.mode, tactic: ds.mode === '攻' ? v(`[data-xtac="${CSS.escape(f0)}"]`) : '', pace, li, paceName: pace || '常行', days: f1 && li ? Math.max(1, Math.round(li / campPace(S, f1, pace))) : null });
       if (line) { const ta = $('#said'); if (ta) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + line; try { await store.save(S); } catch (_) {} } render(); return; }
-    if (ds.army === 'halt') { const c = arr(S.campaigns).find(x => x.force === f0 && /待发|行军|待探报|围城/.test(x.state)); if (c) { c.state = '没发'; const f1 = arr(S.forces).find(x => x.name === f0); if (f1) f1.status = '驻守'; actSet(S, z => z.id === c.aid, '搁下', '撤回'); ORGMSG = `${f0}撤回，不去${c.target}了`; } try { await store.save(S); } catch (_) {} render(); return; }
+    if (ds.army === 'halt') { const c = arr(S.campaigns).find(x => x.force === f0 && /待发|行军|待探报|围城/.test(x.state)); if (c) { c.state = '没发'; const f1 = arr(S.forces).find(x => x.name === f0); if (f1) f1.status = '驻守'; actSet(S, z => z.id === c.aid, '搁下', '撤回'); ORGMSG = `${f0}撤回，不去${c.target}了`; } render(); try { await store.save(S); } catch (_) {} return; }
     const line = armyAct(S, ds.army, { force: f0, tpl: v(`[data-aut="${CSS.escape(f0)}"]`), n: big ? v(`[data-asn="${CSS.escape(f0)}"]`) : v(`[data-aun="${CSS.escape(f0)}"]`), target: ds.army === 'merge' ? v(`[data-amg="${CSS.escape(f0)}"]`) : v(`[data-atg="${CSS.escape(f0)}"]`), mode: ds.mode, tactic: v(`[data-atac="${CSS.escape(f0)}"]`), leader: v(`[data-ald="${CSS.escape(f0)}"]`), to: v(`[data-art="${CSS.escape(f0)}"]`) });
     if (line) { const ta = $('#said'); if (ta) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + line; try { await store.save(S); } catch (_) {} }
     render(); return;
@@ -21677,7 +21680,7 @@ document.addEventListener('click', async e => {
       const bad = appointBlock(S, person); if (bad) { ORGMSG = bad; render(); return; }
       ORGMSG = `正在看${person}这一年的处境、肯不肯来……`; render();
       const w = await willCheck(S, person, n.name + n.posts[pi].title).catch(e => { if (e && e.code === 'cancelled') throw e; return { ok: true }; });
-      if (!w.ok) { const t = talentOf(S, person); if (t) { t.refused = true; t.refusedWhy = w.why; } ORGMSG = `${person}不肯来（或来不了）：${w.why}`; try { await store.save(S); } catch (_) {} render(); return; }
+      if (!w.ok) { const t = talentOf(S, person); if (t) { t.refused = true; t.refusedWhy = w.why; } ORGMSG = `${person}不肯来（或来不了）：${w.why}`; render(); try { await store.save(S); } catch (_) {} return; }
     }
     const line = orgAct(S, ds.org, { node: n, pi, person, pol });
     if (line) { const ta = $('#said'); if (ta) { ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + line; } try { await store.save(S); } catch (_) {} }

@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
   // 后台的天下推演做完
   await p.waitForFunction(() => S.world && S.world.tickAt && S.world.tickAt.turn >= 2 && !BG, null, { timeout: 240000, polling: 500 }).catch(() => bad('玩家不出手，天下推演没跑'));
   const r = await p.evaluate(t0 => ({ tick: S.world.tickAt, ym: Math.floor(ymOf(S.clock)), log: arr(S.npcLog).map(x => [x.name, x.op, x.did, x.open]), drop: arr(S.npcDropped).map(x => [x.name, x.why]), chron: arr(S.chronicle).length - t0.chron, gm: arr(S.gmNotes).filter(g => /^暗中：/.test(g.text)).length,
-    newPeople: Object.keys(S.people || {}).filter(k => !t0.people.includes(k)), allPeople: Object.keys(S.people || {}), picked: arr(S.npcPicked), wline: (worldInput(S).match(/【身边的人（[^\n]*/) || [''])[0].slice(0, 200), ev: arr(S.world.events).filter(e => e.outside).length, status: Object.entries(S.people || {}).filter(([, v]) => v.npcAt).map(([k]) => k) }), t0);
+    newPeople: Object.keys(S.people || {}).filter(k => !t0.people.includes(k) && !arr(S.household).some(m => m && m.name === k)),   /* 家里的人（家谱里查到的兄弟）戏线「家事」轮到时进名册，不算凭空 */ allPeople: Object.keys(S.people || {}), picked: arr(S.npcPicked), wline: (worldInput(S).match(/【身边的人（[^\n]*/) || [''])[0].slice(0, 200), ev: arr(S.world.events).filter(e => e.outside).length, status: Object.entries(S.people || {}).filter(([, v]) => v.npcAt).map(([k]) => k) }), t0);
   if (!(r.ym > t0.ym)) bad('过了几回日子，时间没往前走');
   if (!r.log.length) bad('天下推演跑了，没有一个人自己办事落到账上：' + JSON.stringify(r));
   if (r.newPeople.length) bad('自己办事的推演凭空添了人：' + r.newPeople);
