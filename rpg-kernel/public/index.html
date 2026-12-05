@@ -319,7 +319,7 @@ textarea{resize:vertical}
     <button id="bHome" hidden>换一局</button>
   </header>
   <div id="notice"></div>
-  <main id="app"><div class="muted" style="margin:40px auto;max-width:560px;text-align:center;line-height:2">正在载入游戏和内置史料（约十二兆）……<br>手机流量或网慢时要等一会儿；下载到本机打开、或用桌面版，只等一次。</div></main>
+  <main id="app"><div class="muted" style="margin:40px auto;max-width:560px;text-align:center;line-height:2">正在载入游戏和内置史料（约十六兆）……<br>手机流量或网慢时要等一会儿；下载到本机打开、或用桌面版，只等一次。</div></main>
 </div>
 
 <script>
@@ -1502,7 +1502,7 @@ const lsSet = (k, v) => { try { const st = SHARED_HOST && SECRET_K.test(k) ? ses
 /* 书签接 Key（2026-12-04 玩家：网页版每开一次都要重填 Key，其他 AI 测试时也接不上）：网址后面带「#dskey=sk-…」打开就自动接上。
    井号后面的部分浏览器不发给服务器、也不进仓库；读到后马上从地址栏抹掉。玩家把这个网址存成书签，其他 AI 在玩家电脑上用环境变量里的 Key 拼出来打开 */
 const readHashKey = () => { try { const h = String(location.hash || ''); const m = h.match(/(?:^#|&)dskey=([^&]+)/); if (!m) return false; const k = decodeURIComponent(m[1]).trim(); const md = h.match(/(?:^#|&)dsmodel=([^&]+)/);
-  if (/^[\x21-\x7e]{8,}$/.test(k)) { lsSet('hrpg:dskey', k); lsSet('hrpg:dsbad', null); if (md) lsSet('hrpg:dsmodel', decodeURIComponent(md[1]).trim().toLowerCase()); }
+  if (/^sk-[\x21-\x7e]{8,}$/.test(k)) { lsSet('hrpg:dskey', k); lsSet('hrpg:dsbad', null); if (md) lsSet('hrpg:dsmodel', decodeURIComponent(md[1]).trim().toLowerCase()); }
   history.replaceState(null, '', location.pathname + location.search); return true; } catch (_) { return false; } };
 const HASH_KEY = readHashKey();
 try { addEventListener('hashchange', () => { if (readHashKey()) { try { webKeyRefresh(); render(); } catch (_) { /* 页面还没起来 */ } } }); } catch (_) { /* 无窗口 */ }
@@ -1815,7 +1815,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261205074600';
+const BUILD = '20261205155121';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -2205,7 +2205,7 @@ const store = {
     if (MODE === 'local') { try { const r = await api('/api/wdel', { id }); if (r && r.ok === false) why = r.why || '游戏服务没删成'; } catch (e) { why = '游戏服务没有回应'; } }
     else if (DB && UID) { try { await DB.collection('data/users/' + UID).doc(id).delete(); } catch (e) { why = (e && (e.message || e.code)) || '账号里没删成'; } }
     try { const g = JSON.parse(lsGet('hrpg:deleted') || '[]'); if (!g.includes(id)) g.push(id); lsSet('hrpg:deleted', JSON.stringify(g.slice(-200))); } catch (_) { /* 记不下就算了 */ }
-    lsSet('hrpg:save:' + id, null); try { await SDB.del('save:' + id); const I = arr(await SDB.get('index')).filter(x => x.id !== id); await SDB.put('index', I); } catch (_) { /* 无 */ }
+    lsSet('hrpg:save:' + id, null); try { await SDB.del('save:' + id); try { await SDB.del('prev:' + id); await SDB.del('orig:' + id); } catch (_) { /* 无 */ } const I = arr(await SDB.get('index')).filter(x => x.id !== id); await SDB.put('index', I); } catch (_) { /* 无 */ }
     lsSet(LOCAL_INDEX, JSON.stringify(readIdx().filter(x => x.id !== id)));
     if ((lsGet('hrpg:last') || '') === id) lsSet('hrpg:last', null);
     return why;
@@ -2387,6 +2387,7 @@ function shrink(s) {
 function migrate(s) {
   if (s && s.clock && s.dayScale !== 2) { const old = c => Math.round((c.y * 12 + (c.m || 6) + (c.leap ? 0.5 : 0)) * 29.53 + ((c.d || 15) - 1)), dlt = dayIdx(s.clock) - old(s.clock); for (const e of arr(s.edicts)) if (num(e.day0) != null) e.day0 += dlt; s.dayScale = 2; }   // 日子改照历表数（闰月算整月）：旧存档里下令的日子挪到新算法上
   try { tidyState(s); } catch (_) { /* 旧档缺字段 */ }
+  try { for (const f of arr(s && s.forces)) if (f && f.seen == null) f.seen = s.turn || 0; } catch (_) { /* 无 */ }   /* 改进报告 R8-04：旧档的兵没记「几回提过」，升级头一回就被当成三十回没提、一次删光 */
   try { eraPurge(s); } catch (_) { /* 旧档没档案 */ }   // R-209：旧档里混进来的古人（李白之流）打开就清掉
   if (s && typeof s === 'object') s.gameVer = VERSIONS.game;
   if (s && s.money && s.money.unit && cleanUnit(s.money.unit) !== s.money.unit) s.money.unit = cleanUnit(s.econ && s.econ.unit) || cleanUnit(s.money.unit) || '两';   // 旧档单位成了「贯/石/……」的修回（R-260）
@@ -4925,7 +4926,7 @@ function armyMonthly(s, months) {
       if (P && need > 0) { paid = Math.max(0, Math.min(need, P.have())); if (paid > 0) P.take(paid); }
       /* 现钱发不出就照粮价折粮发（严象七十五回：一月饷钱两千多，不到一石粟的价，营里有粮，账上却月月欠饷，士气归零、哗变） */
       if (paid < need && (N0(f.grain) || 0) > 0) { const E0 = econOf(s), pr = E0 && N0(E0.rice); if (pr > 0) { const q = Math.min(N0(f.grain) || 0, Math.ceil((need - paid) / pr)); if (q > 0) { f.grain = (N0(f.grain) || 0) - q; paid = Math.min(need, paid + q * pr); out.push(`${f.name}现钱不够，折粮${fmtN(q, '石')}发饷`); } } }
-      if (paid < need) { f.owed = Math.round((N0(f.owed) || 0) + need - paid); f.morale = Math.max(0, (num(f.morale) ?? 60) - 8 * m); out.push(`${f.name}欠饷 ${fmtN(need - paid, u)}`); } }
+      if (paid < need) { if (!(N0(f.owed) > 0)) f.owedAt = s.turn || 0; f.owed = Math.round((N0(f.owed) || 0) + need - paid); f.morale = Math.max(0, (num(f.morale) ?? 60) - 8 * m); out.push(`${f.name}欠饷 ${fmtN(need - paid, u)}`); } }
     if (f && !arr(f.units).length && !f.party && myForce(s, f) && N0(f.troops) > 0 && !depotsOf(s).length && !(courtKept(f) && idleF(f))) {   // 没有仓：随军粮吃完，从太仓拨、再不够拿现钱买，买不起就断粮（R-263：没仓的地方驻军永远不饿）
       const m = Math.min(months, 24), E = econOf(s); let need = Math.round(N0(f.troops) * 0.6 * m); const g = N0(f.grain) || 0, t0 = Math.min(g, need); f.grain = g - t0; need -= t0;
       if (need > 0 && s.realm && N0(s.realm.granary) != null) { const take = Math.min(N0(s.realm.granary), need); s.realm.granary = N0(s.realm.granary) - take; need -= take; }
@@ -4944,7 +4945,7 @@ function armyMonthly(s, months) {
       if (G && G['国库'] != null) { paid = Math.max(0, Math.min(need, G['国库'])); G['国库'] -= paid; syncGovRealm(s); }   // 国库已是负数时拿不出钱，不能「付」出负数
       else if (s.realm && N0(s.realm.treasury) != null) { paid = Math.max(0, Math.min(need, N0(s.realm.treasury))); s.realm.treasury = N0(s.realm.treasury) - paid; }
       else if (s.money && s.money.cash != null) { paid = Math.max(0, Math.min(need, s.money.cash)); s.money.cash = Math.round((s.money.cash - paid) * 100) / 100; }
-      if (paid < need) { f.owed = Math.round((N0(f.owed) || 0) + need - paid); f.morale = Math.max(0, (num(f.morale) ?? 60) - 8 * m); out.push(`${f.name}欠饷 ${fmtN(need - paid, u)}`); }
+      if (paid < need) { if (!(N0(f.owed) > 0)) f.owedAt = s.turn || 0; f.owed = Math.round((N0(f.owed) || 0) + need - paid); f.morale = Math.max(0, (num(f.morale) ?? 60) - 8 * m); out.push(`${f.name}欠饷 ${fmtN(need - paid, u)}`); }
       else if (paid) out.push(`${f.name}发饷 ${fmtN(paid, u)}`);
     }
     if (st.grain) {
@@ -6224,7 +6225,8 @@ function pressHit(s, x, scale) {
     if (fv) { const v = s.people && s.people[fv[1].trim()]; if (v) { v.favor = Math.max(-100, Math.min(100, (Number(v.favor) || 0) + dv)); out.push(`${fv[1].trim()}好感${dv > 0 ? '+' : ''}${dv}`); } continue; }
     if (/名声|声望/.test(e.key) && !(G && G[e.key] != null)) { s.renown = Math.max(0, (s.renown || 0) + dv); out.push(`名声${dv > 0 ? '+' : ''}${dv}`); continue; }
     if (/^(现钱|家财|银钱|钱)$/.test(e.key) && s.money && s.money.cash != null) { const lim = Math.max(200, Math.abs(s.money.cash)); s.money.cash = Math.round((s.money.cash + Math.max(-lim, Math.min(lim, dv))) * 100) / 100; out.push(`现钱${dv > 0 ? '+' : ''}${fmtN(dv, s.money.unit || '')}`); continue; }
-    if (/家宅|和睦/.test(e.key)) { s.home = s.home || { harmony: null }; if (s.home.harmony != null) { s.home.harmony = Math.max(0, Math.min(100, s.home.harmony + dv)); out.push(`家宅和睦${dv > 0 ? '+' : ''}${dv}`); } continue; }
+    if (/家宅|和睦/.test(e.key)) { s.home = s.home || { harmony: null }; if (s.home.harmony == null && arr(s.household).some(m => m && !m.dead)) s.home.harmony = 60;   /* 改进报告 B-H3：头一次推后宅之前和睦是空的，家事的后果全被跳过 */
+      if (s.home.harmony != null) { s.home.harmony = Math.max(0, Math.min(100, s.home.harmony + dv)); out.push(`家宅和睦${dv > 0 ? '+' : ''}${dv}`); } continue; }
     if (G && G[e.key] != null) { G[e.key] = GOV_PCT.has(e.key) || /民心|治安|吏治|积案|灾情/.test(e.key) ? Math.max(0, Math.min(100, G[e.key] + dv)) : G[e.key] + dv; if (s.gov.scope === 'realm') syncGovRealm(s); out.push(`${e.key}${dv > 0 ? '+' : ''}${dv}`); }
   }
   return out;
@@ -6235,8 +6237,8 @@ function applyPress(s, d, said) {
   // 主角这一回的话碰到了这件事（提到那个人、那件事），就算应对过：到期不照「不理会」罚（以前记账漏报，玩家明明办了也被罚误期）
   if (said) for (const x of arr(s.press)) if (x.state === '临门' && ((x.who && String(said).includes(x.who)) || (x.title && String(said).includes(String(x.title).replace(/^[^：]*：/, '').slice(0, 4))) || arr(x.choices).some(c => c && c.text && simText(c.text, said) >= 0.5))) x.engaged = s.turn;
   for (const r of arr(d && d.pressResults).slice(0, 12)) { const x = arr(s.press).find(z => z.state === '临门' && r && r.title && (z.title === r.title || String(r.title).includes(z.title.slice(0, 6)) || (z.who && String(r.title).includes(z.who)))); if (!x) continue;
-    const res = String(r.result || ''); if (/拖|没办|未办|还在|成不了|未成/.test(res)) continue;
-    const ok = /了结|妥|成|化解|挡住|应对|办好|摆平/.test(res) && !/砸|败|没办|没成/.test(res); x.state = ok ? '了结' : '办砸'; x.result = one(r.why, 60);
+    const res = String(r.result || ''); if (/拖|没办|未办|还在|成不了|未成/.test(res) && !/办不成|不成功/.test(res)) continue;   /* 改进报告 A1：「办不成」原来漏过这道、又因含「成」判了结 */
+    const ok = /了结|妥|成|化解|挡住|应对|办好|摆平/.test(res) && !/砸|败|没办|没成|办不成|不成|未成|成不了/.test(res); x.state = ok ? '了结' : '办砸'; x.result = one(r.why, 60);
     const hit = ok ? (x.picked != null && arr(x.choices)[x.picked] ? pressHit(s, { effects: x.choices[x.picked].effects }, 1) : []) : pressHit(s, x, 1);
     if (ok && x.kind === '破绽' && x.lost && s.money && s.money.cash != null) { const back = Math.round(x.lost * 0.5 * 100) / 100; s.money.cash = Math.round((s.money.cash + back) * 100) / 100; hit.push(`查出${x.hidden}，追回${fmtN(back, s.money.unit || '')}`); }
     out.push(`「${x.title}」${ok ? '了结' : '办砸了'}${hit.length ? '：' + hit.join('，') : ''}`); }
@@ -7285,6 +7287,7 @@ function iaBlock(s) { const L = arr(s.iaNow).filter(x => x.turn === s.turn); ret
 function alertsList(s) {
   const out = [], ym = Math.floor(ymOf(s.clock)), u = (s.money || {}).unit || '';
   for (const x of arr(s.press).filter(x => x.state === '临门').sort((a, b) => a.due - b.due).slice(0, 12)) out.push({ k: x.kind || '临门', t: one(x.kind === '史事' ? x.title : (x.who || '') + '：' + (x.demand || x.title || ''), 30), d: `${x.kind === '史事' ? x.title + '（' + (x.source || '') + '）' : (x.who || '') + '：' + (x.demand || x.title || '')}${x.due - ym > 0 ? '，限' + (x.due - ym) + '个月' : '，就在这个月'}${x.ignore ? '；误了：' + x.ignore : ''}`, tab: 'board', bad: true });
+  { const P = arr(s.press).filter(x => x.state === '临门'); if (P.length > 12) out.push({ k: '临门', t: `还有${P.length - 12}件临门的事`, d: P.sort((a, b) => a.due - b.due).slice(12).map(x => one(x.title || x.demand || '', 24)).join('；'), tab: 'board', bad: true }); }   /* 改进报告：第十三件起原来没处看 */
   if (s.agenda && s.agenda.ym === ym) for (const g of arr(s.agenda.items).slice(0, 3)) out.push({ k: '手头', t: one(g.text || g.title || g, 30), d: String(g.text || g.title || g) + (g.why ? '——' + g.why : ''), tab: 'board' });
   try { const H = hhOf(s); for (const d of arr(H.debt).filter(d => d && d.due != null && d.due - ym <= 2)) out.push({ k: '债', t: `欠${d.from}${fmtN(d.amt, u)}${d.due <= ym ? '已到期' : '快到期'}`, d: `欠${d.from}${fmtN(d.amt, u)}，${d.due <= ym ? '已经到期' : '还有' + (d.due - ym) + '个月到期'}；还不上会被逼债`, tab: 'estate', bad: d.due <= ym });
     if (H.hunger) out.push({ k: '家里', t: `挨饿${H.hunger}个月`, d: `家里已经挨饿${H.hunger}个月，再饿下去会有人病倒`, tab: 'estate', bad: true }); } catch (_) { /* 无 */ }
@@ -9698,7 +9701,7 @@ function applyActs(s, d) {
   for (const r of arr(d && d.actResults).slice(0, 12)) {
     if (!r || !r.id) continue; const x = arr(s.acts).find(z => z.id === idOf(one(r.id, 8))); if (!x) continue;
     if (x.type === '问') { x.state = '答了'; continue; }   /* R-293：打听、询问不会「受阻」——问了就算答了，答成什么在正文里 */
-    const neg = /没|未|不|无法|办不/.test(r.state || '');   /* R-296「没办成」「未完成」「办不成」原来照「办成」二字记成办成 */
+    const neg = /没|未|无法|办不|不成|不了|不能|不曾|不得/.test(r.state || '');   /* 改进报告 A2：裸「不」把「不日办成」「不负所托，办成了」也当否定 */   /* R-296「没办成」「未完成」「办不成」原来照「办成」二字记成办成 */
     let st = /办成|成了|完成/.test(r.state || '') && !/部分/.test(r.state || '') && !neg ? '办成' : neg && /办成|成了|完成/.test(r.state || '') ? '受阻' : /部分/.test(r.state || '') ? '部分办成' : /驳/.test(r.state || '') ? '驳回' : /受阻|失败|没成|办砸/.test(r.state || '') ? '受阻' : /搁/.test(r.state || '') ? '搁下' : '拖着';
     // 裁定在写之前定的成败压过正文（任务十六第四步）：这一回新开的单子，裁定说办不到、越权的，记账报「办成」也只记受阻
     { const an = arr(s.actsNow).find(z => z.realId === x.id); if (an && /办成/.test(st)) { const rs = arr(CUR_RULING && CUR_RULING.steps).find(t => t && simText(t.what || '', x.what) >= 0.3); if (an.over === 'ok' && /越权/.test(String(an.ok || '')) && !(rs && /办不到|办不成/.test(String(rs.ok || '')))) { overPress(s, an); } else if (rs && /办不到|办不成/.test(String(rs.ok || '')) || /越权/.test(String(an.ok || ''))) { st = '受阻'; r.why = one((rs && rs.why) || '越了权限，办不下去', 60); r.changed = '没改'; s.unbooked = arr(s.unbooked).concat([{ turn: s.turn, text: `正文写「${one(x.what, 20)}」办成了，可照你的身份和手里的东西这一步办不到，账上记受阻` }]).slice(-30); } } }
@@ -16167,7 +16170,7 @@ async function marryAsk(s, kind) { const p = s.protagonist, R = s.royal, H = arr
   const { text } = await callClaude(`一局历史游戏。现在是${timeText(s.clock)}，在${geoCenter(s)}。主角${p.name}（女，${p.age ?? ''}岁，${p.role}）。${want}。对方是虚构的人，有姓有名，不用史书真人；家世合这个年代这个地方。
 只输出一个 JSON 对象：{"name":"","family":"对方家世，一句","why":"媒人或礼部怎么说，一句"}`, null, { maxTokens: 500, temperature: 0.7, kind: '推演', detached: true, thinking: false });
   const d = parseJSON(text); if (!d || !d.name || /某/.test(d.name)) { ORGMSG = '媒人没说成，再托一回'; return null; } const nm = one(d.name, 6), E = econOf(s), u = (s.money || {}).unit || '', dow = E && E.wage ? Math.round(E.wage * (kind === 'royal' ? 0 : 60) * 100) / 100 : 0;
-  if (dow && (N0(s.money && s.money.cash) || 0) < dow) { ORGMSG = `嫁妆要${fmtN(dow, u)}，现钱不够`; return null; } if (dow) cashAdd(s, -dow);
+  if (dow && (N0(s.money && s.money.cash) || 0) < dow) { ORGMSG = `嫁妆要${fmtN(dow, u)}，现钱不够`; return null; } if (dow) { cashAdd(s, -dow); s.dowry = dow; }   /* 改进报告 B-H1：嫁妆从没记下，和离「带回一半」永远是零 */
   s.household = H.concat([{ name: nm, relation: '夫', note: one(d.family, 40), fic: true }]); const old = p.role; p.role = kind === 'royal' ? `${old.replace(/（[^）]*）$/, '')}（下嫁${nm}）` : `${nm.slice(0, 1)}家媳妇`;
   const sh = shedIdentity(s, `${nm.slice(0, 1)}家`, { land: 'keep', biz: 'keep', office: true, forces: true }); if (s.land && s.land.mu > 0) s.land.dowry = nm;   // 田产随嫁作妆奁
   if (R) R.married = nm; return lifeNote(s, '婚事', `${kind === 'royal' ? '下嫁' : '嫁给'}${nm}（${one(d.family, 40)}）${dow ? '，陪嫁' + fmtN(dow, u) : ''}${sh.length ? '；' + sh.join('，') : ''}。${one(d.why, 40)}`); }
@@ -18980,6 +18983,7 @@ function directorBlock(s, said) {
     + kinWithBlock(s)
     + (endingBan(s, said).length ? `【结尾不许再用的路数（最近几回反复用了）】${endingBan(s, said).join('、')}——这一回结尾换一种：停在玩家这一步的结果上、停在一个人的反应上、停在一个摆在眼前的局面上都行，不要又拿人来求见、来报信收尾。\n` : '') + droppedBlock(s, said)
     + (ban.length ? `【这一回不许再写的题材（最近写得太多了）】${ban.join('、')}——一个字都不要提，换别的事。\n` : '')
+    + (() => { const F = arr(s.forces).filter(f => f && myForce(s, f) && N0(f.owed) > 0 && num(f.owedAt) != null && (s.turn || 0) - num(f.owedAt) <= 1); if (!F.length) return ''; return `【欠饷（程序结算：${F.map(f => f.name + '欠饷' + fmtN(N0(f.owed), (s.money || {}).unit || '')).join('、')}）】这一回营里有带兵的头目来找主角讨饷（谁来、怎么说，照营里的人和脾气写）；钱是账上的数，不许写成已经发了\n`; })()   /* 定下的五件之三：欠饷不只掉士气，下一回就有人上门讨 */
     + (familyQuiet(s) ? `【家里】已经好几回没写家里了：这一回让家里人（${arr(s.household).filter(m => !m.dead && !m.away).slice(0, 4).map(m => m.relation + m.name + (m.alias ? '（称' + m.alias + '）' : '')).join('、')}）露一面：可以只是此刻的样子和心思，也可以是有件事找到主角面前（要钱、要个说法、闯了祸、跟人起了争执）——看这一回顺什么写，不固定；不写病危、临终嘱托、「有句话要当面说」；主角在外面办事，就以口信、书信的样子到他面前，或者这回不写家里。\n` : '')
     + (s.turn - (s.lastMove ?? s.turn) >= 2 ? `【局面已经 ${s.turn - s.lastMove} 回没有实在的进展】这一回玩家这一步要有实在的结果（办成、办砸、谈崩、得罪了人、钱粮名位变了），不要拿没有来由的意外来充数；不要再写来回寒暄、观望、打听而无下文。\n` : '');
 }
@@ -20813,7 +20817,7 @@ function applyReply(s, d, said) {
     for (const h of arr(d.household).slice(0, 6)) {
       if (!h || !h.name) continue;
       const ch = String(h.change || ''), m = s.household.find(x => x.name === h.name);
-      if (/过世|去世|身故|病故|亡故|殁|夭折|死/.test(ch) && !/逃亡|流亡|亡命|故乡|故里|死里逃生|没死/.test(ch)) { if (m) { m.dead = true; m.deadTurn = s.turn; m.pregnant = null; } }
+      if (/过世|去世|身故|病故|亡故|殁|夭折|死/.test(ch) && !/逃亡|流亡|亡命|故乡|故里|死里逃生|没死|不是死|未死|不死|诈死|假死|装死|死罪|死刑|险些|差点|几乎/.test(ch)) { if (m) { m.dead = true; m.deadTurn = s.turn; m.pregnant = null; } }
       else if (/嫁出|离家|入赘/.test(ch)) { if (m) { m.away = true; m.note = one(ch + (h.note ? '，' + h.note : ''), 30); } }
       else if (/回家/.test(ch)) { if (m) m.away = false; }
       else if (/有孕|有喜|怀上|身孕/.test(ch)) { const w = m || s.household.find(x => /妻|妾|室|通房/.test(x.relation) && !x.dead); if (w && !w.pregnant) { const ym = ymOf(s.clock); w.pregnant = { at: ym, due: ym + 9 + (seeded(ym + w.name.length) < 0.3 ? 1 : 0) }; } else if (!w && s.protagonist.gender === '女' && !s.preg) { const ym = ymOf(s.clock); s.preg = { at: ym, due: ym + 9 }; } }

@@ -8,6 +8,7 @@ const { chromium } = require('playwright');
   await p.fill('#qText', '乾隆二十二年扬州的盐商'); await p.click('#bStart');
   if (!(await done())) { bad('开局没出来'); console.log('ERRS', JSON.stringify(errs)); await b.close(); process.exit(1); }
   const send = async t => { await p.fill('#said', t); await p.click('#bSend'); return done(); };
+  try { require('fs').unlinkSync('ledger_cut.log'); } catch (_) {}   /* 假 AI 故意把账截断（5%）时记一笔：程序补全 JSON 照记，可行动单的进展在截掉的那半——推演说步骤难的，单子照实留「在办」，下一回接着跟 */
   if (!(await send('派人去仪征打听掣验的行情'))) bad('第一回卡住');
   // 家常的一步走快路：正文先给看，记账在后头跑（CLAUDE.md「家常的一步走快路」）——等账记上再查；假 AI 约一成故意给坏账，重记一次在完整测试的重负载下要一两分钟，最多等三分钟
   await p.waitForFunction(() => arr(S.acts).some(x => /派人/.test(x.what) && x.state !== '在办') || !!(S.chat[S.chat.length - 1].extra || {}).salvaged, null, { timeout: 420000, polling: 300 }).catch(() => {});
@@ -17,7 +18,7 @@ const { chromium } = require('playwright');
     if (barred) console.log('这一回写前裁定判了办不到，单子照规矩记受阻、账上写明了');
     if (barred && /受阻[^\n]*照办了/.test(r.rt)) bad('回执写「受阻……照办了」，自相矛盾（受阻的缘由要换成裁定的）：' + r.rt);
     if (barred && r.un.some(t => /「没改」/.test(t))) bad('没认的账拿「没改」当事名：' + JSON.stringify(r.un));
-    if (barred) {} else if (r.sal) console.log('这一回假 AI 的账没记上（故意出错的那一成），行动单留到下一回'); else if (!r.acts.some(a => /派人/.test(a[1]) && a[2] === '办成')) bad('玩家的令没开行动单、或记账报的进展没落到单子上：' + JSON.stringify(r).slice(0, 300));
+    if (barred) {} else if (r.sal) console.log('这一回假 AI 的账没记上（故意出错的那一成），行动单留到下一回'); else if (require('fs').existsSync('ledger_cut.log') && r.acts.some(a => /派人/.test(a[1]) && a[2] === '在办')) console.log('这一回假 AI 的账截断了，行动单的进展没报，单子照实留「在办」'); else if (!r.acts.some(a => /派人/.test(a[1]) && a[2] === '办成')) bad('玩家的令没开行动单、或记账报的进展没落到单子上：' + JSON.stringify(r).slice(0, 300));
     if (!r.sal && r.rc && r.acts.some(a => /派人/.test(a[1]) && a[2] === '办成') && /派人去仪征/.test(r.rt)) bad('办成了的事还在回执里唠叨（2026-10-30 玩家：幕后的不给看，回执只提没成、受阻、拖着的）：' + r.rt); }
   // 收回账房的权：正文说亲军涨到九万九，没有募兵的令，不落账
   await p.evaluate(() => { S.forces = [{ name: '亲军', leader: S.protagonist.name, troops: '3000', at: '扬州府' }]; });
