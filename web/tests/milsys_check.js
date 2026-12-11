@@ -1,0 +1,59 @@
+/* 兵制表：每段至少十支、都有出处，明朝开国是卫所而且总兵额过百万（R-282） */
+const fs = require('fs');
+const path = require('path');
+const p = path.join(__dirname, '../history/milsys.json');
+const d = JSON.parse(fs.readFileSync(p, 'utf8'));
+const bad = [];
+if (!Array.isArray(d) || !d.length) bad.push('不是数组');
+function score(pol, dyn) {
+  const p0 = String(pol || '').replace(/[（(].*$/, '').replace(/^大/, '');
+  const n = String(dyn || '');
+  if (!p0 || !n) return 0;
+  if (p0 === n) return 100;
+  const i = p0.lastIndexOf(n);
+  if (i < 0 || n.length < 2) return 0;
+  const prev = i > 0 ? p0[i - 1] : '';
+  if (/[前后北南东西]/.test(prev)) return 0;
+  if (i + n.length === p0.length) return 80;
+  return 40;
+}
+function pick(y, pol) {
+  let best = null, sc = 0, span = 1e9;
+  for (const b of d) {
+    if (!(b.from <= y && y <= b.to)) continue;
+    let s = 0;
+    for (const n of [b.dyn].concat(b.alias || [])) s = Math.max(s, score(pol, n));
+    if (!s) continue;
+    const sp = b.to - b.from;
+    if (s > sc || (s === sc && sp < span)) { best = b; sc = s; span = sp; }
+  }
+  return best;
+}
+for (const b of d) {
+  const tag = `${b.dyn} ${b.from}-${b.to}`;
+  if (!b.sys || !b.total || !b.total.src) bad.push(tag + ' 缺制度或总出处');
+  if (!Array.isArray(b.units) || b.units.length < 10) bad.push(tag + ' 不足十支');
+  let sum = 0;
+  for (const u of b.units || []) {
+    if (!u.name || !u.src || !u.head || !(u.actual > 0)) bad.push(tag + ' 有一支缺名字、出处、统兵官或实数');
+    sum += u.actual || 0;
+  }
+  if (b.total && b.total.actual !== sum) bad.push(tag + ` 总实数 ${b.total.actual} 对不上各支合计 ${sum}`);
+}
+const ming = pick(1380, '明');
+if (!ming || ming.sys !== '卫所制') bad.push('洪武不是卫所');
+if (!ming || ming.total.actual < 1000000) bad.push('洪武总兵额不到一百万：' + (ming && ming.total.actual));
+const tang = pick(930, '后唐');
+if (!tang || tang.dyn !== '后唐') bad.push('930年后唐被认成了唐朝');
+const chu = pick(930, '楚');
+if (!chu || chu.dyn !== '楚') bad.push('930年楚没有兵制');
+const jing = pick(930, '荆南');
+if (!jing || jing.total.actual > 40000) bad.push('荆南兵超过四万，不像高氏小国');
+const song = pick(1044, '宋');
+if (!song || song.total.actual < 1000000) bad.push('庆历宋兵不到一百万');
+const qi = pick(560, '北齐');
+if (!qi || qi.dyn !== '东魏') bad.push('560年北齐没有落到东魏北齐这段');
+const liang = pick(500, '南梁');
+if (!liang || liang.dyn !== '南朝') bad.push('500年南梁没有落到南朝这段');
+if (bad.length) { console.log(bad.join('\n')); process.exit(1); }
+console.log('milsys ok', d.length, '段；洪武实额', ming.total.actual, '；荆南实额', jing.total.actual);
