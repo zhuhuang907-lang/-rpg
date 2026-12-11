@@ -7,6 +7,9 @@ const { chromium } = require('playwright');
   await p.goto('http://127.0.0.1:' + (process.env.GAME_PORT || 8793) + '/'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(1500);
   await p.fill('#qText', '乾隆二十二年扬州的盐商'); await p.click('#bStart');
   if (!(await done())) { bad('开局没出来'); console.log('ERRS', JSON.stringify(errs)); await b.close(); process.exit(1); }
+  // 开场一出来就能写（R-279），家谱官员这些册子还在后头补。先等这一轮补完再记「账上本来有谁」，免得开局补上的人被当成过日子时凭空添的。
+  try { await p.waitForFunction(() => (typeof PREP !== 'undefined' && PREP) || (S && S.settledAt != null), null, { timeout: 300000, polling: 200 }); } catch (_) { bad('开局的册子没开始补'); }
+  try { await p.waitForFunction(() => !PREP && S && S.settledAt != null, null, { timeout: 300000, polling: 200 }); } catch (_) { bad('开局的册子补得太久'); }
   // 假 AI 的记账不往名册里添人：开局后补几个主角认得的人（真模型照正文记），再让玩家只过日子
   await p.evaluate(() => { S.people = Object.assign(S.people || {}, { 程立德: { role: '账房', tie: '账房', seen: S.turn, favor: 20 }, 韩掌柜: { role: '仪征盐栈掌柜', tie: '同行', seen: S.turn, favor: -5 }, 赵书吏: { role: '运司书吏', tie: '相识', seen: S.turn } }); });
   const t0 = await p.evaluate(() => ({ chron: arr(S.chronicle).length, gm: arr(S.gmNotes).length, people: Object.keys(S.people || {}), ym: Math.floor(ymOf(S.clock)) }));

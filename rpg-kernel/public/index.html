@@ -1761,7 +1761,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261126172443';
+const BUILD = '20261211144730';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -19120,7 +19120,7 @@ let S = null, VIEW = 'start', TAB = 'board', STREAM = '', THINK_T0 = 0, ERRMSG =
 function setBusy(on) { BUSY = on; if (on) THINK_T0 = Date.now(); try { render(); } catch (_) { /* render 自己会兜住；这里再保一层，不让忙碌状态卡住 */ } if (on) setTimeout(() => { const el = document.querySelector('.thinking'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 30); }
 setInterval(() => { if (BUSY) { const el = $('#secs'); if (el) el.textContent = Math.round((Date.now() - THINK_T0) / 1000);
   // 显示「正忙」却没有在写的这一回（上一步出错没收尾）：二十秒后自己放开，发出键重新能点，不让玩家以为卡死了
-  /* 开局一次查齐（prepAll）也是「正忙、没在写这一回」，不能放开：放开了玩家一出手就跟后台的活撞上、那一回丢了 */
+  /* 开局补册子不再锁输入（R-279）。若这一回正忙、查齐还在（PREP 还在），二十秒也不放开：放开了会把正在写的这一回掐掉 */
   if (!TURN && !PREP && Date.now() - THINK_T0 > 20000) { try { if (CTL && !CTL.signal.aborted) CTL.abort(); } catch (_) { /* 无 */ } BUSY = false; noteErr('stuck', '忙碌状态卡住二十秒以上、却没有在写的这一回：已自动放开'); ERRMSG = ERRMSG || '上一步没收好尾，已放开，可以接着写'; render(); } } }, 1000);
 
 /* ========== 画像：主角的脸存在存档里（可捏）；身边的人按名字和身份生成一张固定的脸 ========== */
@@ -19420,7 +19420,7 @@ async function renderStart() {
       <div class="examples">${EXAMPLES.map(x => `<button class="chip" data-ex="${esc(x)}">${esc(x)}</button>`).join('')}</div>
       ${customForm()}
     </div>
-    ${BUSY ? `<div class="banner thinking"><span class="dots"><i></i><i></i><i></i></span>${PHASE === 'search' ? '第 1 步，共 3 步：先联网把这个年代查一遍（人物、官制、物价、风俗、大事）' : PHASE === 'draft' ? '第 2 步，共 3 步：正在写开场，已写约 <span id="draftN">' + DRAFTN + '</span> 字' : PHASE === 'verify' ? '第 3 步，共 3 步：开场写好了，正在对照史料再过一遍、立账册' : PHASE === 'ledger' ? '第 3 步，共 3 步：快好了，正在立账册' : PHASE === 'estate' ? '第 3 步，共 3 步：照这个年代、这个身份查清家底（田产、房屋、进项、开销）' : '正在把你落到历史里、写开场'}……已 <span id="secs">${BUSY && THINK_T0 ? Math.round((Date.now() - THINK_T0) / 1000) : 0}</span> 秒（一般一到三分钟）<button class="link" id="bStop">停下</button></div>
+    ${BUSY ? `<div class="banner thinking"><span class="dots"><i></i><i></i><i></i></span>${PHASE === 'search' ? '第 1 步，共 3 步：先联网把这个年代查一遍（人物、官制、物价、风俗、大事）' : PHASE === 'draft' ? '第 2 步，共 3 步：正在写开场，已写约 <span id="draftN">' + DRAFTN + '</span> 字' : PHASE === 'verify' ? '第 3 步，共 3 步：开场写好了，正在对照史料再过一遍、立账册' : PHASE === 'ledger' ? '第 3 步，共 3 步：快好了，正在立账册' : PHASE === 'estate' ? '第 3 步，共 3 步：照这个年代、这个身份查清家底（田产、房屋、进项、开销）' : '正在把你落到历史里、写开场'}……已 <span id="secs">${BUSY && THINK_T0 ? Math.round((Date.now() - THINK_T0) / 1000) : 0}</span> 秒（要等的就是开场这几步：查年代、落到史书里、写开场、对照史料立账。写完就能接着玩，册子在后头补）<button class="link" id="bStop">停下</button></div>
       ${STREAM && PHASE === 'ledger' ? `<div class="msg gm"><div class="text">${paras(STREAM)}</div></div>` : DRAFT_LIVE && /draft|rewrite|verify|critic/.test(PHASE) ? `<div class="msg gm">${draftHtml()}</div>` : feedHtml()}` : ''}
     ${ERRMSG ? `<div class="${/^网络或模型抖了一下/.test(ERRMSG) ? 'banner' : 'err'}">${esc(ERRMSG)} ${LAST_ACTION ? '<button class="link" id="bRetry">再试一次</button>' : ''}</div>` : ''}
     ${MODE === 'local' ? keyBox() + glmBox() : MODE === 'web' ? webKeyBox() + glmBox() + `${MODE === 'web' && WHO && ACCOUNTS_ON ? `<div class="row" style="margin-top:8px"><span class="muted">当前账号：<b>${esc(WHO)}</b>（Key、存档只属于这个账号）</span><button class="link" id="bLogout">退出、换账号</button></div>` : ''}` : ''}
@@ -19533,7 +19533,7 @@ function renderGame() {
         ${arr(c.hints).length ? `<div class="hints">${c.hints.map(h => `<button class="chip" data-write="${esc(h)}">${esc(h)}</button>`).join('')}</div>` : ''}` : ''}
     </div>`;
   }).join('');
-  const thinking = BUSY ? `${PENDING_SAID ? `<div class="msg me">${esc(PENDING_SAID)}</div>` : ''}<div class="msg gm"><div class="thinking"><span class="dots"><i></i><i></i><i></i></span>${BGWAIT ? '上一回的整理还在收尾（' + esc(BGMSG || '整理') + '），马上接着写你这一步' : PHASE === 'prep' ? `开局正把这一局要用的史料一次查齐（第${PREP ? PREP.round : 1}轮）：${esc(BGMSG || '整理')}——开局慢一些，往后每一步就照常快` : PHASE === 'draft' ? (MODE === 'local' && SETTINGS.deep !== false && !DRAFTN && !(PERF && PERF.light) ? '先构思这一回：谁在场、各自要什么（要紧的一步，多想一会儿）' : '正在写这一回，已写约 <span id="draftN">' + DRAFTN + '</span> 字') : PHASE === 'verify' ? '写好了，正在对照史料核实、通读、记账' : PHASE === 'ledger' ? '正在记下这一回的变化' : PHASE === 'world' ? '账记好了，天下的事也在往前走' : PHASE === 'memory' ? '正在把较早的经过整理成一章（长局不走样）' : PHASE === 'search' ? (canSearch() ? '先看你这一步、决定要查什么，同时联网查本地与天下的消息' : '先看你这一步') : PHASE === 'rewrite' ? '正在写，已写约 <span id="draftN">' + DRAFTN + '</span> 字' : PHASE === 'dossier' ? '正在给这一回牵涉的真人立档：生卒、此刻的官职、在哪、在做什么、见不见得到' : PHASE === 'search2' ? '照 AI 点名要查的，再联网查一轮，并去维基百科读相关条目（人物、地方、制度、时事）' : PHASE === 'ruling' ? '正在想这一步会怎样' : PHASE === 'hsync' ? '正在按月联网查此刻前后几个月的真实史事（博查 / 维基年份条目），只收资料里写明的' : PHASE === 'critic' ? '写好了初稿，正在通读一遍，看情理通不通' : PHASE === 'realchk' ? '核查是不是史书上的真人：维基百科、维基数据、博查一起查，DeepSeek 照查到的判（查不到不当真人）' : PHASE === 'resolve' ? '先把你的设定落到真实历史里：定下年月日、地点、政权、身份，对不上史实的地方按史实调' : PHASE === 'histbuild' ? '这个年代没有内置史料：正在联网查年表、君主、重臣、战事，自建史料（十来年一段）' : PHASE === 'geo' ? '正在查历史地名库：此时此地的县、州府位置与隶属（画县级地图、算里程）' : PHASE === 'gaz' ? '正在查这地方此时的样子：衙署官员、行业、士绅、街巷、风俗、时事（写成本地志）' : '在想'}……已 <span id="secs">${BUSY && THINK_T0 ? Math.round((Date.now() - THINK_T0) / 1000) : 0}</span> 秒<button class="link" id="bStop">停下</button></div>${STREAM && PHASE === 'ledger' ? `<div class="text" style="margin-top:8px">${paras(STREAM)}</div>` : DRAFT_LIVE && /draft|rewrite|verify|critic/.test(PHASE) ? draftHtml() : feedHtml()}</div>` : '';
+  const thinking = BUSY ? `${PENDING_SAID ? `<div class="msg me">${esc(PENDING_SAID)}</div>` : ''}<div class="msg gm"><div class="thinking"><span class="dots"><i></i><i></i><i></i></span>${BGWAIT ? '上一回的整理还在收尾（' + esc(BGMSG || '整理') + '），马上接着写你这一步' : PHASE === 'prep' ? `册子还在补（第${PREP ? PREP.round : 1}轮）：${esc(BGMSG || '整理')}。你这一步照常写` : PHASE === 'draft' ? (MODE === 'local' && SETTINGS.deep !== false && !DRAFTN && !(PERF && PERF.light) ? '先构思这一回：谁在场、各自要什么（要紧的一步，多想一会儿）' : '正在写这一回，已写约 <span id="draftN">' + DRAFTN + '</span> 字') : PHASE === 'verify' ? '写好了，正在对照史料核实、通读、记账' : PHASE === 'ledger' ? '正在记下这一回的变化' : PHASE === 'world' ? '账记好了，天下的事也在往前走' : PHASE === 'memory' ? '正在把较早的经过整理成一章（长局不走样）' : PHASE === 'search' ? (canSearch() ? '先看你这一步、决定要查什么，同时联网查本地与天下的消息' : '先看你这一步') : PHASE === 'rewrite' ? '正在写，已写约 <span id="draftN">' + DRAFTN + '</span> 字' : PHASE === 'dossier' ? '正在给这一回牵涉的真人立档：生卒、此刻的官职、在哪、在做什么、见不见得到' : PHASE === 'search2' ? '照 AI 点名要查的，再联网查一轮，并去维基百科读相关条目（人物、地方、制度、时事）' : PHASE === 'ruling' ? '正在想这一步会怎样' : PHASE === 'hsync' ? '正在按月联网查此刻前后几个月的真实史事（博查 / 维基年份条目），只收资料里写明的' : PHASE === 'critic' ? '写好了初稿，正在通读一遍，看情理通不通' : PHASE === 'realchk' ? '核查是不是史书上的真人：维基百科、维基数据、博查一起查，DeepSeek 照查到的判（查不到不当真人）' : PHASE === 'resolve' ? '先把你的设定落到真实历史里：定下年月日、地点、政权、身份，对不上史实的地方按史实调' : PHASE === 'histbuild' ? '这个年代没有内置史料：正在联网查年表、君主、重臣、战事，自建史料（十来年一段）' : PHASE === 'geo' ? '正在查历史地名库：此时此地的县、州府位置与隶属（画县级地图、算里程）' : PHASE === 'gaz' ? '正在查这地方此时的样子：衙署官员、行业、士绅、街巷、风俗、时事（写成本地志）' : '在想'}……已 <span id="secs">${BUSY && THINK_T0 ? Math.round((Date.now() - THINK_T0) / 1000) : 0}</span> 秒<button class="link" id="bStop">停下</button></div>${STREAM && PHASE === 'ledger' ? `<div class="text" style="margin-top:8px">${paras(STREAM)}</div>` : DRAFT_LIVE && /draft|rewrite|verify|critic/.test(PHASE) ? draftHtml() : feedHtml()}</div>` : '';
   const ae = document.activeElement, saidEl = $('#said');
   const edKeep = EDITING && $('#editText') ? $('#editText').innerHTML : null, rgKeep = $('#regenBox') ? $('#regenBox').innerHTML : '', rnKeep = $('#regenNote') ? $('#regenNote').value : null;
   const keep = { said: saidEl ? saidEl.value : '', span: $('#span') ? $('#span').value : 'auto', focus: ae && ae.id === 'said', a: saidEl ? saidEl.selectionStart : 0, b: saidEl ? saidEl.selectionEnd : 0, scroll: window.scrollY };
@@ -19550,7 +19550,7 @@ function renderGame() {
           <label class="muted" for="span">这一回过多久</label>
           <select id="span"><option value="auto">按剧情</option><option value="xun">一旬</option><option value="month">一个月</option><option value="season">一季</option><option value="year">一年</option></select>
           <span class="grow"></span>
-          ${BG && !BUSY ? `<span class="savest" style="color:var(--mute)">后台：${esc(BGMSG || '整理中')}…（不耽误你写下一步）</span>` : SAVED ? `<span class="savest ${SAVED_BAD ? 'bad' : ''}">${esc(SAVED)}</span>` : ''}
+          ${PREP && !BUSY ? `<span class="savest" id="prepNote" style="color:var(--mute)">开场好了，可以写下一步。正在补：${esc(BGMSG || '家谱、官员、行情')}（不耽误你写）</span>` : BG && !BUSY ? `<span class="savest" style="color:var(--mute)">后台：${esc(BGMSG || '整理中')}…（不耽误你写下一步）</span>` : SAVED ? `<span class="savest ${SAVED_BAD ? 'bad' : ''}">${esc(SAVED)}</span>` : ''}
 
           <button class="main" id="bSend" ${BUSY || !SAMPLE ? 'disabled' : ''}>发出</button>
         </div>
@@ -19955,26 +19955,27 @@ async function startGame(sentence, have, havePre, custom, spec) {
   finally { STREAM = ''; PHASE = ''; DRAFT_LIVE = ''; TURN = null; setBusy(false); }
   if (S && VIEW === 'game') { const s0 = S; runBg(() => prepAll(s0)); }
 }
-/* ========== 开局一次查齐（2026-11-05 玩家：「什么叫做上回合没推成啊，无法接受……一次性所有数据查清楚，开局可以慢，后面速度正常就好」）：
+/* ========== 开局一次查齐（2026-11-05 玩家：「什么叫做上回合没推成啊，无法接受……一次性所有数据查清楚，开局可以慢，后面速度正常就好」；2026-12-11 改成不锁输入，R-279）：
  *  开场写完以后，把家谱、人事树、在任官员表、朝堂全表、更替表、人才年表、州府长官、行情、财政底账、户口、国势、天下各家、本事、史料包……后台该做的一口气做完，
- *  没做成的当场清掉「失败了下回再试」的标记、马上重试（最多三轮），做的时候挡着输入框、写明在查什么；做完才放玩家走第一步。往后每回照常在后头做，不再等。 ========== */
+ *  没做成的当场清掉「失败了下回再试」的标记、马上重试（最多五轮、最多十五分钟）。开场写完就能写下一步，查齐不锁输入框，输入框旁写明还在补什么。 ========== */
 let PREP = null, PREP_MAX = 15 * 60 * 1000;
 async function prepAll(s0) {
-  PREP = { round: 0, t0: Date.now() }; PHASE = 'prep'; setBusy(true);
+  PREP = { round: 0, t0: Date.now() };
+  if (!TURN && !BUSY) PHASE = 'prep';
   try {
     for (let r = 1; r <= 5 && S === s0 && !BG_STOP; r++) {
-      PREP.round = r; render();
+      PREP.round = r; if (!TURN && !BUSY) PHASE = 'prep'; render();
       if (r > 1) for (const k of Object.keys(s0)) if (/Fail$/.test(k) && s0[k] != null && typeof s0[k] === 'number') delete s0[k];   // 上一轮没做成的，这一轮当场再做
-      { const left = PREP_MAX - (Date.now() - PREP.t0); if (left <= 0) break; let tm = null;   // 任务十三实跑：一轮里一个调用卡住，开局挡了三十四分钟——一轮也不许超过总时限，到点先放玩家走，剩下的在后头接着做
+      { const left = PREP_MAX - (Date.now() - PREP.t0); if (left <= 0) break; let tm = null;   // 一轮里一个调用卡住，不许超过总时限；到点先停，剩下的在后头接着做（不锁输入，R-279）
         await Promise.race([afterTurn(s0, null, null), new Promise(res => { tm = setTimeout(res, left); })]); clearTimeout(tm); }
-      if (Date.now() - PREP.t0 > PREP_MAX) break;   // 最多等十五分钟，网络实在不通就先放行，剩下的照常在后头做
+      if (Date.now() - PREP.t0 > PREP_MAX) break;   // 后台最多十五分钟，网络实在不通就先停，剩下的照常在后头做
       const L = bgJobs(s0, null, null).filter(j => { try { return !!j.due(); } catch (_) { return false; } }).filter(j => !/^(press|agenda|compact|world|sync|pol|digest)$/.test(j.id));
       if (!L.length) break; PREP.left = L.map(j => j.msg);
       if (r >= 3 && seesCourt(s0) && !s0.org) orgFromLib(s0);   /* 联网整理三轮都没成：照本朝制度库先立起人事树，一回合就看得到（R-194） */
     }
     if (S === s0 && seesCourt(s0) && !s0.org) orgFromLib(s0);
     if (S === s0) s0.settledAt = s0.turn || 0;   /* 开局一次查齐：此后不再回头改已经摆出来的人和数 */
-  } finally { PREP = null; if (PHASE === 'prep') PHASE = ''; setBusy(false); if (S === s0) { try { await store.save(s0); } catch (_) { /* 下回再存 */ } } }
+  } finally { PREP = null; if (PHASE === 'prep') PHASE = ''; if (S === s0) { try { await store.save(s0); } catch (_) { /* 下回再存 */ } } }
 }
 /* ========== 后台：每回合写完之后的整理（不挡玩家） ========== */
 let PLAN_P = null, PLAN_DRAFT = null, FAM_P = null, PARLEY_P = null;
