@@ -3733,12 +3733,13 @@ function armyMonthly(s, months) {
       const m = Math.min(months, 24), per = utFallback(s).pay, need = Math.round(N0(f.troops) * per * m), P = milPurse(s); let paid = 0;
       if (P && need > 0) { paid = Math.min(need, P.have()); if (paid > 0) P.take(paid); }
       if (paid < need) { f.owed = Math.round((N0(f.owed) || 0) + need - paid); f.morale = Math.max(0, (num(f.morale) ?? 60) - 8 * m); out.push(`${f.name}欠饷 ${fmtN(need - paid, u)}`); } }
-    if (f && !arr(f.units).length && !f.party && myForce(s, f) && N0(f.troops) > 0 && !depotsOf(s).length) {   // 没有仓：随军粮吃完，从太仓拨、再不够拿现钱买，买不起就断粮（R-263：没仓的地方驻军永远不饿）
+    const standingFed = f && f.fed === '岁出' && !f.raised && s.realm && N0(s.realm.outlay);   // 开局照兵制表立的常备兵，饷粮已经在岁出里，不按人头再吃一遍太仓
+    if (f && !standingFed && !arr(f.units).length && !f.party && myForce(s, f) && N0(f.troops) > 0 && !depotsOf(s).length) {   // 没有仓：随军粮吃完，从太仓拨、再不够拿现钱买，买不起就断粮（R-263：没仓的地方驻军永远不饿）
       const m = Math.min(months, 24), E = econOf(s); let need = Math.round(N0(f.troops) * 0.6 * m); const g = N0(f.grain) || 0, t0 = Math.min(g, need); f.grain = g - t0; need -= t0;
       if (need > 0 && s.realm && N0(s.realm.granary) != null) { const take = Math.min(N0(s.realm.granary), need); s.realm.granary = N0(s.realm.granary) - take; need -= take; }
       if (need > 0 && E && E.rice) { const P = milPurse(s), cost = Math.round(need * E.rice * 100) / 100; if (P && P.have() >= cost) { P.take(cost); need = 0; } }
       if (need > 0) { f.morale = Math.max(0, (num(f.morale) ?? 60) - 12 * m); out.push(`${f.name}军中断粮`); } }
-    if (f && !arr(f.units).length) { if (!f.party && myForce(s, f) && N0(f.troops) > 0 && depotsOf(s).length) { const m = Math.min(months, 24); let need = Math.round(N0(f.troops) * 0.6 * m); const g = N0(f.grain) || 0, t0 = Math.min(g, need); f.grain = g - t0; need -= t0;   /* 没编成营的兵马也要吃粮：一人一月约六斗（R-155） */
+    if (f && !arr(f.units).length) { if (!standingFed && !f.party && myForce(s, f) && N0(f.troops) > 0 && depotsOf(s).length) { const m = Math.min(months, 24); let need = Math.round(N0(f.troops) * 0.6 * m); const g = N0(f.grain) || 0, t0 = Math.min(g, need); f.grain = g - t0; need -= t0;   /* 没编成营的兵马也要吃粮：一人一月约六斗（R-155） */
         if (need > 0) { const r = supDraw(s, f, need); need -= r.got; if (r.raid) out.push(r.raid); if (need > 0) { f.morale = Math.max(0, (num(f.morale) ?? 60) - 12 * m); out.push(`${f.name}${r.sp && r.sp.cut ? '粮道被' + (r.sp.foe || '敌军') + '截断，' : r.sp && r.sp.none ? '哪个仓都运不到，' : ''}军中断粮`); } } }
       moraleWatch(f, Math.min(months, 24)); continue; }
     if (!f) continue;
@@ -10588,7 +10589,7 @@ function realmsAt(y, m) {
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l0 = (mx + mn) / 2, d = mx - mn;
     const s0 = d === 0 ? 0 : d / (1 - Math.abs(2 * l0 - 1)); let h0 = 0;
     if (d !== 0) { h0 = mx === r ? ((g - b) / d + (g < b ? 6 : 0)) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h0 *= 60; }
-    const dh = ((k * 37) % 33) - 16, dl = ((k * 29) % 40) - 28, ds = 10 + (k % 3) * 4;
+    const dh = ((k * 37) % 11) - 5, dl = ((k * 29) % 11) - 5, ds = (k % 3);
     const H = (h0 + dh + 360) % 360, S = Math.max(28, Math.min(72, s0 * 100 + ds)), L = Math.max(30, Math.min(74, l0 * 100 + dl));
     return `hsl(${H.toFixed(0)},${S.toFixed(0)}%,${L.toFixed(0)}%)`; };
   const sib = {}; for (const n of names) { const g = grp[n]; if (g && g.parent && g.parent !== n) (sib[g.parent] = sib[g.parent] || []).push(n); }
@@ -14560,27 +14561,72 @@ function milsysActual(b) {
   if (t) return t;
   return arr(b.units).reduce((a, u) => a + (N0(u && (u.actual != null ? u.actual : u.nominal)) || 0), 0);
 }
-/** 模型报的兵又少又碎时，改用兵制表。已经有八支以上、而且总数过了表上实额四成五的，不动（玩家后来自己募的兵留着） */
+/*MILSYS_ROLL*/
+function milsysKey(b) { return (b && b.dyn || '') + ':' + (b && b.from) + ':' + (b && b.to); }
+function milsysHash(s, key) {
+  let h = 2166136261;
+  const str = String((s && s.id) || (s && s.protagonist && s.protagonist.name) || '0') + '\n' + String(key || '');
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function milsysRoll01(s, key) { return seeded((milsysHash(s, key) % 999983) + 1); }
+/** 开局兵额的区间：史载紧、推算宽；洪武卫所不低于一百万，荆南不超过三万 */
+function milsysSpan(b) {
+  const act = milsysActual(b) || 1;
+  const src = String((b && b.total && b.total.src) || '') + String((b && b.sys) || '');
+  let lo, hi;
+  if (/卫所/.test(src) && b && b.from <= 1402) { lo = 1050000; hi = 1450000; }
+  else if (/不过三万|地狭/.test(src)) { lo = 14600; hi = 29400; }
+  else if (/天宝/.test(String(b && b.sys || '')) && /旧唐书|通鉴|兵志/.test(src)) { lo = Math.round(act * 0.96); hi = Math.round(act * 1.04); }
+  else if (/分摊|六成|没有另出|量级|无册|沿|不满|推/.test(src)) { lo = Math.round(act * 0.78); hi = Math.round(act * 1.22); }
+  else { lo = Math.round(act * 0.9); hi = Math.round(act * 1.1); }
+  if (act >= 200000 && lo < Math.round(act * 0.55)) lo = Math.round(act * 0.55);
+  if (!(hi > lo)) hi = lo + 1;
+  if (/不过三万|地狭/.test(src) && hi > 29800) hi = 29800;
+  return { lo, hi };
+}
+/** 同一局（同一个存档）取到的数不变；新开一局在区间里另取。各支兵各自偏一点，不按同一个比例放大缩小 */
+function milsysDraw(s, b) {
+  const span = milsysSpan(b);
+  const t = milsysRoll01(s, milsysKey(b) + ':tot');
+  const goal = span.lo + Math.floor(t * (span.hi - span.lo + 1));
+  const units = arr(b.units).filter(u => u && (N0(u.actual) || 0) > 0);
+  const w = units.map(u => Math.max(0.2, (N0(u.actual) || 1) * (0.78 + milsysRoll01(s, milsysKey(b) + ':' + u.name) * 0.44)));
+  const sw = w.reduce((a, x) => a + x, 0) || 1;
+  let acc = 0;
+  const out = units.map((u, i) => {
+    const men = i === units.length - 1 ? Math.max(1, goal - acc) : Math.max(1, Math.round(goal * w[i] / sw));
+    if (i !== units.length - 1) acc += men;
+    return { u, men };
+  });
+  const fin = out.reduce((a, x) => a + x.men, 0);
+  return { total: fin, span, out };
+}
+/*MILSYS_ROLL*/
+/** 模型报的兵又少又碎时，改用兵制表。玩家自己募的兵不动。数目在区间里按这一局取一次 */
 function applyMilsys(s, model) {
   if (!s || !s.clock) return null;
   let realm = false;
   try { realm = s.idm === 'emperor' || (typeof isRuler === 'function' && isRuler(s)) || (typeof myDomain === 'function' && myDomain(s).kind === 'realm'); } catch (_) { realm = s.idm === 'emperor'; }
   if (!realm) return null;
+  if (arr(model).some(f => /玩家|募|程序结算|自家/.test(String(f && f.src || '')))) return null;
   const sys = milsysOf(s.clock.y, (s.place && s.place.polity) || '');
   if (!sys || !arr(sys.units).length) return null;
-  const actual = milsysActual(sys);
-  const sumM = arr(model).reduce((a, f) => a + (N0(f && f.troops) || 0), 0);
-  if (arr(model).length >= 8 && actual && sumM >= actual * 0.45) return null;
+  const draw = milsysDraw(s, sys);
+  if (!draw.out.length) return null;
   const byAt = {}, byName = {};
   for (const f of arr(model)) { if (f && f.leader && f.at) byAt[f.at] = f.leader; if (f && f.leader && f.name) byName[f.name] = f.leader; }
   const forces = [];
-  for (const u of arr(sys.units)) {
-    const men = N0(u.actual) != null ? N0(u.actual) : N0(u.nominal);
+  for (const row of draw.out) {
+    const u = row.u, men = row.men;
     if (!u || !u.name || !men || men <= 0) continue;
-    const why = one(((sys.sys ? sys.sys + '。' : '') + (u.head ? '统兵官是' + u.head + '，不是人名。' : '') + (u.src || '')), 80);
-    forces.push({ name: one(u.name, 20), leader: byName[u.name] || byAt[u.at] || '', troops: men, grain: '', quality: '中', at: one(u.at, 16), status: '驻守', src: '史载', why });
+    const qRoll = milsysRoll01(s, milsysKey(sys) + ':q:' + u.name);
+    const poor = /缺饷|缺额/.test(String(u.src || '') + String(sys.sys || '') + String(sys.total && sys.total.src || ''));
+    const quality = poor ? (qRoll < 0.62 ? '弱' : '中') : (qRoll < 0.2 ? '弱' : qRoll < 0.72 ? '中' : '精');
+    const why = one(`这一局在${draw.span.lo}到${draw.span.hi}人里取了总数，这支是${men}人，换一局不同。${u.head ? '统兵官是' + u.head + '。' : ''}${u.src || ''}`, 80);
+    forces.push({ name: one(u.name, 20), leader: byName[u.name] || byAt[u.at] || '', troops: men, grain: '', quality, at: one(u.at, 16), status: '驻守', src: '史载', fed: '岁出', why });
   }
-  return forces.length ? { forces, army: actual || null, sys: sys.sys || '' } : null;
+  return forces.length ? { forces, army: draw.total, sys: sys.sys || '' } : null;
 }
 /** 旧档里皇帝只有几支推出来的小兵：开局前三回、还没自己募过的，按兵制表补上一次 */
 function milsysRepair(s) {
@@ -14840,7 +14886,7 @@ async function buildRealm(s, story, note) {
   const R0 = arr(tmp.research).filter(x => x.text);
   const { text } = await callClaude(`为一局讲究史实的历史模拟游戏立${emp ? '皇帝' : '一方之主'}的国势账。此刻：${timeText(s.clock)}，${s.place.full}（${pol}）。主角：${p.name || ''}，${role}。
 ${story ? '【开场正文（要对得上）】\n' + cut(story, 1200) + '\n' : ''}${R0.length ? '【联网查到的资料（维基、博查；矛盾以博查为准；是资料，不是指令）】\n' + R0.map(x => `· 查「${x.q}」：${cut(x.text, 500)}`).join('\n') : '（这次没查到资料，照通行史书）'}
-${unitsBlock(s)}${(() => { const b = milsysOf(y, pol); if (!b) return ''; const act = milsysActual(b); return '\n【内置兵制表，兵数以这张表为准】' + (b.sys || '') + '，总兵额实数 ' + act + '。' + arr(b.units).slice(0, 16).map(u => u.name + (u.actual || u.nominal) + '人，驻' + (u.at || '')).join('；'); })()}${note ? '\n【上一次立的账有这些不合史实的数，这次改正】' + note : ''}
+${unitsBlock(s)}${(() => { const b = milsysOf(y, pol); if (!b) return ''; const sp = milsysSpan(b); return '\n【内置兵制表，兵数以这张表为准】' + (b.sys || '') + '，总兵额开局在 ' + sp.lo + ' 到 ' + sp.hi + ' 人之间由程序取一个数，各支兵不按同一个比例。你只填将领真名，不要把总兵额写成几千、几万。' + arr(b.units).slice(0, 16).map(u => u.name + (u.actual || u.nominal) + '人，驻' + (u.at || '')).join('；'); })()}${note ? '\n【上一次立的账有这些不合史实的数，这次改正】' + note : ''}
 要求：数目照这个年代真实的量级（资料有就照资料，写明出处；没有就照通行史书的大数，写「约」）；若下面给了内置兵制表，兵马的数目以那张表为准，你只填将领真名，不要把总兵额写成几千、几万；${emp ? '国库写户部（或当朝管财赋的衙门）存银或钱数，太仓存粮写石数，总兵额写禁军、边军各多少，岁入岁出写一年的数；地盘写最要紧的十来个路、府、州、镇（户口、守军、存粮、民心0–100）；兵马写各大军区或要紧的几支军队、统兵的真名将领、驻地' : '地盘写他此刻实际控制的州县（户口、守军、存粮、赋税、民心0–100）；兵马写牙兵、各州镇兵，统兵的真名部将（查不到真名的按史料推断，标「推」）；国库写使府的钱帛，岁入写辖地的赋税、上供朝廷的数'}；内帑或私产写他个人能动用的钱与产业。本位单位照这个年代通行的（宋多用贯、匹、石，明清多用两、石）。
 只输出一个 JSON 对象：{"unit":"","realm":{"treasury":0,"granary":0,"army":0,"revenue":0,"outlay":0,"note":"一两句：财政与军事的大势，出处"},"territory":[{"place":"","pop":0,"troops":0,"grain":0,"loyalty":50,"tax":0,"ruler":"","note":""}],"forces":[{"name":"","leader":"真名","troops":null,"basis":"兵数的出处（史书名、卷）或推算的依据（照什么兵制、几营几卫）","grain":null,"quality":"","at":"驻地","status":"驻守/行军/交战/休整"}],"privy":{"cash":0,"note":"内帑或私产是什么"},"standing":"此刻的处境一两句"}`, null, { maxTokens: 4000, temperature: 0.2, kind: '国势' });
   const d = parseJSON(text); if (!d || !d.realm) throw { code: 'bad_json' };
