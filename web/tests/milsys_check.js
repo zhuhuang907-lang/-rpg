@@ -52,8 +52,16 @@ if (!jing || jing.total.actual > 40000) bad.push('荆南兵超过四万，不像
 const song = pick(1044, '宋');
 if (!song || song.total.actual < 1000000) bad.push('庆历宋兵不到一百万');
 const qi = pick(560, '北齐');
-if (!qi || qi.dyn !== '东魏') bad.push('560年北齐没有落到东魏北齐这段');
-const liang = pick(500, '南梁');
-if (!liang || liang.dyn !== '南朝') bad.push('500年南梁没有落到南朝这段');
+if (!qi || qi.dyn !== '北齐') bad.push('560年北齐没有自己的兵制');
+const dong = pick(540, '东魏');
+if (!dong || dong.dyn !== '东魏') bad.push('540年东魏没有自己的兵制');
+const liang = pick(520, '南梁');
+if (!liang || liang.dyn !== '梁') bad.push('520年南梁没有落到梁');
+const songnan = pick(450, '刘宋');
+if (!songnan || songnan.dyn !== '刘宋') bad.push('450年刘宋没有自己的兵制');
+const chen = pick(570, '陈');
+if (!chen || chen.dyn !== '陈') bad.push('570年陈没有自己的兵制');
+const zhou = pick(570, '北周');
+if (!zhou || zhou.dyn !== '北周') bad.push('570年北周没有自己的兵制');
 if (bad.length) { console.log(bad.join('\n')); process.exit(1); }
 console.log('milsys ok', d.length, '段；洪武实额', ming.total.actual, '；荆南实额', jing.total.actual);
