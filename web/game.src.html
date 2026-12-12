@@ -5812,6 +5812,28 @@ function deadNow(s, name) {
   if (!f || f.d == null || f.n === me) return false;
   return !!figGone(f, s.clock);
 }
+/** 名册里有这个人，但这年他还没生、或不在他那段年代里：不当活人引进来（高郁卒于 929，生年空着，梁太平元年不算出场） */
+function figNotNow(s, name) {
+  const y = s && s.clock && s.clock.y;
+  const me = String((s && s.protagonist && s.protagonist.name) || '').replace(/[（(].*$/, '');
+  const n = String(name || '').replace(/[（(].*$/, '').trim();
+  if (y == null || n.length < 2 || n === me) return false;
+  let f = null, inRange = false;
+  for (const R of (typeof FIGLIB !== 'undefined' ? FIGLIB : [])) {
+    if (!R) continue;
+    const cover = R.range && y >= R.range[0] - 5 && y <= R.range[1] + 5;
+    for (const p of arr(R.people)) {
+      if (!p || (p.n !== n && !arr(p.al).includes(n))) continue;
+      if (!f || cover) f = p;
+      if (cover) inRange = true;
+    }
+  }
+  if (!f) return false;
+  if (f.b != null && y < f.b) return true;
+  if (f.b != null && y >= f.b && (f.d == null || y <= f.d)) return false;
+  if (f.d != null && y > f.d) return false;
+  return !inRange;
+}
 function canonName(n, y) { const f = figByName(n, y); return f && f.n ? f.n : String(n || ''); }
 const KIN_FIX = {
   萧圆照: { father: '萧纪', ban: ['萧绎', '萧方等', '萧方诸', '萧方矩', '萧方智'], note: '父是武陵王萧纪，弟是萧圆正。不是萧绎的儿子，不是晋安王。晋安王是萧方智，后来的梁敬帝，人在建康，不在他船上' },
@@ -5849,9 +5871,23 @@ function throneWrong(s, what) {
 }
 function gradeStrip(t) { return String(t || '').replace(/[（(]\s*据[：:][^）)]{0,24}[）)]/g, '').replace(/据[：:][\s甲乙丙丁戊己庚辛壬癸无、，,]+/g, '').replace(/[ \t]{2,}/g, ' ').trim(); }
 function chronSlice(a, b) { const A = String(a || '').replace(/[\s，。；、：「」…！？]/g, ''), B = String(b || ''); for (let i = 0; i + 4 <= A.length; i++) if (B.includes(A.slice(i, i + 4))) return true; return false; }
+function enthronedName(s, what) {
+  const t = String(what || '');
+  if (!/即位|即皇帝位|登基|践祚/.test(t) || !s || !s.clock) return '';
+  const m = t.match(/拥立([\u4e00-\u9fa5]{2,5})即位/);
+  if (m) return m[1];
+  try {
+    const names = [];
+    for (const y of [s.clock.y - 1, s.clock.y, s.clock.y + 1]) for (const r of rulersAt(y, s)) if (r && r.name && t.includes(r.name)) names.push(r.name);
+    names.sort((a, b) => b.length - a.length);
+    return names[0] || '';
+  } catch (_) { return ''; }
+}
 function chronDup(s, who, what) {
+  const tn = enthronedName(s, what);
   for (const e of arr(s && s.chronicle).slice(-40)) {
     if (!e || !e.what) continue;
+    if (tn && enthronedName(s, e.what) === tn) return true;
     if (simText(e.what, what) >= 0.62) return true;
     if (who && e.who === who && (simText(e.what, what) >= 0.34 || chronSlice(e.what, what))) return true;
   }
@@ -5881,7 +5917,9 @@ function postAbsent(s) {
   const off = String((s && s.career && s.career.office) || ''), seat = (off.match(/([\u4e00-\u9fa5]{1,6})(刺史|太守|知州|知府|县令|知县|尹)/) || [])[1], at = String((s && s.at) || '');
   if (seat && at && !at.includes(seat) && !String((s.place && s.place.full) || '').includes(seat)) return true;
   const recent = arr(s && s.chronicle).slice(-12).filter(e => e && e.who === (s.protagonist || {}).name).map(e => e.what).join('');
-  return /遁|逃|弃府|东下|出奔|夜遁/.test(recent);
+  if (/遁|逃|弃府|东下|出奔|夜遁|离开|弃城/.test(recent)) return true;
+  if (seat) { const dest = recent.match(/(?:下了|到了|抵达|去了|住在|泊在)([\u4e00-\u9fa5]{2,6})/); if (dest && !String(dest[1]).includes(seat)) return true; }
+  return false;
 }
 function courtCrisis(s) {
   if (!s) return false;
@@ -6366,7 +6404,7 @@ function histBlock(s) {
   // 史料只记到月：本月的史事不算「已经发生」，单列出来，正文按真实日子写（日子没到就还没发生）
   const pastAll = histEvents(s, now - 30, now).map(e => histView(s, e)).filter(e => e.status !== '取消' && evYM(e) <= now);
   const past = pastAll.filter(e => !(e.m && evYM(e) === now)), thisMonth = pastAll.filter(e => e.m && evYM(e) === now);
-  if (past.length) L.push('近两三年的史事：\n' + past.slice(-14).map(e => `· ${e.y}年${e.m ? (e.leap ? '闰' : '') + e.m + '月' + (e.d ? e.d + '日' : '') : ''}：${e.text}${e.status !== '照史' ? '（本局：' + e.status + '）' : ''}`).join('\n'));
+  if (past.length) L.push('近两三年的史事：\n' + past.slice(-14).map(e => `· ${e.y}年${e.m ? (e.leap ? '闰' : '') + e.m + '月' + (e.d ? e.d + '日' : '') : ''}：${e.text}${e.status !== '照史' ? '（本局：' + e.status + '）' : ''}${enthronedName(s, e.text) && arr(s.chronicle).some(c => enthronedName(s, c && c.what) === enthronedName(s, e.text)) ? '（谱上已有，这一回不要再写）' : ''}`).join('\n'));
   if (thisMonth.length) L.push(`本月之内（此刻是本月${s.clock.d || '?'}日；日子没到就还没发生，书中人也还不知道；正文照史书的真实日子写，玩家这一步跨过那一天就写到那一天）：\n` + thisMonth.map(e => `· ${e.d ? `${e.d}日${e.gz ? '（' + e.gz + '）' : ''}${s.clock.d >= e.d ? '【已到】' : '【还有' + (e.d - s.clock.d) + '天】'}` : '本月某日'}：${e.text}${e.status !== '照史' ? '（本局：' + e.status + '）' : ''}`).join('\n'));
   // 开场时还没有「将要发生」：直接从史料里列出这一年里要来的大事（书中人不知道）
   if (!arr(s.world && s.world.upcoming).length) { const up = histEvents(s, now, now + 12).map(e => histView(s, e)).filter(e => e.status !== '取消' && evYM(e) > now); if (up.length) L.push('将要发生（书中人不知道；照真实的日子到来，之前只能写它的前兆）：\n' + up.slice(0, 10).map(e => `· ${e.y}年${e.m ? e.m + '月' + (e.d ? e.d + '日' : '') : ''}：${e.text}`).join('\n')); }
@@ -6385,7 +6423,7 @@ function histBlock(s) {
   const dead = figs.filter(f => !f.alive && f.died >= y - 25).sort((a, b) => b.died - a.died).slice(0, 24);
   if (dead.length) L.push('新近已故（不得作为活人出场）：' + dead.map(f => `${f.name}（${f.died}年故）`).join('、'));
   const unborn = figs.length ? '' : '';
-  return kinLine(s) + deadNearLine(s) + L.join('\n') + unborn;
+  return kinLine(s) + deadNearLine(s) + L.join('\n') + (arr(s.chronicle).length ? '\n谱上最近已经写过的事，不要在这一回正文里再讲一遍，也不要换个说法再演一遍。\n' : '') + unborn;
 }
 /** 正文里提到的真人，照史料标出生死，交给账房核查 */
 function mentionedFigures(s, text) {
@@ -16799,6 +16837,11 @@ function spanMonths(span, said) {
 /** 玩家要日子往前走（「过半年」「过一年」「这三个月照常……」）：那是给游戏的话，不是主角嘴里说的（R-254 真模型实测：审讯堂上玩家写「过半年，打听……」，正文写成主角对都监说「过半年」，时间一天没动） */
 /** 玩家明说了过多久（「过半年」「过三个月」「这一年」，或下拉框选的）：只认明说的数，「过年」「开春」这类不算 */
 const spanAsked = (span, said) => { const SP = { xun: 0.3, month: 1, season: 3, year: 12 }; if (SP[span]) return SP[span]; const t0 = spanStrip(said).replace(/过年|新年|年节|年下|年关/g, ''); return /(半|[一两二三四五六七八九十]|\d+)\s*(年|个?月)/.test(t0) ? spanMonths('', t0) : 0; };
+/** 正文是在说日子过去了，还是只顺口写了月份、写了「过了这条街」（练半年而正文停在次日，不能过半年） */
+function spanTold(rep) {
+  const t = String(rep || '').replace(/(^|[^个])((?:闰)?(?:十一|十二|正|腊|[一二三四五六七八九十])月(?:初[一二三四五六七八九]?|十[一二三四五六七八九]?|廿[一二三四五六七八九]?|三十)?)/g, '$1');
+  return /(数|几|两|三|四|五|六|七|八|九|十|半|一)(个)?(月|年|载)|月余|一晃|转眼|此后|这半年|这一年|入冬|入秋|开春|转过年|到了年底|年底|过了(?:[一二三四五六七八九十半数几两多]|\d+)/.test(t);
+}
 function jumpBlock(s, span, said) {
   const mo = spanAsked(span, said); if (mo < 1 || !s.clock) return '';
   const k = mo >= 12 ? Math.round(mo / 12) + '年' : (mo === 0.5 ? '半个月' : mo + '个月');
@@ -17839,7 +17882,7 @@ function ledgerGate(s, d, said) {
   const dead = n => { const o = P[n]; return !!(o && o.dead && !(s.fateSaved || {})[n]); };
   /* 人的官职：账上已有官的人，记账只能在玩家这一步是任免、且正文写了这个新官时改 */
   for (const n of arr(d.presentNpcs)) { if (!n || !n.name) continue; const k = one(n.name, 12), o = P[k];
-    if (dead(k) || deadNow(s, k)) { stop.push(`${k}已故，不出场`); n._drop = true; continue; }
+    if (dead(k) || deadNow(s, k) || figNotNow(s, k)) { stop.push(`${k}已故，不出场`); n._drop = true; continue; }
     if (o && o.role && n.role && postCore(n.role) !== postCore(o.role) && !String(o.role).includes(String(n.role)) && !(appt && String(d.reply || '').includes(String(n.role).replace(/[（(].*$/, '').slice(-4)))) { stop.push(`${k}的官「${one(o.role, 12)}」不随记账改成「${one(n.role, 12)}」`); n.role = o.role; } }
   if (Array.isArray(d.presentNpcs)) d.presentNpcs = d.presentNpcs.filter(n => !(n && n._drop));
   /* 在途的兵：在哪、什么状态只归程序 */
@@ -17949,7 +17992,7 @@ function applyReply(s, d, said) {
       if (!k || k === s.protagonist.name) continue;
       if (k !== raw && s.people[raw] && !s.people[k]) { s.people[k] = s.people[raw]; delete s.people[raw]; }
       const o = s.people[k] || {};
-      if ((deadNow(s, k) || (o.dead && figByName(k, s.clock.y))) && !(s.fateSaved || {})[k] && !(s.fateSaved || {})[raw]) continue;   // 史载已死的真人，头一回也不许当活人写进来
+      if ((deadNow(s, k) || figNotNow(s, k) || (o.dead && figByName(k, s.clock.y))) && !(s.fateSaved || {})[k] && !(s.fateSaved || {})[raw]) continue;   // 史载已死、或这一年还不在世的真人，头一回也不许当活人写进来
       try {
         if (rulersAt(s.clock.y, s).some(r => r && String(r.name || '').replace(/[（(].*$/, '') === k)) {
           const at = figAt(figByName(k, s.clock.y) || {}, s.clock.y);
@@ -17969,7 +18012,7 @@ function applyReply(s, d, said) {
       const who = who0 ? one(canonName(who0, s.clock.y), 12) : '';
       if (!what || throneWrong(s, what) || chronDup(s, who, what)) continue;
       const realThrone = /拥立[\u4e00-\u9fa5]{2,5}即位/.test(what);   // 史书上确有的即位：说话的人后来死了，这句仍要留下（王僧辩 555 年已死，556 年仍该记下拥立萧方智）
-      if (who && deadNow(s, who) && !(s.fateSaved || {})[who] && !realThrone && !/卒|死|亡|故|薨|杀|被害|遇害/.test(what)) continue;
+      if (who && (deadNow(s, who) || figNotNow(s, who)) && !(s.fateSaved || {})[who] && !realThrone && !/卒|死|亡|故|薨|杀|被害|遇害/.test(what)) continue;
       { const r = { turn, when: `${s.clock.yearLabel || ''}${CAL.label(s.clock.m, 0, s.clock.leap)}`, who, what }; s.chronicle.push(r); life.push(r); }
       fateCheck(s, who, what);
     }
@@ -18033,17 +18076,19 @@ function applyReply(s, d, said) {
     if (!s.yearSnap) { try { s.yearSnap = yearSnap(s); } catch (_) { /* 年终卡底子记不上不耽误 */ } }   /* 钟往前走之前先记年初的底子（R-271：第一回就跨年，第一年的年终卡丢了） */
     // 玩家没说要过一段日子、正文也没写这段过去：不许按正文里随口写出的年月把钟拨走。只有玩家明说要过几个月、正文也写了这段过去，才照着跳（R-257：「练半年」而正文停在次日，不能过半年）
     const said2 = String(said || ''), rep2 = String(d.reply || '');
-    const bare = rep2.trim().length < 8;
-    const replyPassed = /(数|几|两|三|四|五|六|七|八|九|十|半|一)(个)?(月|年|载)|月余|一晃|转眼|此后|这半年|这一年|过了|入冬|入秋|开春|转过年|到了年底|年底/.test(rep2);
+    const empty = !rep2.trim();
+    const replyPassed = spanTold(rep2);
     const askedSpan = !!SPANS[d.span] || spanAsked(d.span, said2) >= 0.5;
-    const skip = !bare && askedSpan && (replyPassed || !!SPANS[d.span]);
+    const skip = !empty && askedSpan && (replyPassed || !!SPANS[d.span]);
+    const brief = !empty && rep2.trim().length < 8 && !skip;
+    const bare = empty;
     const travel = !bare && !skip && (/赶路|上路|动身|出发|启程|前往|回乡|进京|赶考|赴任|开船|解缆/.test(said2) || travelSaid(s, said2));
     const tw = /(数|几|两|三|四|五|六|七|八|九|十|半|一)(日|天|旬|月|个月|年|载)|次日|翌日|第二天|隔日|转眼|一晃|月余|旬日|半月|入夜|天明|次晨/;
-    const capDays = bare ? 0 : skip ? 1900 : travel ? 40 : tw.test(rep2) ? 3 : 1;
+    const capDays = empty || brief ? 0 : skip ? 1900 : travel ? 40 : tw.test(rep2) ? 3 : 1;
     const spanD = Math.round(spanMonths(d.span, said) * 30.5), elD = Math.round(Number(d.elapsedDays) || 0);
     const passed = skip;
     let days = Math.max(0, Math.min(capDays, spanD > 0 ? (passed ? Math.max(spanD, Math.min(elD, Math.round(spanD * 1.5))) : Math.min(elD, Math.round(spanD * 1.5))) : elD, 1900));
-    { const sm = spanMonths(d.span, said); if (!bare && sm >= 1 && days < sm * 30.5 * 0.7 && (skip || /(半|数|几|两|三|四|五|六|七|八|九|十)(个)?(月|年|载)|此后|一晃|转眼|光阴|寒来暑往|日复一日/.test(rep2))) { noteErr('日子照玩家说的过', `玩家说要过约${sm}个月，记账只报${days}天，照${Math.round(sm * 30.5)}天`); days = Math.min(capDays, Math.round(sm * 30.5)); } }
+    { const sm = spanMonths(d.span, said); if (!bare && sm >= 1 && days < sm * 30.5 * 0.7 && skip) { noteErr('日子照玩家说的过', `玩家说要过约${sm}个月，记账只报${days}天，照${Math.round(sm * 30.5)}天`); days = Math.min(capDays, Math.round(sm * 30.5)); } }
     { const sm = spanAsked(d.span, said); if (!bare && sm >= 1 && skip) days = Math.max(days, Math.min(capDays, Math.round(sm * 30.5 * 0.9))); }
     if (skip) { const tg = storyDate(s, rep2); if (tg) { const want = dayIdx(tg) - dayIdx(s.clock); if (want > 0 && Math.abs(days - want) > 45) days = Math.min(capDays, want); else if (want <= 0 && want > -40 && days > 60) days = Math.max(1, want + 30); } }
     { const br = CUR_RULING && CUR_RULING.battleResult, bd = br ? arr(br.rounds).length : 0; if (!bare && bd > 1) days = Math.max(days, Math.min(skip ? 1900 : 45, bd)); }

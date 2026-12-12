@@ -137,6 +137,89 @@ const path = require('path');
       }
       if (worst > 150) bad.push('驻军一场疫病死了' + worst + '人');
     } catch (e) { bad.push('疫病上限出错：' + e.message); }
+    try {
+      const mk = () => newSave({ name: '林承海', gender: '男', age: 35, role: '海商', gregorianYear: 943, month: 2, day: 20, place: '泉州', polity: '闽' });
+      const s = mk(), y0 = ymOf(s.clock);
+      CUR_RULING = null;
+      applyReply(s, { elapsedDays: 2, elapsedHours: 2, reply: '次日辰时，你到州衙。墙上的历还是十一月。刺史没有见你。' }, '练半年看这一营有多少人');
+      if (ymOf(s.clock) - y0 > 1) bad.push('练半年而正文停在次日，钟不该过半年');
+    } catch (e) { bad.push('月份带跑出错：' + e.message); }
+    try {
+      const s = newSave({ name: '马希范', gender: '男', age: 28, role: '楚王', gregorianYear: 932, month: 4, day: 20, place: '潭州', polity: '楚' });
+      s.clock.h = 21;
+      const a0 = abs(s.clock), d0 = dayIdx(s.clock);
+      CUR_RULING = null;
+      applyReply(s, { reply: '你过了这条街，回到府门，天还是亥时。', elapsedDays: 92, elapsedHours: 0 }, '过三个月再看仓里的粮');
+      const moved = dayIdx(s.clock) - d0;
+      if (moved > 3 || abs(s.clock) < a0) bad.push('过了这条街不该过三个月：走了' + moved + '天');
+    } catch (e) { bad.push('过街跳月出错：' + e.message); }
+    try {
+      const s = newSave({ name: '萧圆照', gender: '男', age: 20, role: '宗室', gregorianYear: 555, month: 1, day: 30, place: '武昌', polity: '梁' });
+      s.clock.h = 21;
+      const a0 = abs(s.clock), d0 = dayIdx(s.clock);
+      CUR_RULING = null;
+      applyReply(s, { reply: '转眼到了十月廿九，雾还没散。', elapsedDays: 120, elapsedHours: 2 }, '在船上坐着');
+      const moved = dayIdx(s.clock) - d0;
+      if (s.clock.m === 10 || moved > 5 || abs(s.clock) < a0) bad.push('没说要过一段日子，转眼十月不该跳月：走了' + moved + '天到' + s.clock.m + '月');
+    } catch (e) { bad.push('转眼跳月出错：' + e.message); }
+    try {
+      const s = newSave({ name: '萧圆照', gender: '男', age: 21, role: '逃出江陵的宗室', gregorianYear: 556, month: 1, day: 5, place: '建康', polity: '梁' });
+      s.chronicle = [{ turn: 1, when: '正月', who: '王僧辩', what: '与陈霸先拥立萧方智即位' }];
+      CUR_RULING = null;
+      applyReply(s, {
+        reply: '建康的消息传到宅里，你听了一遍。',
+        elapsedDays: 0, elapsedHours: 2,
+        lifeEvents: [
+          { who: '陈霸先', what: '奉晋安王萧方智承制，即皇帝位' },
+          { who: '史官', what: '萧方智在建康即位，改元绍泰' },
+          { who: '史事', what: '群臣拥立萧方诸即位' },
+        ],
+      }, '在宅里听消息');
+      const n = s.chronicle.filter(e => /萧方智/.test(e.what || '') && /即位|即皇帝位|登基|践祚/.test(e.what || '')).length;
+      if (n !== 1) bad.push('萧方智即位记了' + n + '遍');
+      if (s.chronicle.some(e => /拥立萧方诸/.test(e.what || ''))) bad.push('萧方诸即位又写上了');
+    } catch (e) { bad.push('即位重记出错：' + e.message); }
+    try {
+      const s = newSave({ name: '萧圆照', gender: '男', age: 21, role: '宗室', gregorianYear: 556, month: 3, day: 1, place: '建康', polity: '梁' });
+      CUR_RULING = null;
+      applyReply(s, {
+        reply: '有人说高郁还在管粮。',
+        elapsedDays: 0, elapsedHours: 2,
+        presentNpcs: [{ name: '高郁', role: '判官', favor: 10 }],
+        lifeEvents: [{ who: '高郁', what: '仍在府里管粮' }],
+      }, '打听管粮的人');
+      if (s.people['高郁'] && !s.people['高郁'].dead) bad.push('高郁在太平元年还活着进了名册');
+      if (s.chronicle.some(e => e.who === '高郁')) bad.push('高郁在太平元年还在管事');
+    } catch (e) { bad.push('隔代的人出错：' + e.message); }
+    try {
+      const a = newSave({ name: '路人甲', gender: '男', age: 30, role: '客商', gregorianYear: 932, month: 4, day: 1, place: '潭州', polity: '楚' });
+      const b = newSave({ name: '路人乙', gender: '男', age: 30, role: '客商', gregorianYear: 932, month: 12, day: 1, place: '潭州', polity: '楚' });
+      if (deadNow(a, '马希声')) bad.push('马希声四月不该已死');
+      if (!deadNow(b, '马希声')) bad.push('马希声十二月还被当成活人');
+    } catch (e) { bad.push('马希声卒月出错：' + e.message); }
+    try {
+      const s = newSave({ name: '萧圆照', gender: '男', age: 20, role: '宗室', gregorianYear: 554, month: 12, day: 1, place: '江陵', polity: '梁' });
+      s.career = { office: '郢州刺史' };
+      s.at = '';
+      s.clock.m = 12;
+      s.chronicle = [{ who: '萧圆照', what: '带着四十人下了武昌' }];
+      if (!postAbsent(s)) bad.push('人已经下了武昌，还算在郢州任上');
+      if (offMonthly(s).length) bad.push('人在武昌还在考成');
+      const s2 = newSave({ name: '萧圆照', gender: '男', age: 20, role: '宗室', gregorianYear: 554, month: 12, day: 1, place: '江陵', polity: '梁' });
+      s2.career = { office: '郢州刺史' };
+      s2.at = '';
+      s2.clock.m = 12;
+      if (postAbsent(s2)) bad.push('人还在江陵，不该算离任');
+      if (!offMonthly(s2).some(t => /今年考成/.test(t))) bad.push('人在任上年底没有考成');
+    } catch (e) { bad.push('离任考成出错：' + e.message); }
+    try {
+      const s = newSave({ name: '马希范', gender: '男', age: 28, role: '楚王', gregorianYear: 932, month: 4, day: 20, place: '潭州', polity: '楚' });
+      s.clock.h = 10;
+      CUR_RULING = null;
+      applyReply(s, { reply: '知道了。', elapsedDays: 40, elapsedHours: 0 }, '先记下');
+      if (s.clock.d !== 20 || s.clock.m !== 4) bad.push('短话不该把四十天吃进去');
+      if (s.clock.h !== 12) bad.push('短话该过两个时辰，现在是' + s.clock.h);
+    } catch (e) { bad.push('短话走钟出错：' + e.message); }
     return bad;
   });
   if (errs.length) bad.push(...errs);
