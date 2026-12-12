@@ -1,0 +1,146 @@
+// 两局试玩里暴露的：钟往回拨、正文里的年月把日子拨走几个月、同一桩史事反复入谱、死人还在管事、考成在逃的人、朝议在围城里还议河工、交代拖着不了结、幕后批注漏到玩家看得到的字里。
+const { chromium } = require('playwright');
+const path = require('path');
+(async () => {
+  const b = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+  const p = await b.newPage();
+  const errs = [];
+  p.on('pageerror', e => errs.push('页面出错：' + e.message));
+  await p.goto('file://' + path.resolve(process.env.PLAY || path.join(__dirname, '../../play.html')));
+  await p.waitForFunction(() => typeof applyReply === 'function' && typeof kinScrub === 'function' && typeof deadNow === 'function');
+  const bad = await p.evaluate(() => {
+    const bad = [];
+    const abs = c => dayIdx(c) * 24 + (c.h == null ? 8 : Number(c.h));
+    const shi = h => Math.floor(((Number(h) + 1) % 24) / 2);
+    try {
+      const s = newSave({ name: '萧圆照', gender: '男', age: 20, role: '武陵王世子', gregorianYear: 554, month: 11, day: 1, place: '江陵', polity: '梁' });
+      s.household = [{ relation: '父', name: '萧绎' }, { relation: '兄', name: '萧方等' }, { relation: '兄', name: '萧方诸' }, { relation: '弟', name: '萧圆正' }];
+      kinScrub(s);
+      const rel = s.household.map(m => (m.relation || '') + m.name).join('、');
+      if (!/父萧纪/.test(rel)) bad.push('家谱没有改成父萧纪：' + rel);
+      if (/萧绎|萧方等|萧方诸/.test(rel)) bad.push('萧绎一房还在家里：' + rel);
+      if (!/萧圆正/.test(rel)) bad.push('弟弟萧圆正不该去掉：' + rel);
+    } catch (e) { bad.push('家谱整理出错：' + e.message); }
+    try {
+      const s = newSave({ name: '马希范', gender: '男', age: 28, role: '楚王', gregorianYear: 932, month: 12, day: 10, place: '潭州', polity: '楚' });
+      if (!deadNow(s, '高郁')) bad.push('高郁在长兴三年还被当成活人');
+      const li = figByName('李弘皋', 932);
+      if (!li || li.n !== '李宏皋') bad.push('李弘皋没有并成李宏皋');
+      if (li && figGone(li, s.clock)) bad.push('李宏皋在932年被当成已死');
+      if (deadNow(s, '李宏皋') || deadNow(s, '李弘皋')) bad.push('掌书记不该在932年退场');
+    } catch (e) { bad.push('在世人出错：' + e.message); }
+    try {
+      const s = newSave({ name: '萧圆照', gender: '男', age: 21, role: '逃出江陵的宗室', gregorianYear: 556, month: 1, day: 5, place: '建康', polity: '梁' });
+      s.turn = 8;
+      s.chronicle = [{ turn: 6, when: '正月', who: '于谨', what: '督魏军文吏按籍收检宗室，分营北送' }];
+      CUR_RULING = null;
+      applyReply(s, {
+        reply: '宅里静了一阵，没有人再提江陵的旧事。',
+        elapsedDays: 0, elapsedHours: 2,
+        lifeEvents: [
+          { who: '于谨', what: '按籍收检宗室百官，分营编队起解北送' },
+          { who: '史事', what: '父皇驾崩未立储，群臣拥立萧方诸即位' },
+          { who: '王僧辩', what: '与陈霸先拥立萧方智即位' },
+        ],
+      }, '在宅里坐着');
+      const yu = s.chronicle.filter(e => e && e.who === '于谨');
+      if (yu.length > 1) bad.push('于谨按籍收检又记了一遍');
+      if (s.chronicle.some(e => /拥立萧方诸即位/.test(e.what || ''))) bad.push('萧方诸被写成即位');
+      if (!s.chronicle.some(e => /拥立萧方智即位/.test(e.what || ''))) bad.push('萧方智即位不该抹掉');
+    } catch (e) { bad.push('史事去重出错：' + e.message); }
+    try {
+      const s = newSave({ name: '马希范', gender: '男', age: 28, role: '楚王', gregorianYear: 932, month: 4, day: 1, place: '潭州', polity: '楚' });
+      CUR_RULING = null;
+      applyReply(s, {
+        reply: '李弘皋把账册递上来，等你一句话。',
+        elapsedDays: 0, elapsedHours: 2,
+        presentNpcs: [{ name: '李弘皋', role: '掌书记', favor: 10 }, { name: '高郁', role: '判官', favor: 20 }],
+        lifeEvents: [{ who: '高郁', what: '入府清点仓粮' }],
+        gmNotes: ['据：甲、戊。姓陈的队头是来探城门的'],
+      }, '叫掌书记进来');
+      if (!s.people['李宏皋']) bad.push('名册里没有李宏皋');
+      if (s.people['李弘皋']) bad.push('李弘皋和李宏皋分成了两个人');
+      if (s.people['高郁'] && !s.people['高郁'].dead) bad.push('高郁进了名册还活着');
+      if (s.chronicle.some(e => e.who === '高郁' && !/卒|死|杀|故/.test(e.what || ''))) bad.push('高郁还在管粮');
+      const note = (s.gmNotes || []).map(n => n.text).join('');
+      const last = (s.chat || []).filter(c => c.role === 'gm').slice(-1)[0];
+      if (/据[：:]/.test(note) || (last && /据[：:]/.test(last.text || ''))) bad.push('批注甲乙还在字里');
+      if (!/探城门/.test(note)) bad.push('幕后那条被整句删掉了');
+    } catch (e) { bad.push('人名与批注出错：' + e.message); }
+    try {
+      const s = newSave({ name: '萧圆照', gender: '男', age: 20, role: '宗室', gregorianYear: 555, month: 1, day: 30, place: '武昌', polity: '梁' });
+      s.clock.h = 21;
+      const a0 = abs(s.clock), m0 = s.clock.m, d0 = s.clock.d, y0 = s.clock.y;
+      CUR_RULING = null;
+      applyReply(s, { reply: '船到了绍泰元年十月廿九，雾还没散，方智仍睡在舱角。', elapsedDays: 200, elapsedHours: 2 }, '前往武昌');
+      if (s.clock.m === 10) bad.push('说前往，正文里写了十月，钟跳到了十月');
+      if (abs(s.clock) < a0) bad.push('钟从亥时往回走了');
+      if (s.clock.y === y0 && s.clock.m === m0 && s.clock.d === d0 && !(s.clock.h >= 21 || s.clock.h < 2)) bad.push('同一天从亥时退到了' + shi(s.clock.h));
+    } catch (e) { bad.push('前往跳月出错：' + e.message); }
+    try {
+      const s = newSave({ name: '马希范', gender: '男', age: 28, role: '楚王', gregorianYear: 932, month: 4, day: 20, place: '潭州', polity: '楚' });
+      s.clock.h = 21;
+      const a0 = abs(s.clock);
+      CUR_RULING = null;
+      applyReply(s, { reply: '你在堂上听完，没有再吩咐。', elapsedDays: 0, elapsedHours: 0 }, '听他把话说完');
+      if (abs(s.clock) < a0) bad.push('同一天从亥时倒退');
+      if (s.clock.m === 4 && s.clock.d === 20 && !(s.clock.h >= 21 || s.clock.h < 2)) bad.push('四月二十从亥时变成了' + (s.clock.h == null ? '空' : shi(s.clock.h) + '时'));
+      const s2 = newSave({ name: '马希范', gender: '男', age: 28, role: '楚王', gregorianYear: 932, month: 4, day: 20, place: '潭州', polity: '楚' });
+      s2.clock.h = 21;
+      const snap = { y: s2.clock.y, m: s2.clock.m, d: s2.clock.d, h: s2.clock.h };
+      CUR_RULING = null;
+      applyReply(s2, { reply: '', elapsedDays: 40, elapsedHours: 6 }, '再问一句');
+      if (s2.clock.y !== snap.y || s2.clock.m !== snap.m || s2.clock.d !== snap.d || s2.clock.h !== snap.h) bad.push('空回还在走钟：' + s2.clock.m + '月' + s2.clock.d + ' ' + s2.clock.h);
+      const mk = () => newSave({ name: '林承海', gender: '男', age: 35, role: '海商', gregorianYear: 943, month: 2, day: 20, place: '泉州', polity: '闽' });
+      const a = mk(), yA = ymOf(a.clock);
+      CUR_RULING = null;
+      applyReply(a, { elapsedDays: 2, elapsedHours: 2, reply: '次日辰时，你到州衙。刺史道：「你回去想清楚，明日再来回话。」' }, '去州衙见刺史，只求让我管一营团练。练半年看这一营有多少人');
+      const b = mk(), yB = ymOf(b.clock);
+      applyReply(b, { elapsedDays: 2, elapsedHours: 2, reply: '此后半年，你在营中日日操练，弩手三排轮射。' }, '练半年看这一营有多少人');
+      const jm = [ymOf(a.clock) - yA, ymOf(b.clock) - yB];
+      if (jm[0] > 1 || jm[1] < 4) bad.push('练半年这一条不对：次日不该过半年，写了半年却该过，现在是' + jm.join('、'));
+    } catch (e) { bad.push('钟点出错：' + e.message); }
+    try {
+      const s = newSave({ name: '萧圆照', gender: '男', age: 20, role: '逃出江陵', gregorianYear: 554, month: 12, day: 1, place: '江陵', polity: '梁' });
+      s.career = { office: '郢州刺史' };
+      s.at = '武昌';
+      s.clock.m = 12;
+      s.chronicle = [{ who: '萧圆照', what: '率四十人夜遁东下' }];
+      if (!isOfficer(s)) bad.push('郢州刺史没当成官');
+      if (!postAbsent(s)) bad.push('人已经逃出江陵，还算在任上');
+      if (offMonthly(s).length) bad.push('逃出来的人年底还在考成');
+      const c = newSave({ name: '萧圆照', gender: '男', age: 20, role: '晋安王', gregorianYear: 554, month: 11, day: 1, place: '江陵', polity: '梁' });
+      if (!courtCrisis(c)) bad.push('江陵被围，没当成危局');
+      const river = ISSUE_POOL.find(x => x.k === '河工漕运');
+      if (river && river.when(c)) bad.push('围城里还在议河工');
+    } catch (e) { bad.push('考成与朝议出错：' + e.message); }
+    try {
+      const s = newSave({ name: '萧圆照', gender: '男', age: 21, role: '宗室', gregorianYear: 556, month: 2, day: 21, place: '建康', polity: '梁' });
+      s.turn = 20;
+      s.orders = [{ turn: 1, who: '周道显', what: '赊船备粮押漆器', status: '在办', result: '' }];
+      CUR_RULING = null;
+      applyReply(s, { reply: '你在宅里坐着，这一回没有新的吩咐。', elapsedDays: 0, elapsedHours: 2 }, '坐着等');
+      const o = s.orders.find(x => /赊船/.test(x.what || ''));
+      if (!o || o.status !== '搁下') bad.push('赊船拖了十几回还在办：' + (o && o.status));
+    } catch (e) { bad.push('交代搁下出错：' + e.message); }
+    try {
+      const s = newSave({ name: '马希范', gender: '男', age: 28, role: '楚王', identityModule: 'warlord', gregorianYear: 932, month: 8, day: 15, place: '潭州', polity: '楚' });
+      s.forces = [{ name: '长沙牙兵', leader: '马希范', owner: '你', troops: 6500, at: '潭州', status: '驻扎', morale: 60 }];
+      let worst = 0, n = 0;
+      for (let t = 1; t <= 48; t++) {
+        s.turn = t; s.clock.m = 8;
+        for (const line of armyHazards(s, 1)) {
+          const m = String(line).match(/病死约([\d,]+)人/);
+          if (m) { n++; worst = Math.max(worst, +m[1].replace(/,/g, '')); }
+        }
+        s.forces[0].troops = 6500;
+      }
+      if (worst > 150) bad.push('驻军一场疫病死了' + worst + '人');
+    } catch (e) { bad.push('疫病上限出错：' + e.message); }
+    return bad;
+  });
+  if (errs.length) bad.push(...errs);
+  console.log(bad.length ? 'ERRS ' + JSON.stringify(bad) : 'ok');
+  await b.close();
+  process.exit(bad.length ? 1 : 0);
+})();
