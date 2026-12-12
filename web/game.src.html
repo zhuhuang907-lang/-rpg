@@ -10585,8 +10585,10 @@ function realmsAt(y, m) {
     col[n] = best || `hsl(${Math.round((i * 137.5) % 360)},52%,${44 + (i % 3) * 8}%)`; if (best) used.add(best); });
   // 同一政权内的路、省、州、藩镇跟朝廷同一个颜色（玩家：一个国家不要两种颜色）；附庸自己一色，图上另加斜纹
   const sib = {}; for (const n of names) { const g = grp[n]; if (g && g.parent && g.parent !== n) (sib[g.parent] = sib[g.parent] || []).push(n); }
-  for (const [p, L] of Object.entries(sib)) { if (!col[p]) continue;
-    L.filter(n => grp[n].kind !== '附').forEach(n => { if (!col[n]) col[n] = col[p]; }); }
+  // 分区写的宗主有时是简称（宋），当年国名是南宋。对上了就跟朝廷同色，不能各自再挑一色
+  const hostOf = (p) => { if (col[p]) return p; const prefs = '前后北南东西大', hits = names.filter(n => { const rb = String(n).replace(/[（(].*$/, ''); return rb.length === String(p).length + 1 && rb.endsWith(p) && prefs.includes(rb[0]); }); return hits.length === 1 ? hits[0] : ''; };
+  for (const [p, L] of Object.entries(sib)) { const host = hostOf(p); if (!host || !col[host]) continue;
+    L.filter(n => grp[n].kind !== '附').forEach(n => { col[n] = col[host]; }); }
   const list = names.map(n => { const r0 = rows.find(r => r.n === n), f0 = JS && JS.polities.find(f => nmOf(f) === n), at = r0 ? r0.pts[0] : f0 && f0.anchor ? f0.anchor : [null, null], g = grp[n]; return { name: n, col: col[n], lon: at[0], lat: at[1], basis: f0 ? '江山时序' : '内置史料', builtin: true, main: !!(f0 && f0.role === 'main'), parent: g ? g.parent : '', kind: g ? g.kind : '', vassal: !!(g && g.kind === '附') }; });
   const cache = new Map();
   const parOk = (gp, nm) => { const a = String(gp), b = String(nm), rb = b.replace(/[（(].*$/, ''); return a === b || a === rb || (a.length >= 1 && rb.endsWith(a) && rb.length <= a.length + 1) || arr(POL_ALIAS[rb]).includes(a); };   // 分区记的宗主名（宋）对上当年国名（北宋、南宋）

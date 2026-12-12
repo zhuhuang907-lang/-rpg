@@ -21,7 +21,14 @@ const path = require('path');
     };
     for (const [y, W] of Object.entries(want)) { const R = realmsAt(+y, 6); if (!R) { bad.push(y + '年没认出是分立年代'); continue; }
       for (const [k, n] of Object.entries(W)) { const v = R.of(C[k][0], C[k][1]); if (!v || v.name !== n) bad.push(`${y}年${k}应归${n}，图上归${v ? v.name : '没人'}`); }
-      const cols = R.list.map(x => x.col); if (new Set(cols).size !== cols.length) bad.push(y + '年并立的政权有撞色'); }
+      const roots = R.list.filter(x => !x.parent || x.kind === '附' || x.vassal);
+      const cols = roots.map(x => x.col); if (new Set(cols).size !== cols.length) bad.push(y + '年并立的政权有撞色');
+      const pref = '前后北南东西大';
+      for (const x of R.list) { if (!x.parent || x.kind === '附' || x.vassal) continue;
+        let host = R.list.find(z => z.name === x.parent);
+        if (!host) host = R.list.find(z => { const rb = String(z.name).replace(/[（(].*$/, ''); return rb.length === x.parent.length + 1 && rb.endsWith(x.parent) && pref.includes(rb[0]); });
+        if (host && x.col !== host.col) bad.push(y + '年' + x.name + '没跟' + host.name + '同色'); }
+    }
     // 934：长安一带的州府都画出来、都上了色；和吴越、南唐那些不同色
     const mk = (y, extra) => Object.assign(newSave({ name: '冯道', gender: '男', age: 53, role: '后唐宰相', real: true, gregorianYear: y, month: 6, day: 1, place: '洛阳', polity: '后唐' }), extra || {});
     let s = mk(934), M = mapUnits(s);

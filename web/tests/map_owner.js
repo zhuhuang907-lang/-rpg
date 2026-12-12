@@ -32,6 +32,6 @@ for (const [y, n, pol] of expect) {
 if (owner('巴州', 930) === '楚' || owner('巴州', 930) === '武平军') bad.push('巴州被写成了楚或武平军（巴州在四川）');
 for (const n of ['江陵府', '峡州', '归州']) if (owner(n, 930) === '楚') bad.push(n + '930年被写成楚');
 for (const n of ['潭州', '朗州', '澧州', '岳州', '桂州']) if (owner(n, 930) === '荆南') bad.push(n + '930年被写成荆南');
-if (!/col\[n\] = col\[p\]/.test(src)) bad.push('一国内部仍被涂成另一种颜色');
+if (!/col\[n\] = col\[host\]/.test(src)) bad.push('一国内部仍被涂成另一种颜色');
 if (bad.length) { console.log(bad.join('\n')); process.exit(1); }
 console.log('map owner ok', rows.length, '条；930年江陵', owner('江陵府', 930), '潭州', owner('潭州', 930), '岳州', owner('岳州', 930));
