@@ -1768,7 +1768,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261212004606';
+const BUILD = '20261212035508';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -11688,18 +11688,10 @@ function realmsAt(y, m) {
   order.forEach((n, i) => { if (col[n]) return; const nb = order.filter(m => col[m] && col[m][0] === '#' && near(n, m)).map(m => rgb(col[m]));
     let best = null, bs = -1; for (const c of REALM_COL) { if (used.has(c) || nearZhu(c)) continue; const d = nb.length ? Math.min(...nb.map(x => Math.hypot(...rgb(c).map((v, k) => v - x[k])))) : 999; if (d > bs + 0.5) { bs = d; best = c; } }
     col[n] = best || `hsl(${Math.round((i * 137.5) % 360)},52%,${44 + (i % 3) * 8}%)`; if (best) used.add(best); });
-  // 同一政权内的藩镇用本政权的色系深浅（不再各挑一色）；归附的同色，图上另加斜纹
-  const shade = (h, k) => { if (!/^#[0-9a-f]{6}$/i.test(h)) return h;
-    const n = parseInt(h.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
-    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l0 = (mx + mn) / 2, d = mx - mn;
-    const s0 = d === 0 ? 0 : d / (1 - Math.abs(2 * l0 - 1)); let h0 = 0;
-    if (d !== 0) { h0 = mx === r ? ((g - b) / d + (g < b ? 6 : 0)) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h0 *= 60; }
-    const dh = ((k * 37) % 11) - 5, dl = ((k * 29) % 11) - 5, ds = (k % 3);
-    const H = (h0 + dh + 360) % 360, S = Math.max(28, Math.min(72, s0 * 100 + ds)), L = Math.max(30, Math.min(74, l0 * 100 + dl));
-    return `hsl(${H.toFixed(0)},${S.toFixed(0)}%,${L.toFixed(0)}%)`; };
+  // 同一政权内的路、省、州、藩镇跟朝廷同一个颜色（玩家：一个国家不要两种颜色）；附庸自己一色，图上另加斜纹
   const sib = {}; for (const n of names) { const g = grp[n]; if (g && g.parent && g.parent !== n) (sib[g.parent] = sib[g.parent] || []).push(n); }
-  for (const [p, L] of Object.entries(sib)) { if (!col[p]) continue; L.sort((a, b) => pts(b).length - pts(a).length);
-    L.filter(n => grp[n].kind !== '附').forEach((n, k) => { if (!col[n]) col[n] = shade(col[p], k); }); }
+  for (const [p, L] of Object.entries(sib)) { if (!col[p]) continue;
+    L.filter(n => grp[n].kind !== '附').forEach(n => { if (!col[n]) col[n] = col[p]; }); }
   const list = names.map(n => { const r0 = rows.find(r => r.n === n), f0 = JS && JS.polities.find(f => nmOf(f) === n), at = r0 ? r0.pts[0] : f0 && f0.anchor ? f0.anchor : [null, null], g = grp[n]; return { name: n, col: col[n], lon: at[0], lat: at[1], basis: f0 ? '江山时序' : '内置史料', builtin: true, main: !!(f0 && f0.role === 'main'), parent: g ? g.parent : '', kind: g ? g.kind : '', vassal: !!(g && g.kind === '附') }; });
   const cache = new Map();
   const parOk = (gp, nm) => { const a = String(gp), b = String(nm), rb = b.replace(/[（(].*$/, ''); return a === b || a === rb || (a.length >= 1 && rb.endsWith(a) && rb.length <= a.length + 1) || arr(POL_ALIAS[rb]).includes(a); };   // 分区记的宗主名（宋）对上当年国名（北宋、南宋）
