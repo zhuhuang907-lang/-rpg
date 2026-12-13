@@ -5569,6 +5569,7 @@ function clanHtml(s) {
     ${L.kids.filter(k => !k.dead && /子/.test(k.relation)).length ? `<div class="opost"><span class="muted">立嗣：</span>${L.kids.filter(k => !k.dead && /子/.test(k.relation)).map(k => `<button class="link" data-heir="${esc(k.name)}">${h && h.name === k.name ? '✓' : ''}${esc(k.name)}</button>`).join('')}<span class="muted">（立谁、越过谁，家里和朝中都有人记着）</span></div>` : ''}
     ${L.spouses.filter(x => !x.dead).length ? `<div class="h" style="font-size:14px">后宅</div><div class="list">${L.spouses.filter(x => !x.dead).map(x => `<div><b>${esc(x.relation)}${esc(x.name)}</b>${x.age != null ? ` <span class="muted">${esc(x.age)}岁</span>` : ''} <span class="muted">情分 ${esc(favorOf(s, x.name) ?? 0)}${L.kids.filter(k => !k.dead && kidMother(s, k) === x.name).length ? ' · 所出：' + esc(L.kids.filter(k => !k.dead && kidMother(s, k) === x.name).map(k => k.name).join('、')) : ''}${x.standing != null ? ` · 位分${['最低', '低', '平', '中', '高', '最高'][x.standing] || ''}` : ''}${x.pregnant ? ' · 有孕' : ''}</span> ${Object.entries(HAREM_ACT).map(([k, a]) => `<button class="link" data-harem="${esc(x.name)}" data-hact="${k}">${a[0]}</button>`).join('')}</div>`).join('')}</div>` : ''}
     ${(() => { const C = cultOf(s); return `<div class="h" style="font-size:14px">文墨</div><div class="opost">文望${Math.round(C.wen)} · 把诗文写在输入框里点「作诗文」让行家评 <button class="link" data-cult="poem">作诗文</button><button class="link" data-cult="gather" title="花点钱请本地士人雅集一回：文望+、清议+、到场的人情分+">办雅集</button>${C.society ? `<button class="link" data-cult="meet">会文（${esc(C.society.name)}）</button>` : '<button class="link" data-cult="society" title="社名写在输入框里，不写就照地名起">结文社</button>'}${arr(C.works).length ? `<span class="muted">近作：${esc(arr(C.works).slice(-3).map(w => w.k + (w.grade ? '·' + w.grade : '')).join('、'))}</span>` : ''}</div><div class="opost">学问${Math.round(studyOf(s).wen)} · 书名写进输入框再点 <button class="link" data-study="read">读书</button><button class="link" data-study="buybook">买书</button><button class="link" data-study="teach">坐馆教书</button><button class="link" data-study="touming" title="投本地名儒门下游学（学问25以上）">投名师</button><button class="link" data-study="apprentice" title="手艺写在输入框里（如 木匠、铁匠），拜师学徒三年出师">拜师学艺</button></div>`; })()}
+    ${(() => { const fem = isFem(s), ag = num((s.protagonist || {}).age); if (fem || s.vow || (ag != null && ag < 16)) return ''; const hasW = arr(s.household).some(m => m && !m.dead && /^(妻|正室|夫人|元配|继室|嫡福晋|福晋|王妃|皇后|正宫)/.test(String(m.relation || ''))); return `<div class="opost"><span class="muted">自己的亲事：</span>${hasW ? '<button class="link" data-flife="takeconc">纳妾</button>' : '<button class="link" data-flife="takewife">托媒娶妻</button>'}</div>`; })()}
     ${marriable.length ? `<div class="opost"><span class="muted">议亲：</span>${marriable.map(k => `<button class="link" data-match="${esc(k.name)}">给${esc(k.name)}（${esc(k.age)}岁）物色人家</button>`).join('')}</div>` : ''}
     ${M.length ? `<div class="list">${M.map((x, i) => `<div><b>${esc(x.family)}</b>（${esc(x.standing)}，家主${esc(x.head)}）的${esc(x.name)}${x.age != null ? esc(x.age) + '岁' : ''}——好处：${esc(x.gain)}；对方要：${esc(x.ask)} <button class="link" data-write="${esc(`为${x.for}议亲：托媒人往${x.family}说合，聘${x.head}家的${x.name}。`)}">托媒说合</button></div>`).join('')}</div>` : ''}
     <div class="h"><span class="seal">向</span>生活方向<span class="note">选一样，每过一个月相关的本事各长一些</span></div>
@@ -13828,6 +13829,52 @@ async function marryAsk(s, kind) { const p = s.protagonist, R = s.royal, H = arr
   s.household = H.concat([{ name: nm, relation: '夫', note: one(d.family, 40), fic: true }]); const old = p.role; p.role = kind === 'royal' ? `${old.replace(/（[^）]*）$/, '')}（下嫁${nm}）` : `${nm.slice(0, 1)}家媳妇`;
   const sh = shedIdentity(s, `${nm.slice(0, 1)}家`, { land: 'keep', biz: 'keep', office: true, forces: true }); if (s.land && s.land.mu > 0) s.land.dowry = nm;   // 田产随嫁作妆奁
   if (R) R.married = nm; return lifeNote(s, '婚事', `${kind === 'royal' ? '下嫁' : '嫁给'}${nm}（${one(d.family, 40)}）${dow ? '，陪嫁' + fmtN(dow, u) : ''}${sh.length ? '；' + sh.join('，') : ''}。${one(d.why, 40)}`); }
+/** 男主角托媒：妻、妾只记进家里，不改身份、不交家业、不另开人物账 */
+async function marryTake(s, conc) {
+  const p = s.protagonist || {}, H = arr(s.household);
+  const wifeRel = r => /^(妻|正室|夫人|元配|继室|嫡福晋|福晋|王妃|皇后|正宫)/.test(String(r || ''));
+  if (isFem(s)) { ORGMSG = '女子的亲事在终身大事里办'; return null; }
+  if (s.vow) { ORGMSG = '已经出家了'; return null; }
+  const age = num(p.age);
+  if (age != null && age < 16) { ORGMSG = '年纪还小，议不了亲'; return null; }
+  const hasWife = H.some(m => m && !m.dead && wifeRel(m.relation));
+  if (!conc && hasWife) { ORGMSG = '已经有正妻了'; return null; }
+  if (conc && !hasWife) { ORGMSG = '还没有正妻，先娶妻'; return null; }
+  const ym = Math.floor(ymOf(s.clock));
+  s.marryYM = s.marryYM || {};
+  const slot = conc ? 'conc' : 'wife';
+  if (s.marryYM[slot] === ym) { ORGMSG = '这个月已经办过亲事了'; return null; }
+  if (conc) {
+    const role = String(p.role || ''), E0 = econOf(s), cash = N0(s.money && s.money.cash) || 0;
+    const elite = isRuler(s) || isLandlord(s) || /官|绅|商|王|侯|将|员外|东家|地主/.test(role) || (N0(s.renown) || 0) >= 30 || cash > ((E0 && E0.wage) || 1) * 200;
+    if (!elite) { ORGMSG = '这个身份纳妾不合礼'; return null; }
+  }
+  let d = null;
+  try {
+    const { text } = await callClaude(`一局历史游戏。现在是${timeText(s.clock)}，在${geoCenter(s)}。主角${p.name}（男，${p.age ?? ''}岁，${p.role}）。${conc ? '已经有正妻，照这个年代的礼，纳一个门第低于正妻的妾' : '照他的门第、家境，托媒说一门门当户对的正妻'}。对方是虚构的女子，有姓有名，不用史书真人；家世合这个年代这个地方。
+只输出一个 JSON 对象：{"name":"","age":null,"family":"对方家世，一句","why":"媒人怎么说，一句"}`, null, { maxTokens: 400, temperature: 0.7, kind: '推演', detached: true, thinking: false });
+    d = parseJSON(text);
+  } catch (e) { if (e && e.code === 'cancelled') throw e; d = null; }
+  const used = new Set(H.map(m => m && m.name).concat(Object.keys(s.people || {})).filter(Boolean));
+  let nm = d && d.name ? String(d.name).replace(/\s/g, '').slice(0, 6) : '';
+  const famous = nm && ((typeof figByName === 'function' && figByName(nm, s.clock && s.clock.y)) || (typeof realAll === 'function' && realAll(s).has(nm)));
+  if (!nm || nm.length < 2 || /某/.test(nm) || famous) {
+    const sur = SURNAMES[Math.floor(seeded((s.turn || 0) * 13 + ym * 7 + (conc ? 11 : 3)) * SURNAMES.length)] || '周';
+    nm = pickName(s, sur, GIVEN_F.filter(g => g && g !== '氏'), used);
+  }
+  if (H.some(m => m && m.name === nm)) { ORGMSG = '这门亲说岔了，再托一回'; return null; }
+  const E = econOf(s), u = (s.money || {}).unit || '';
+  const bride = E && E.wage ? Math.round(E.wage * (conc ? 40 : 80) * 100) / 100 : 0;
+  if (bride && (N0(s.money && s.money.cash) || 0) < bride) { ORGMSG = `聘礼不够，要${fmtN(bride, u)}`; return null; }
+  if (bride) cashAdd(s, -bride);
+  const aiAge = d && num(d.age);
+  const herAge = aiAge != null && aiAge >= 14 && aiAge <= 40 ? Math.round(aiAge) : (age != null ? Math.max(16, age - (conc ? 8 : 2)) : null);
+  const family = d && d.family && !/某/.test(String(d.family)) ? one(d.family, 40) : `${nm.slice(0, 1)}氏人家，门第平常`;
+  const why = d && d.why ? one(d.why, 40) : '媒人说合定了';
+  s.household = arr(s.household).concat([{ name: nm, relation: conc ? '妾' : '妻', age: herAge, note: family, favor: conc ? 15 : 30, fic: true }]);
+  s.marryYM[slot] = ym;
+  return lifeNote(s, '婚事', `${conc ? '纳' : '娶'}${nm}为${conc ? '妾' : '妻'}（${family}）${bride ? '，聘礼' + fmtN(bride, u) : ''}。${why}`);
+}
 function heqinAct(s) { const R = royalOf(s); if (!R || R.kind !== '主') return null; if (R.married || s.heqin) { ORGMSG = '已经出降了'; return null; } const mine = String((s.place || {}).polity || ''); let P = arr(s.powers).filter(x => x && x.name && x.name !== mine);
   try { P = P.concat(arr(realmsAt(s.clock.y, s.clock.m) && realmsAt(s.clock.y, s.clock.m).list).filter(r => r.name && r.name !== mine && !isAdminSub(r) && !P.some(x => x.name === r.name)).map(r => ({ name: r.name }))); } catch (_) { /* 无 */ } const here = (() => { try { return geoNear(geoCenter(s), s.clock.y); } catch (_) { return null; } })(), RL = (() => { try { return realmsAt(s.clock.y, s.clock.m); } catch (_) { return null; } })();
   const dist = x => { const r = RL && RL.list.find(r => r.name === x.name), g = r && r.lon != null ? r : null; return here && g ? hav(here, g) : 1000; }, att = x => num(((s.diplo || {})[x.name] || {}).att) || 0;
@@ -20005,8 +20052,8 @@ document.addEventListener('click', async e => {
     else if (t.dataset.brib) bribeAct(S, t.dataset.brib === 'yes'); else if (t.dataset.imp) impeachAct(S, t.dataset.imp); else facInviteAct(S, t.dataset.facinv === 'yes');
     try { await store.save(S); } catch (_) {} render(); return; }
   if (S && !BUSY && (t.dataset.flife || t.dataset.tfr) && !PARLEY_P) {   // 终身大事、外放内调（R-153、R-157、R-149 尾项）
-    const k = t.dataset.flife, AS = k === 'marry' || k === 'royalmarry'; if (AS) { PARLEY_P = 1; ORGMSG = '托媒人说亲……'; render(); }
-    try { if (t.dataset.tfr) transferAct(S, t.dataset.tfr); else if (k === 'marry') await marryAsk(S, ''); else if (k === 'royalmarry') await marryAsk(S, 'royal'); else if (k === 'heqin') heqinAct(S); else if (k === 'palace') palaceEnter(S); else if (k === 'dao' || k === 'fo') vowAct(S, k); }
+    const k = t.dataset.flife, AS = k === 'marry' || k === 'royalmarry' || k === 'takewife' || k === 'takeconc'; if (AS) { PARLEY_P = 1; ORGMSG = '托媒人说亲……'; render(); }
+    try { if (t.dataset.tfr) transferAct(S, t.dataset.tfr); else if (k === 'marry') await marryAsk(S, ''); else if (k === 'royalmarry') await marryAsk(S, 'royal'); else if (k === 'takewife' || k === 'takeconc') await marryTake(S, k === 'takeconc'); else if (k === 'heqin') heqinAct(S); else if (k === 'palace') palaceEnter(S); else if (k === 'dao' || k === 'fo') vowAct(S, k); }
     catch (er) { if (!(er && er.code === 'cancelled')) ORGMSG = '没办成（' + errText(er) + '），再试一次'; } finally { if (AS) PARLEY_P = null; }
     try { await store.save(S); } catch (_) {} render(); return; }
   if (S && !BUSY && t.dataset.royal) { royalAct(S, t.dataset.royal); try { await store.save(S); } catch (_) {} render(); return; }   // 皇子、王爷、贵族（R-157）
