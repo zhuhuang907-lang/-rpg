@@ -1354,7 +1354,13 @@ function repairJSON(t) {
   if (lastCut < 0) return null;
   try { return JSON.parse(t.slice(0, lastCut).replace(/,\s*$/, '') + '}'); } catch (_) { return null; }
 }
-/** 流式时先把 reply 读出来显示 */
+/** 记账必须是一整段能读完的 JSON。写到一半被截断的，不许补括号当成记全了 */
+function ledgerObj(text) {
+  const t = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (!(a >= 0 && b > a)) return null;
+  try { const o = JSON.parse(t.slice(a, b + 1).replace(/,\s*([}\]])/g, '$1')); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch (_) { return null; }
+}
 function partial(text) {
   const m = /"(?:reply|scene)"\s*:\s*"/.exec(text || ''); if (!m) return '';
   let out = '';
@@ -7603,7 +7609,8 @@ function applyActs(s, d) {
   const idOf = id => { const t = arr(s.actsNow).find(a => a.tmp === id); return t ? t.realId : id; };
   for (const r of arr(d && d.actResults).slice(0, 12)) {
     if (!r || !r.id) continue; const x = arr(s.acts).find(z => z.id === idOf(one(r.id, 8))); if (!x) continue;
-    let st = /办成|成了|完成/.test(r.state || '') && !/部分/.test(r.state || '') ? '办成' : /部分/.test(r.state || '') ? '部分办成' : /驳/.test(r.state || '') ? '驳回' : /受阻|失败|没成|办砸/.test(r.state || '') ? '受阻' : /搁/.test(r.state || '') ? '搁下' : '拖着';
+    const rawSt = String(r.state || ''), negSt = /(不|没|未|非)(算)?(办成|完成|成了)|办不成|不成功/.test(rawSt);
+    let st = !negSt && /办成|成了|完成/.test(rawSt) && !/部分/.test(rawSt) ? '办成' : /部分/.test(rawSt) ? '部分办成' : /驳/.test(rawSt) ? '驳回' : /受阻|失败|没成|办砸/.test(rawSt) || negSt ? '受阻' : /搁/.test(rawSt) ? '搁下' : '拖着';
     // 裁定在写之前定的成败压过正文（任务十六第四步）：这一回新开的单子，裁定说办不到、越权的，记账报「办成」也只记受阻
     { const an = arr(s.actsNow).find(z => z.realId === x.id); if (an && /办成/.test(st)) { const rs = arr(CUR_RULING && CUR_RULING.steps).find(t => t && simText(t.what || '', x.what) >= 0.3); if (an.over === 'ok' && /越权/.test(String(an.ok || '')) && !(rs && /办不到|办不成/.test(String(rs.ok || '')))) { overPress(s, an); } else if (rs && /办不到|办不成/.test(String(rs.ok || '')) || /越权/.test(String(an.ok || ''))) { st = '受阻'; r.why = one((rs && rs.why) || '越了权限，办不下去', 60); r.changed = '没改'; s.unbooked = arr(s.unbooked).concat([{ turn: s.turn, text: `正文写「${one(x.what, 20)}」办成了，可照你的身份和手里的东西这一步办不到，账上记受阻` }]).slice(-30); } } }
     const last = arr(x.log).slice(-1)[0], again = last && last.turn < s.turn && last.state === st && x.state === st;   // 考卷一（2026-11-22）：记账每回照抄同一条「拖着」，回执连八回一个样——状态没变的不再进回执、不再记一笔
@@ -8673,7 +8680,14 @@ function inYearTitle(realm, t, y) {
 }
 function regRuler(s, r) {
   if (!r || !r.name || !s || !s.clock) return '';
-  { const t = realmRuler(r.name, s.clock.y + ((num(s.clock.m) || 1) - 1) / 12); if (t) return t; if (r.builtin && s.clock.y >= 907 && s.clock.y <= 979) return ''; }
+  const deadTag = label => {
+    const bare = String(label || '').replace(/（.*$/, '').replace(/，又名.*$/, '').trim();
+    const me = String((s.protagonist || {}).name || '').replace(/[（(].*$/, '');
+    if (!bare || bare === me) return label;
+    try { if (deadNow(s, bare) || ((s.people || {})[bare] || {}).dead) return bare + '（已故）'; } catch (_) {}
+    return label;
+  };
+  { const t = realmRuler(r.name, s.clock.y + ((num(s.clock.m) || 1) - 1) / 12); if (t) return deadTag(t); if (r.builtin && s.clock.y >= 907 && s.clock.y <= 979) return ''; }
   // 只认内置、核对过的史料包里的君主（2026-11-01 玩家拿开皇九年的图：高句丽写成高元、西突厥写成都蓝可汗——是 DeepSeek 临时整理的史料包给的，没核对就上了图）
   const HB = new Set(HIST.flatMap(h => arr(h.rulers).map(x => x.polity + '|' + x.name)).concat(HOUSES.flatMap(h => arr(h.rulers).map(x => h.polity + '|' + x.name))));   // 世系里的君主也认（2026-11-22）
   let L = []; try { L = rulersAt(s.clock.y, s).filter(x => HB.has(x.polity + '|' + x.name)); } catch (_) { return ''; }
@@ -8681,13 +8695,14 @@ function regRuler(s, r) {
   let m = L.filter(x => polNames(x.polity).some(p => k.includes(p)));
   if (!m.length) { const c = L.filter(x => polNames(x.polity).some(p => k.some(q => (p.endsWith(q) || q.endsWith(p)) && Math.min(p.length, q.length) >= 1))); if (c.length === 1) m = c; }
   if (m.length !== 1) return '';
-  const nm = String(m[0].name).replace(/（([^（）]+)）$/, '，又名$1');   // 名字里本来带括号的（朱友贞（朱瑱））不再套两层
+  const nm = String(m[0].name).replace(/（([^（）]+)）$/, '，又名$1');
   const iy = m[0].title ? inYearTitle(r.name, m[0].title, s.clock.y + ((num(s.clock.m) || 1) - 1) / 12) : '';
-  return iy && iy !== nm && !(iy.length <= 2 && String(nm).endsWith(iy)) ? `${nm}（${iy}）` : nm;
+  const shown = iy && iy !== nm && !(iy.length <= 2 && String(nm).endsWith(iy)) ? `${nm}（${iy}）` : nm;
+  return deadTag(shown);
 }
 function regimeBlock(s) {
   const A = s.admin, BR = realmsAt(s.clock.y, s.clock.m), R = BR ? { y: s.clock.y, split: true, list: BR.list.filter(r => !isAdminSub(r)) } : s.regimes; if (!R || Math.abs(R.y - s.clock.y) > (R.split ? 1 : 15)) return '';   // 分立年代的政权照内置史料（和地图一致）
-  const L = [`【${R.y}年天下的政权与政区（开局联网查定；写到外地、外国的人和事，归属、地名照这里）】` + R.list.map(r => { const k = regRuler(s, r); return `${realmShort(r.name, R.y)}${k ? '（' + k + '在位）' : ''}${r.capital ? '都' + r.capital : ''}${r.basis === '推算' ? '（推算）' : ''}`; }).join('；')];
+  const L = [`【${R.y}年天下的政权与政区（开局联网查定；写到外地、外国的人和事，归属、地名照这里）】` + R.list.map(r => { const k = regRuler(s, r); return `${realmShort(r.name, R.y)}${k ? '（' + k + (/已故/.test(k) ? '' : '在位') + '）' : ''}${r.capital ? '都' + r.capital : ''}${r.basis === '推算' ? '（推算）' : ''}`; }).join('；')];
   const mine = A && provOfPlace(s, geoCenter(s));
   if (mine) { const u = A.units.filter(x => x.lv === 2 && x.p === mine); L.push(`本地所属一级政区：${mine}，下辖${u.map(x => x.n).join('、')}`); }
   if (s.roster && s.roster.y === s.clock.y) L.push('这一年朝中、各地要人（写到他们时名字、官职照这里）：' + cut(s.roster.groups.map(g => g.name + '：' + g.people.map(x => x.name + '（' + x.post + '）').join('、')).join('；'), 900));
@@ -14877,7 +14892,8 @@ function factionPanel(s) {
   const own = mapOwners(s), cnt = {}; for (const v of own.values()) cnt[v.who] = (cnt[v.who] || 0) + 1;
   const myTroops = arr(s.forces).filter(f => myForce(s, f)).reduce((a, f) => a + (N0(f.troops) || 0), 0);
   const rows = [];
-  if (arr(s.territory).length || myTroops) rows.push(`<div class="frow"><i class="sw" style="background:#a63a2a"></i><b>你</b>（${esc(s.protagonist.name)}）<span class="muted">据地${cnt['你'] || 0}处${myTroops ? ' · 兵' + fmtN(myTroops) : ''}</span></div>`);
+  const landN = arr(s.territory).length, mapN = cnt['你'] || 0;
+  if (landN || myTroops) rows.push(`<div class="frow"><i class="sw" style="background:#a63a2a"></i><b>你</b>（${esc(s.protagonist.name)}）<span class="muted">据地${Math.max(landN, mapN)}处${myTroops ? ' · 兵' + fmtN(myTroops) : ''}</span></div>`);
   arr(s.powers).forEach((p, i) => rows.push(`<div class="frow">${swatch(powerCol(s, p, i))}<b>${esc(p.name)}</b>${p.leader ? '（' + esc(p.leader) + '）' : ''}<span class="muted">据地${cnt[p.name] || 0}处${p.troops ? ' · 兵' + esc(p.troops) : ''}${p.stance ? ' · 对你' + esc(p.stance) : ''}</span></div>`));
   const R = (realmsAt(s.clock.y, s.clock.m) || {}).list || (s.admin && arr(s.admin.regimes)); if (R && R.length > 1) R.filter(r => !isAdminSub(r)).forEach(r => rows.push(`<div class="frow"><i class="sw" style="background:${r.col}"></i><b>${esc(r.name)}</b>${regRuler(s, r) ? ' · ' + esc(regRuler(s, r)) : ''}<span class="muted">${r.capital ? '都' + esc(r.capital) : ''}</span></div>`));
   return rows.length ? `<div class="h" style="font-size:14px">势力</div><div class="facs">${rows.join('')}</div>` : '';
@@ -18251,6 +18267,9 @@ function applyReply(s, d, said) {
     if (months) for (const b2 of arr(s.business).filter(x => !x.prog)) { const net = (N0(b2.revenue) || 0) - (N0(b2.cost) || 0); if (net) ledger.push({ item: `生意：${b2.name}（${months} 个月，进 ${fmtN(N0(b2.revenue) || 0)} 出 ${fmtN(N0(b2.cost) || 0)}）`, amount: months * net, note: '' }); }
     if (months && s.jail && N0(s.jail.cost)) ledger.push({ item: `在押打点饭食（${months} 个月）`, amount: -months * N0(s.jail.cost), note: s.jail.where });
     if (months) for (const p of arr(s.policies)) if (N0(p.perMonth)) ledger.push({ item: `政令：${p.name}（${months} 个月）`, amount: months * N0(p.perMonth), note: one(p.onYou, 30) });
+    if (mo.cash == null && N0(d.setCash) != null) mo.cash = N0(d.setCash);
+    if (mo.cash != null && N0(mo.pending)) { ledger.unshift({ item: '先前挂着的进出', amount: N0(mo.pending), note: '' }); mo.pending = 0; }
+    if (mo.cash == null && ledger.length) { mo.pending = Math.round(((N0(mo.pending) || 0) + ledger.reduce((a, x) => a + x.amount, 0)) * 100) / 100; noteErr('现钱还没定数', '这笔进出先挂着，定了现钱再入账'); }
     if (mo.cash != null) {
       const before = mo.cash; mo.cash = Math.round((mo.cash + ledger.reduce((a, x) => a + x.amount, 0)) * 100) / 100;
       if (ledger.length) acc.unshift({ k: '现钱', from: fmtN(before, u), to: fmtN(mo.cash, u), why: '' });
@@ -19573,7 +19592,12 @@ async function send(said, span, note, resume) {
       let d0 = null;
       if (acct && acctLiteOk(S, said, span, ruling) && ledgerLiteOk(S, said, txt, ruling)) { d0 = parseAcct(S, acct); if (d0) { S.selfBooked = (num(S.selfBooked) || 0) + 1; return d0; } noteErr('自记账没成', '格式不全，改请模型记账', { said: cut(said, 60) }); }
       for (let k = 0; k < 3 && !d0; k++) {
-        try { const { text: lt } = await callClaude(ledgerInput(S, said, txt, hid, span, ruling) + (k ? '\n\n（上一次的回答不是合法的 JSON 或被截断了。这次只输出那一个 JSON 对象，括号配对，没变的字段不要给，写短些。）' : ''), null, { maxTokens: 8000, temperature: 0.3, kind: '记账' }); d0 = parseJSON(lt); } catch (e) { if (e && e.code === 'cancelled') throw e; }
+        try {
+          const r = await callClaude(ledgerInput(S, said, txt, hid, span, ruling) + (k ? '\n\n（上一次的回答不是合法的 JSON 或被截断了。这次只输出那一个 JSON 对象，括号配对，没变的字段不要给，写短些。）' : ''), null, { maxTokens: 8000, temperature: 0.3, kind: '记账' });
+          const whole = ledgerObj(r && r.text);
+          if (r && r.truncated && !whole) { if (k < 2) noteErr('记账被截断', '这一回的账没写完，再记一次'); continue; noteErr('记账没记上', '连着三回都没记全'); }
+          else d0 = whole || (!(r && r.truncated) ? parseJSON(r && r.text) : null);
+        } catch (e) { if (e && e.code === 'cancelled') throw e; }
       }
       if (d0 && !d0.identity && !(d0.extra || {}).identity) { const nid = await idFollow(S, said, txt); if (nid) d0.identity = nid; }   // R-257：账房漏报身份变化（选进宿卫、补了水手名，身份栏照旧是小卒）
       return d0;

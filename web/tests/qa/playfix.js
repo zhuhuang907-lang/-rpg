@@ -232,6 +232,67 @@ const path = require('path');
       if (s.clock.d !== 20 || s.clock.m !== 4) bad.push('短话不该把四十天吃进去');
       if (s.clock.h !== 12) bad.push('短话该过两个时辰，现在是' + s.clock.h);
     } catch (e) { bad.push('短话走钟出错：' + e.message); }
+    try {
+      const whole = ledgerObj('{"elapsedDays":0,"setCash":100}');
+      if (!whole || whole.setCash !== 100) bad.push('完整的账没读出来');
+      const cut = '{"elapsedDays":0,"ledger":[{"item":"买","amount":-30';
+      if (ledgerObj(cut) != null) bad.push('写到一半的账被当成记全了');
+      const patched = repairJSON(cut);
+      if (!patched || patched.elapsedDays !== 0) bad.push('截断的账以前补不出来，对照失效');
+    } catch (e) { bad.push('记账截断出错：' + e.message); }
+    try {
+      const s = newSave({ name: '马希范', gender: '男', age: 33, role: '楚王', gregorianYear: 932, month: 6, day: 1, place: '潭州', polity: '楚' });
+      s.turn = 3;
+      s.actsNow = [];
+      CUR_RULING = null;
+      const rows = ['不完成', '不算办成', '办不成', '办成', '没多久就办成了', '部分办成'].map((state, i) => {
+        const x = actNew(s, { type: '令', what: '修城门' + i, who: '自己' });
+        return { id: x.id, state, x };
+      });
+      applyActs(s, { actResults: rows.map(r => ({ id: r.id, state: r.state, why: '试' })) });
+      const got = rows.map(r => r.state + '=' + r.x.state).join('，');
+      if (rows[0].x.state !== '受阻' || rows[1].x.state !== '受阻' || rows[2].x.state !== '受阻') bad.push('没办成被记成办成了：' + got);
+      if (rows[3].x.state !== '办成' || rows[4].x.state !== '办成') bad.push('办成了的没记上：' + got);
+      if (rows[5].x.state !== '部分办成') bad.push('部分办成被记满了：' + got);
+    } catch (e) { bad.push('办成误判出错：' + e.message); }
+    try {
+      const s = newSave({ name: '周道显', gender: '男', age: 24, role: '绸缎商之子', gregorianYear: 1636, month: 4, day: 10, place: '长沙府', polity: '明' });
+      s.money.cash = null;
+      s.money.pending = 0;
+      CUR_RULING = null;
+      applyReply(s, { reply: '柜上先垫了三十两，家底还没点清。', elapsedDays: 0, elapsedHours: 1, ledger: [{ item: '垫货', amount: -30 }] }, '先垫一笔');
+      if (s.money.cash != null) bad.push('现钱还没定数就入账了：' + s.money.cash);
+      if (s.money.pending !== -30) bad.push('挂着的进出不对：' + s.money.pending);
+      applyReply(s, { reply: '点过柜上的银子，一共一百两。', elapsedDays: 0, elapsedHours: 1, setCash: 100 }, '点清家底');
+      if (s.money.cash !== 70) bad.push('定了现钱没把先前的进出算进去：' + s.money.cash);
+      if (s.money.pending) bad.push('挂账没清掉：' + s.money.pending);
+    } catch (e) { bad.push('现钱挂账出错：' + e.message); }
+    try {
+      const s = newSave({ name: '路人乙', gender: '男', age: 30, role: '客商', gregorianYear: 932, month: 12, day: 1, place: '潭州', polity: '楚' });
+      const R = realmsAt(932, 12);
+      const chu = (R && R.list || []).find(x => x.name === '楚');
+      if (!chu) bad.push('十二月找不到楚');
+      else {
+        const rr0 = regRuler(s, chu) || '';
+        const bare = String(rr0).replace(/（.*$/, '').replace(/，又名.*$/, '');
+        if (!bare) bad.push('楚主没写出来');
+        else if (/已故/.test(rr0)) bad.push('还没记死就标了已故：' + rr0);
+        else {
+          s.people[bare] = { dead: true };
+          const rr1 = regRuler(s, chu) || '';
+          if (!/已故/.test(rr1)) bad.push('本局已死的君主还称在位：' + rr1);
+          if (rr1.indexOf(bare) !== 0) bad.push('死了就把名字抹掉了：' + rr1);
+          const me = newSave({ name: bare, gender: '男', age: 33, role: '楚王', gregorianYear: 932, month: 12, day: 1, place: '潭州', polity: '楚' });
+          me.people[bare] = { dead: true };
+          if (/已故/.test(regRuler(me, chu) || '')) bad.push('玩家自己不该被标成已故');
+        }
+      }
+      const land = newSave({ name: '周道显', gender: '男', age: 24, role: '绸缎商之子', gregorianYear: 1636, month: 4, day: 10, place: '长沙府', polity: '明' });
+      land.territory = [];
+      for (let i = 0; i < 30; i++) land.territory.push({ place: '某处' + i });
+      const html = factionPanel(land);
+      if (!/据地30处/.test(html)) bad.push('地盘册上有三十处，面板没照着写：' + html.slice(0, 180));
+    } catch (e) { bad.push('已故与据地出错：' + e.message); }
     return bad;
   });
   if (errs.length) bad.push(...errs);
