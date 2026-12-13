@@ -1722,6 +1722,27 @@ function costNote(kind, r, fast) {
     const yuan = Math.round(((hit * P[0] + Math.max(0, inn - hit) * P[1] + out * P[2]) / 1e6) * k * 10000) / 10000;
     S.costLog = arr(S.costLog).concat([{ turn: S.turn || 0, cat: costCat(kind), m, in: inn, hit, out, yuan }]).slice(-600); } catch (_) { /* 记不上不影响游戏 */ }
 }
+/** 这一回已经花了多少（只加本回的账） */
+function turnYuan(s, turn) {
+  const t = turn == null ? ((s && s.turn) || 0) : turn;
+  let n = 0; for (const x of arr(s && s.costLog)) if (x && (x.turn || 0) === t) n += Number(x.yuan) || 0;
+  return Math.round(n * 10000) / 10000;
+}
+/** 开局之后：这一回过了平常的两毛五（定生死的一步四毛五）就不再加改稿、审读。开局查档过了一块三五就不再开新的后台活。 */
+function spendStopExtra(s, said) {
+  if (!s || s.settledAt == null || (s.turn || 0) < 1) return false;
+  const w = said == null ? String(typeof CUR_SAID !== 'undefined' ? CUR_SAID : '') : String(said);
+  let decisive = false;
+  try { decisive = DECISIVE_RE.test(w) || arr(s.campaigns).some(c => /交战|围城/.test(String(c && c.state || ''))); } catch (_) {}
+  return turnYuan(s) >= (decisive ? 0.45 : 0.25);
+}
+function spendStopBg(s) {
+  if (!s || turnYuan(s, 0) < 1.35) return false;
+  if ((s.turn || 0) < 1) return true;
+  try { if (typeof PREP !== 'undefined' && PREP) return true; } catch (_) {}
+  return false;
+}
+let SPEND_NOTE = { turn: -1, bg: 0 };
 function costHtml(s) {
   const L = arr(s && s.costLog); if (!L.length) return '<p class="muted" style="font-size:13px">还没有记账（开一局玩一两回就有）。</p>';
   const turns = [...new Set(L.map(x => x.turn))].sort((a, b) => a - b), last = turns[turns.length - 1], recent = turns.filter(t => t > 0).slice(-10);
@@ -1749,6 +1770,14 @@ async function callClaude(input, onReply, extra, tier) {
   if (MODE === 'claude') Object.assign(opts, { model: 'claude-sonnet-5-5', effort: 'medium' });
   const plain = extra && extra.json === false;
   const kind = (extra && extra.kind) || (plain ? '写戏' : '记账');
+  if (typeof S !== 'undefined' && S && /^(改稿|审读|审校)$/.test(kind) && spendStopExtra(S)) {
+    if (SPEND_NOTE.turn !== (S.turn || 0)) { SPEND_NOTE.turn = S.turn || 0; noteErr('这一回花费到顶', '改稿和审读先停下，正文照已经写好的用'); }
+    return { text: '', truncated: false, skipped: 'spend' };
+  }
+  if (det && typeof S !== 'undefined' && S && spendStopBg(S)) {
+    if (SPEND_NOTE.bg !== 1) { SPEND_NOTE.bg = 1; noteErr('开局花费到顶', '剩下的查档先停下，先玩着'); }
+    throw { code: 'spend_cap', message: '开局花费到顶' };
+  }
   if (typeof input === 'string' && input.length > CTX_MAX.ds) input = fitCtx(input, CTX_MAX.ds);   /* 材料超了窗口先删中间，不让整回出错（R-189） */
   // DeepSeek：深度思考给写正文，也给「推演玩家这一步」——别人怎么回应、要多久花多少、合不合常理和制度，全靠这一步想清楚；
   // 不想就容易出不合常理的结果。思考出岔子（太慢、服务端不认）下面会自动关掉思考重来
@@ -9213,9 +9242,11 @@ const REALM_TXT = `更始|23|24|1.6|108.94,34.27 112.45,34.62 112.53,33.0 109.5,
 宋|420.5|468||117.19,34.27 118.48,36.69 117.0,36.65 116.3,35.4 115.77,33.88
 南齐|479.3|501|B|118.78,32.05 119.44,32.21 120.62,31.31 120.58,30.0 115.9,28.67 114.31,30.57 112.19,30.35 112.98,28.2 113.26,23.13 112.15,32.03 117.28,31.86 114.97,27.1 111.6,26.2 110.29,25.28 119.3,26.08 120.65,28.02 116.78,32.58 104.07,30.66 105.09,31.1 106.55,29.56 107.03,33.07 119.44,32.39 105.77,19.8 105.9,18.6
 梁|502|556|B|118.78,32.05 119.44,32.21 120.62,31.31 120.58,30.0 115.9,28.67 114.31,30.57 112.98,28.2 113.26,23.13 114.97,27.1 111.6,26.2 110.29,25.28 119.3,26.08 120.65,28.02 106.55,29.56 105.77,19.8 105.9,18.6
+侯景|549|552.4|0.12|118.78,32.05 119.44,32.21 120.62,31.31 120.58,30.0
 梁|502|552|B|104.07,30.66 105.09,31.1
 梁|502|548|B|112.15,32.03 117.28,31.86 116.78,32.58 119.44,32.39
-梁|502|553|B|112.19,30.35
+梁|502|554.9|B|112.19,30.35
+西魏|554.9|554.999|1.2|112.19,30.35
 东魏|534|549||114.4,36.3 112.45,34.62 112.55,37.87 116.4,39.9 114.97,38.52 118.48,36.69 117.19,34.27 115.3,36.34 113.82,34.03 114.35,34.79 111.52,36.08 114.49,37.07 114.56,38.14 117.02,38.21 120.45,41.57
 北齐|550|577||114.4,36.3 112.45,34.62 112.55,37.87 116.4,39.9 114.97,38.52 118.48,36.69 117.19,34.27 115.3,36.34 113.82,34.03 114.35,34.79 111.52,36.08 114.49,37.07 114.56,38.14 117.02,38.21 120.45,41.57
 北齐|550|572||116.78,32.58 117.28,31.86 119.44,32.39 118.3,32.32
@@ -16492,13 +16523,15 @@ function bannedTopics(s, said) {
  *  有了调度结果，pickHook 就不再另请模型编剧（省一回调用，也不再出凭空凑的同质化钩子）。 */
 function plotDir(s) {
   const P = s.plot = s.plot || { seen: [] }, ym = Math.floor(ymOf(s.clock)), d = s.clock.d || 15, L = [];
-  try {   /* ① 本月到点、又与此地此政权相干的史事（近处的写本地看得见的痕迹；天下的当远处消息露一面） */
+  try {   /* ① 本月窗口里、与此地此政权相干的史事：近处一件，远处同政权或改元大赦这类一件。日子没写死的，只要已经落在这个月里，也露。 */
     const pl = String(s.place.full || ''), st2 = pl.slice(0, 2), pol = String(s.place.polity || '');
-    const due = histEvents(s, ym - 1, ym).map(e => ({ ...histView(s, e), where: e.where || '' }))
-      .filter(e => e.status !== '取消' && Math.abs(evYM(e) - ym) < 0.6 && (e.m || e.d))
-      .filter(e => { const w = e.where + e.text; return (st2 && w.includes(st2)) || (pol && pol.length >= 2 && /帝|即位|改元|称帝|驾崩|弑|迁都|大赦/.test(w)); }).slice(0, 1);
-    for (const e of due) { const dd = e.d || 1, near = st2 && (e.where + e.text).includes(st2);
-      L.push(`${near ? '史事' : '天下大事'}到点（${e.d ? e.d + '日' : '本月'}${d >= dd ? '，已经发生' : '，还有' + (dd - d) + '天'}）：${cut(e.text, 70)}。${near ? '这一回此地的样子照它写：告示、征发、物价人心、城门驻军、过路的官差流民，至少两样看得见的痕迹写进场面；日子没到的只写风声与准备，不许写成本已发生。' : '这一回当远处传来的消息露一面（告示、邸报、行人议论，一两句带出，各人怎么议论照各自身份）；此地不在此事里，就不写成本地遭殃。'}`); }
+    const hitNear = e => !!(st2 && ((e.where || '') + (e.text || '')).includes(st2));
+    const hitFar = e => { const w = (e.where || '') + (e.text || ''); return !!((pol && pol.length >= 2 && w.includes(pol)) || /帝|即位|改元|称帝|驾崩|弑|迁都|大赦/.test(w)); };
+    const raw = histEvents(s, ym - 1, ym).map(e => ({ ...histView(s, e), where: e.where || '' }))
+      .filter(e => e.status !== '取消' && Math.abs(evYM(e) - ym) < 1.05);
+    const local = raw.filter(hitNear), far = raw.filter(e => !hitNear(e) && hitFar(e));
+    for (const e of [local[0], far[0]].filter(Boolean)) { const dd = e.d || 1, near = hitNear(e);
+      L.push(`${near ? '史事' : '天下大事'}到点（${e.d ? e.d + '日' : '本月'}${e.d ? (d >= dd ? '，已经发生' : '，还有' + (dd - d) + '天') : ''}）：${cut(e.text, 70)}。${near ? '这一回此地的样子照它写：告示、征发、物价人心、城门驻军、过路的官差流民，至少两样看得见的痕迹写进场面；日子没到的只写风声与准备，不许写成本已发生。' : '这一回当远处传来的消息露一面（告示、邸报、行人议论，一两句带出，各人怎么议论照各自身份）；此地不在此事里，就不写成本地遭殃。'}`); }
   } catch (_) { /* 无 */ }
   if (!L.length) {   /* ② 刚传到、与主线不是同一件的消息：指明这一回它怎么露面 */
     const F = arr(s.newsFresh).filter(x => x && x.text && !(s.mainNow && simText(x.text, s.mainNow.text) >= 0.4));
@@ -17168,8 +17201,8 @@ function openingStoryInput(sentence, sys, custom, mat) {
 先替玩家把这个人落到真实历史里：没说年代就挑这个身份史料最清楚的年份；没说地点就挑当时真实存在、与身份相称的平常地方，不必是大事的发生地。真实人物的籍贯、出生地、此时所在一律照史书，不为凑历史主线改动。真实人物用他本人此时的真实身份、年龄、家人；虚构人物起一个合乎时代、不与史载真人同名的名字，家人也虚构。
 然后写开场，分两段来：
 一、先交代（一段，五到八句，平实的叙述，像历史小说的开篇，不是履历表）：何年何月何日（年号纪年与农历月日）；此刻的天下——谁在位、谁当权、眼下正在发生的大事（只写此刻已经发生、当时人知道的；不预告将来）（照上面的史料，写真名真事，让人一读就知道自己站在历史的哪个关口）；本地此时的光景；你是谁（姓名、年纪、出身、身份）、家里有谁、靠什么立身。
-二、再进场面：一个具体的时辰、一处具体的地方，身边的人在说话做事。烈度照【这一回的烈度】——平常年景就从平常日子里的一件正经事写起（公事、营生、学业、家事、此时的政局风气与制度落在这个人身上的样子），天下大事只是远远传来的消息、政令、物价；只有史料里此时此地真在战乱中，才写兵戈。不要拿家产清点、雇工民夫、算账讨债开场，也不要凭空塞进乱兵、盗匪、命案、急报这类祸事。
-停在主角平常日子里的一个场面上，让人看得出此刻的大势落在这个人身上是什么样子（物价、风声、人心、他自己的处境）。开场不加戏：出场的只有他身边本来就有的人（家人、邻里、同僚、东家、仆役），史书真人的事只写史料里有的，记载之间的空白照常理平平常常地补，不添史料没有的冲突、奇遇、名人往来，不给他一个比记载更显赫或更贴近大事的身份。开场不安排人来给主角派差事、托他办事、报急事，也不替他定下要去做什么——头一步做什么，由玩家自己决定。`;
+二、再进场面：一个具体的时辰、一处具体的地方，身边本来就有的人正在做一件手头的事，话说到一半，正等主角接一句。烈度照【这一回的烈度】——平常年景就从平常日子里的一件正经事写起（公事、营生、学业、家事、此时的政局风气与制度落在这个人身上的样子），天下大事只是远远传来的消息、政令、物价；只有史料里此时此地真在战乱中，才写兵戈。不要拿家产清点、雇工民夫、算账讨债开场，也不要凭空塞进乱兵、盗匪、命案、急报这类祸事。
+这一段必须停在能接话的地方：写出此刻是哪个时辰、人在哪一间屋或哪条街、谁在场、他手里正在做什么、刚说了哪一句，就停住，等玩家答。开场不加戏：出场的只有他身边本来就有的人（家人、邻里、同僚、东家、仆役）。开场不安排人来给主角派差事、托他办事、报急事，不请名人上门，不制造冲突和奇遇，也不替他定下这一步要去做什么——头一步做什么，由玩家自己决定。史书真人的事只写史料里有的，记载之间的空白照常理补，不给他一个比记载更显赫或更贴近大事的身份。`;
 }
 function openingLedgerInput(sentence, story, hidden, custom, setting) {
   return ledgerRules() + `
@@ -19472,7 +19505,7 @@ async function afterTurnPool(s0) {
   /* 轮流来（R-269，2026-11-21 真玩查出：每回只做一件、又总从单子头上挑，排在后面的「国计民生」「本地价钱」「你的兵马」八十多回一次没轮上，界面一直挂着「正在推」）：
    *  该做的里头，先挑从没做过的，再挑隔得最久的；花费不变（每回还是一件） */
   const LAST = (BG_LAST[s0.id] = BG_LAST[s0.id] || {}), SEEN = new Set(['fisc', 'econ', 'cmd', 'realmfix', 'gov', 'estate', 'skills']), age = j => LAST[j.id] == null ? (SEEN.has(j.id) ? -2e9 : -1e9) : LAST[j.id];   /* 界面上挂着「正在推」的几样先做 */
-  const pick = () => { const L = bgJobs(s0, BG_CTX.d, BG_CTX.g); const C = L.filter(j => !tried.has(j.id) && !BG_RUN.has(j.id) && due(j) && !blocked(j, L) && okEcon(j)); const j = tight ? C.slice().sort((a, b) => age(a) - age(b))[0] : C[0]; if (!j) return null; if (tight && !j.ex && !j.free && !econQuota(s0, 'bg', 1)) return L.find(x => (x.ex || x.free) && !tried.has(x.id) && !BG_RUN.has(x.id) && due(x) && !blocked(x, L)) || null; if (j.id === 'world') s0.econWorldAt = s0.turn || 0; LAST[j.id] = Date.now(); return j; };
+  const pick = () => { if (spendStopBg(s0)) return null; const L = bgJobs(s0, BG_CTX.d, BG_CTX.g); const C = L.filter(j => !tried.has(j.id) && !BG_RUN.has(j.id) && due(j) && !blocked(j, L) && okEcon(j)); const j = tight ? C.slice().sort((a, b) => age(a) - age(b))[0] : C[0]; if (!j) return null; if (tight && !j.ex && !j.free && !econQuota(s0, 'bg', 1)) return L.find(x => (x.ex || x.free) && !tried.has(x.id) && !BG_RUN.has(x.id) && due(x) && !blocked(x, L)) || null; if (j.id === 'world') s0.econWorldAt = s0.turn || 0; LAST[j.id] = Date.now(); return j; };
 const worker = async () => {
     let lastSave = 0;
     for (;;) {

@@ -317,6 +317,58 @@ const path = require('path');
       applyReply(s, { reply: '裴婉病故，家里办丧。', elapsedDays: 0, elapsedHours: 2, household: [{ name: '裴婉', change: '病故' }] }, '料理后事');
       if (!s.household.find(x => x.name === '裴婉').dead) bad.push('病故没记上');
     } catch (e) { bad.push('家里人死活出错：' + e.message); }
+    try {
+      const own = (lon, lat, y, m) => { const R = realmsAt(y, m); const v = R && R.of(lon, lat); return v ? v.name : '没人'; };
+      if (own(112.19, 30.35, 554, 11) !== '梁') bad.push('承圣三年十一月江陵不归梁：' + own(112.19, 30.35, 554, 11));
+      if (own(112.19, 30.35, 554, 12) !== '西魏') bad.push('承圣三年十二月江陵不归西魏：' + own(112.19, 30.35, 554, 12));
+      if (own(112.19, 30.35, 555, 1) !== '后梁（西梁）') bad.push('承圣四年正月江陵不归后梁：' + own(112.19, 30.35, 555, 1));
+      if (own(112.19, 30.35, 560, 6) !== '后梁（西梁）') bad.push('天嘉元年江陵不归后梁：' + own(112.19, 30.35, 560, 6));
+      if (own(118.78, 32.05, 560, 6) !== '陈') bad.push('天嘉元年建康不归陈：' + own(118.78, 32.05, 560, 6));
+      if (own(118.78, 32.05, 550, 6) !== '侯景') bad.push('太清年间建康不归侯景：' + own(118.78, 32.05, 550, 6));
+      if (own(118.78, 32.05, 553, 1) === '侯景') bad.push('承圣二年建康还归侯景');
+      if (own(119.44, 32.39, 550, 6) === '侯景') bad.push('扬州被侯景盖住了');
+      if (own(104.07, 30.66, 560, 6) !== '北周') bad.push('天嘉元年成都不归北周：' + own(104.07, 30.66, 560, 6));
+    } catch (e) { bad.push('梁末地图出错：' + e.message); }
+    try {
+      const s = newSave({ name: '周文', gender: '男', age: 30, role: '江陵士人', gregorianYear: 12345, month: 6, day: 10, place: '江陵', polity: '梁' });
+      s.hsPacks = [{ id: 't69', range: [12345, 12345], events: [
+        { y: 12345, m: 6, text: '江陵城门昼闭，市井仍开', where: '江陵' },
+        { y: 12345, m: 6, text: '梁帝下诏大赦天下', where: '建康' },
+        { y: 12345, m: 6, text: '广州米价腾贵', where: '广州' },
+      ]}];
+      const r = plotDir(s);
+      if (!/史事到点/.test(r) || !/江陵城门/.test(r)) bad.push('本地的史事没露出来');
+      if (!/天下大事/.test(r) || !/大赦/.test(r)) bad.push('远处的大事没露出来');
+      if (/广州米价/.test(r)) bad.push('不相干的第三件也塞进来了');
+      if (plotDir(s)) bad.push('同一件史事又发了一遍');
+      const s2 = newSave({ name: '周文', gender: '男', age: 30, role: '江陵士人', gregorianYear: 12345, month: 12, day: 8, place: '江陵', polity: '梁' });
+      s2.hsPacks = [{ id: 't69b', range: [12345, 12345], events: [
+        { y: 12345, m: 0, text: '江陵这一年无月可考的筑堤', where: '江陵' },
+      ]}];
+      if (!/筑堤/.test(plotDir(s2))) bad.push('没有写日子的史事，落到这个月也不露');
+    } catch (e) { bad.push('史事露面出错：' + e.message); }
+    try {
+      const op = openingStoryInput('江陵的读书人', false, '', '');
+      if (!/具体的时辰/.test(op) || !/等玩家答/.test(op) || !/正在做一件手头的事/.test(op)) bad.push('开场没有停在能接话的地方');
+      if (!/开场不安排人来给主角派差事/.test(op)) bad.push('开场又给人派上差事了');
+    } catch (e) { bad.push('开场交代出错：' + e.message); }
+    try {
+      const s = newSave({ name: '周文', gender: '男', age: 30, role: '士人', gregorianYear: 932, month: 4, day: 2, place: '潭州', polity: '楚' });
+      s.turn = 3; s.settledAt = 0; s.costLog = [{ turn: 3, yuan: 0.26, cat: '写正文' }];
+      if (!spendStopExtra(s, '街上走走')) bad.push('平常这一回过了两毛五还在加钱');
+      s.costLog = [{ turn: 3, yuan: 0.2, cat: '写正文' }];
+      if (spendStopExtra(s, '街上走走')) bad.push('没到两毛五就停了');
+      s.costLog = [{ turn: 3, yuan: 0.3, cat: '写正文' }];
+      if (spendStopExtra(s, '出兵攻城')) bad.push('打仗这一步三毛不该停');
+      s.costLog = [{ turn: 3, yuan: 0.46, cat: '写正文' }];
+      if (!spendStopExtra(s, '出兵攻城')) bad.push('打仗过了四毛五还在加');
+      s.turn = 0; s.settledAt = null; s.costLog = [{ turn: 0, yuan: 1.4, cat: '后台' }];
+      if (!spendStopBg(s)) bad.push('开局过了一块三还在往下查');
+      s.costLog = [{ turn: 0, yuan: 0.8, cat: '后台' }];
+      if (spendStopBg(s)) bad.push('开局还没到顶就停了查档');
+      s.turn = 4; s.settledAt = 0; s.costLog = [{ turn: 0, yuan: 1.4, cat: '后台' }, { turn: 4, yuan: 0.1, cat: '写正文' }];
+      if (spendStopBg(s)) bad.push('开局查完了，后面的回合不该再被开局的账卡住');
+    } catch (e) { bad.push('花费封顶出错：' + e.message); }
     return bad;
   });
   if (errs.length) bad.push(...errs);
