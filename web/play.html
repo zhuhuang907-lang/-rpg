@@ -1768,7 +1768,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261212101052';
+const BUILD = '20261213005336';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -8803,7 +8803,7 @@ function mismatchCut(text, mm) {
 }
 /** 哪些毛病非整段重写不可：没接住玩家这一步、漏了吩咐的事、改了命令或原话、通篇不是第二人称、没有对话、和上一回一样、写长了。
  *  别的（审稿挑的某一句史实、情理、连贯，结尾收死，这时还没有的说法，官职含糊）只改那几处——不带两万多字的材料整包重发（真模型实测：十回里八回为这类小毛病整段重写，写戏的钱和等的时间翻倍，改出来的常常不如初稿） */
-const STRUCT_FAULT = /^(已故的人在正文里|没接住玩家这一步|玩家吩咐的|篡改了玩家的命令|改了主角的原话|替主角说了|通篇没用第二人称|没有一段直接对话|这一回和上一回的正文几乎一样|正文\d+字|史论|又写了|玩家没说要过日子|这一仗写成了|正文写主角得了官爵|身边的人一再请示|下人一再请主角示下)/;
+const STRUCT_FAULT = /^(已故的人在正文里|没接住玩家这一步|玩家吩咐的|篡改了玩家的命令|改了主角的原话|替主角说了|通篇没用第二人称|没有一段直接对话|这一回和上一回的正文几乎一样|这一回把上一回|正文\d+字|史论|又写了|玩家没说要过日子|这一仗写成了|正文写主角得了官爵|身边的人一再请示|下人一再请主角示下)/;
 const patchInput = (text, probs) => `下面是一回已经写好的正文，和编辑挑出的几处毛病。只改这几处：照每条「应当」后面说的改，没写「应当」的照毛病的意思改；说要删的删掉那一句，数目、称呼、说法不对的换成对的。别处一个字不动——场面、人物、先后、口气、篇幅、结尾都照旧，仍称主角为「你」，主角的话只用原来有的。不加任何说明、标题、括号按语，直接输出改好的整篇正文。
 
 【要改的地方】
@@ -17865,13 +17865,51 @@ function themeOf(t) {
   for (const [k, re] of THEME_KINDS) { const n = (x.match(re) || []).length; if (n > bn) { bn = n; best = k; } }
   return best;
 }
+/** 上一回已经出口的台词，这一回又说了一遍（同一夜里把那场对话从头再演） */
+function dlgQuotes(t) {
+  const out = [], re = /「([^」]{6,80})」/g; let m; const s = String(t || '');
+  while ((m = re.exec(s))) { const q = m[1].replace(/[\s，。；、：:！!？?]/g, ''); if (q.length >= 8) out.push(q); }
+  return out;
+}
+function replayQuotes(prev, text) {
+  const A = dlgQuotes(prev), B = dlgQuotes(text); if (!A.length || !B.length) return [];
+  const hit = [];
+  for (const a of A) {
+    const head = a.slice(0, 8);
+    if (B.some(b => { const bh = b.slice(0, 8); if (Math.min(a.length, b.length) < 8) return false; return b.includes(head) || a.includes(bh) || simText(a, b) >= 0.72; })) hit.push(a.slice(0, 14));
+  }
+  return [...new Set(hit)];
+}
+const wantRepeat = said => /再说一遍|再说一次|再讲一遍|重复刚才|把刚才的话再说/.test(String(said || ''));
+function stripReplay(prev, text, said) {
+  if (!prev || wantRepeat(said)) return text;
+  const hits = replayQuotes(prev, text); if (hits.length < 2) return text;
+  const src = String(text), cuts = [];
+  for (const m of src.matchAll(/「([^」]{6,80})」/g)) {
+    const q = m[1].replace(/[\s，。；、：:！!？?]/g, '');
+    if (q.length < 8 || !hits.some(h => q.includes(h.slice(0, 8)) || h.includes(q.slice(0, 8)) || simText(q, h) >= 0.72)) continue;
+    const i = m.index, pre = src.slice(Math.max(0, i - 20), i);
+    const tag = pre.match(/([^。！？\n]{0,12}(?:道|说|问|答|喝|骂|笑|叹)[：:]?\s*)$/);
+    const from = tag ? i - tag[1].length : i;
+    let end = i + m[0].length; if (src[end] === '。') end++;
+    cuts.push([from, end]);
+  }
+  if (cuts.length < 2) return text;
+  cuts.sort((a, b) => b[0] - a[0]);
+  let t = src; for (const [a, b] of cuts) t = t.slice(0, a) + t.slice(b);
+  t = t.replace(/[，、]{2,}/g, '，').replace(/\n{3,}/g, '\n\n').replace(/^\s*[，、]\s*/gm, '').trim();
+  return t.length >= 24 && t.length >= src.length * 0.35 ? t : text;
+}
 function draftFaults(s, said, text, span) {
   const out = [], asks = countIn(text, BORING[3][1]);
   { const D = deadOnStage(s, text); if (D.length) out.push(`已故的人在正文里说话办事：${D.join('、')}已经死了（照史书或本局），不许再出场；提到他只能是追忆、祭奠、遗命`); }
   { const mk = countIn(text, /[（(]\s*(?:删|去掉?|忽略?|仅|改为?|换成?|并入?|修正|此段|此处)[^）)]{0,24}[）)]/g); if (mk) out.push(`正文里混进了 ${mk} 处改稿标记（「（删…）」「（改为…）」这类）：正文只留戏，删改说明不许出现`); }
   { const lastGm = arr(s.chat).filter(c => c && c.role === 'gm' && c.text && String(c.text).trim()).slice(-1)[0];
     if (lastGm) { const k0 = String(lastGm.text).replace(/\s/g, ''), t0 = String(text || '').replace(/\s/g, '');
-      if (k0.length >= 20 && t0.length >= 20 && t0.startsWith(k0.slice(0, Math.min(k0.length, 60)))) out.push('这一回正文的开头与上一回一字不差：同一场面重写一遍不算推进——接着上一回收尾的那一刻往下写，换一件新的事或新的难处'); } }
+      if (k0.length >= 20 && t0.length >= 20 && t0.startsWith(k0.slice(0, Math.min(k0.length, 60)))) out.push('这一回正文的开头与上一回一字不差：同一场面重写一遍不算推进——接着上一回收尾的那一刻往下写，换一件新的事或新的难处');
+      if (!wantRepeat(said) && k0.length >= 80 && t0.length >= 80 && simText(k0.slice(0, 90), t0.slice(0, 90)) >= 0.7) out.push('这一回把上一回的场面又从头写了一遍：接着上一回收尾的那一刻往下写，不要从头再演');
+      const rq = wantRepeat(said) ? [] : replayQuotes(lastGm.text, text);
+      if (rq.length >= 2) out.push(`这一回把上一回已经说过的话又说了一遍（${rq.slice(0, 2).join('、')}）：接着上一回收尾的那一刻往下写，已经出口的台词不要再演一遍`); } }
   // 字数（2026-11-05 玩家：「字数不对，表达相当拖延」）：没让过一段日子的，超出约定一半以上打回去
   { const [lo, hi] = LEN_N[SETTINGS.len] || LEN_N.normal, n = String(text || '').replace(/\s/g, '').length;
     if (!SPANS[span] && n > hi * 1.5) out.push(`正文${n}字，约定${lo}到${hi}字：只留跟玩家这一步直接相干的经过和结果，删掉铺垫、旁枝、景物和重复的话，压到${hi}字以内`); }   // 只管写长了：对话停在对方说完的那种回合本来就短
@@ -18092,7 +18130,7 @@ function recapTail(s, said, span) {
   const prevG = arr(s.chat).filter(c => c.role === 'gm' && c.text).slice(-1)[0];
   const L = [`\n\n【主角】${P.name || ''}，${[P.role, id].filter(Boolean).join('；')}；此刻在${(s.place && s.place.full) || ''}，${s.clock ? timeText(s.clock) : ''}。写他时照这个身份、这个处境，别人照这个身份待他。`];
   if (mine.length) L.push(`【前面几步主角做了】${mine.join(' → ')}（这些已经做过、有了结果，接着往下写，不重来、不忘）`);
-  if (prevG) L.push(`【上一回停在】${String(prevG.text).replace(/\s+/g, '').slice(-160)}`);
+  if (prevG) { L.push(`【上一回停在】${String(prevG.text).replace(/\s+/g, '').slice(-160)}`); const saidQ = dlgQuotes(String(said || '')).join(''); const oldQ = dlgQuotes(prevG.text).filter(q => !saidQ.includes(q.slice(0, 8))).slice(-4); if (oldQ.length) L.push(`【这些话上一回已经说出口了，这一回不要再演一遍，从停住的地方往下写】${oldQ.map(q => '「' + q.slice(0, 18) + '」').join('')}`); }
   const sd = String(said || '').trim();
   L.push(sd ? `【玩家这回说的原话，正文就写这件事】${sd}\n——从这件事写起，写它的经过和结果；他一句里几件事就都写到；跟这件事无关的材料一概不用，不铺垫、不绕远、不讲大道理，人物说的每句话都要有用。` : '【玩家这回没说话】照上面的规矩写，不替主角做决定。');
   if (!SPANS[span]) L.push(`【字数】正文${LEN[SETTINGS.len] || LEN.normal}，不超出；写完这件事就停（要交账的，正文停了再交账）。`);
@@ -20679,6 +20717,7 @@ async function send(said, span, note, resume) {
         } catch (e) { if (e && e.code === 'cancelled') throw e; }
       }
       if (!next.talk) { const t0 = next.text, t1 = stripOwnLines(said, t0); if (t1 !== t0 && t1.length > t0.length * 0.6) { next = { ...next, text: t1, audit: arr(next.audit).concat([{ wrong: '（主角台词）', right: '（删去）', why: '替主角说了玩家没说的话' }]) }; } }
+      if (!next.talk) { const prevG = [...arr(S.chat)].reverse().find(c => c && c.role === 'gm' && c.kind !== 'talk' && c.text); const t0 = next.text, t1 = stripReplay(prevG && prevG.text, t0, said); if (t1 !== t0) { next = { ...next, text: t1, audit: arr(next.audit).concat([{ wrong: '（上一回的台词）', right: '（删去）', why: '同一段话又说了一遍' }]) }; } }
       if (!next.talk) { const sf = stripFacts(S, said, next.text, ruling); if (sf.cut.length) { next = { ...next, text: sf.text, audit: arr(next.audit).concat(sf.cut.map(c => ({ wrong: one(c.sent, 40), right: '（删去）', why: c.kind === 'gain' ? '没有凭据的官爵功名' : '此人这一年还在世' }))) }; noteErr('正文里没凭据的大事已删', sf.cut.map(c => c.kind + ':' + c.who).join(' / '), { said: cut(said, 60) }); } }
       st = next;
       if (!st.talk) pend({ story: st, ruling });

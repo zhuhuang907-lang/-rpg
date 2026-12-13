@@ -138,6 +138,18 @@ const path = require('path');
       if (worst > 150) bad.push('驻军一场疫病死了' + worst + '人');
     } catch (e) { bad.push('疫病上限出错：' + e.message); }
     try {
+      const s = newSave({ name: '萧圆照', gender: '男', age: 21, role: '宗室', gregorianYear: 556, month: 2, day: 21, place: '建康', polity: '梁' });
+      s.turn = 6;
+      s.chat = [{ role: 'gm', text: '周道显拱手道：「船还泊在江边，漆器未交。」你还没答。他又道：「明日辰时我再来听你的话。」' }];
+      const again = '你站在堂上。周道显拱手道：「船还泊在江边，漆器未交。」他又说：「明日辰时我再来听你的话。」然后新来的差人把一封从江陵来的帖子递到你手里，说是今晚才到的，等你拆。';
+      if (!draftFaults(s, '让他先回去', again, '').some(x => /已经说过的话/.test(x))) bad.push('同一段话又说了一遍没拦住');
+      const cut = stripReplay(s.chat[0].text, again, '让他先回去');
+      if (/漆器未交|明日辰时/.test(cut)) bad.push('说过的台词还在');
+      if (!/帖子/.test(cut)) bad.push('新的事被一起删了');
+      if (draftFaults(s, '看看帖子', '差人把帖子递上来，等你拆。周道显已经出了门。', '').some(x => /已经说过的话|又从头写/.test(x))) bad.push('新的事被当成重复');
+      if (draftFaults(s, '把刚才的话再说一遍', again, '').some(x => /已经说过的话/.test(x))) bad.push('玩家要再说一遍也不许');
+    } catch (e) { bad.push('重复台词出错：' + e.message); }
+    try {
       const mk = () => newSave({ name: '林承海', gender: '男', age: 35, role: '海商', gregorianYear: 943, month: 2, day: 20, place: '泉州', polity: '闽' });
       const s = mk(), y0 = ymOf(s.clock);
       CUR_RULING = null;
