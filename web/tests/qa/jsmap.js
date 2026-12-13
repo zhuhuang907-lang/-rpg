@@ -28,7 +28,8 @@ const path = require('path');
     if (!R || !R.of(119.3, 26.1) || R.of(119.3, 26.1).name !== '甲国') bad.push('装上江山时序后福州没照它认：' + JSON.stringify(R && R.of(119.3, 26.1)));
     if (!R.of(113.6, 34.8)) bad.push('它没画到的汴州没照内置史料补上');
     if (!R.js || R.js.id !== 's_t1') bad.push('没标用的是哪一幅快照');
-    const cols = new Set(R.list.map(x => x.col)); if (cols.size !== R.list.length) bad.push('并立各家有重色');
+    const roots = R.list.filter(x => !(x.parent && x.kind && x.kind !== '附'));
+    const cols = new Set(roots.map(x => x.col)); if (cols.size !== roots.length) bad.push('并立各家有重色');
     // 玩家的影响：没打过仗照史书；亲手丢了福州，那一处改成对手的
     S = newSave({ name: '王审知', gender: '男', age: 59, role: '闽王', gregorianYear: 921, month: 6, day: 1, place: '福州', polity: '甲国' }); S.idm = 'warlord'; MAPC.k = '';
     const M1 = mapUnits(S), fz = M1.L2.find(u => /福州/.test(u.n)); const before = fz ? M1.reg(fz) : null;
@@ -39,7 +40,13 @@ const path = require('path');
     const qz = M2.L2.find(u => /泉州/.test(u.n)); if (qz && M2.reg(qz) && M2.reg(qz).name !== '甲国') bad.push('没打过仗的泉州也被改了：' + M2.reg(qz).name);
     // 记账（AI）报的不算：没有程序结算的仗，mapOwn 不动
     const k0 = JSON.stringify(S.mapOwn); try { applyReply && 0; } catch (_) {} if (JSON.stringify(S.mapOwn) !== k0) bad.push('mapOwn 被别的路子改了');
+    MAPZ.mode = 'world'; MAPZ.big = false; MAPC.k = '';
+    let html = '';
+    try { html = stratMap(S); } catch (e) { bad.push('画舆图出错：' + (e && e.message)); }
+    if (!/data-jsrealm="甲国"/.test(html) || !/data-jsrealm="乙国"/.test(html)) bad.push('舆图没把江山时序的国界画出来');
+    if (!/data-jsrealm="甲国"[^>]*d="M/.test(html)) bad.push('甲国不是按界址画的');
     JSMAP = null; MAPC.k = '';
+    try { const html0 = stratMap(S); if (/data-jsrealm=/.test(html0)) bad.push('没下到江山时序也画了它的界'); } catch (e) { bad.push('撤掉江山时序后画不出图：' + (e && e.message)); }
     return bad;
   });
   for (const x of out) errs.push(x);

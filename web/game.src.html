@@ -10705,8 +10705,8 @@ function realmRows() {
 }
 /** 这一年（带月份）并立的政权：两家以上才算分立；没有就返回 null，照旧用核定的政区 */
 /* ========== 江山时序（DeanChensj/jiangshan-map，GPL-3.0；府州界源出 CHGIS 只许非商用）：不随游戏打包，用到时替玩家下到本机（桌面版缓存在 data/cache/jiangshan，网页版存在浏览器里）
- *  只当数据读：从下到的 js 里切出 JSON 解析（不执行它的代码），自己解坐标；每年取那一年的版图快照（各政权的多边形、名字、颜色） ========== */
-const JSMAP_VER = '0842fac0aa3b0e655ce54f312be29673131ba32d';   // 钉在这一版（有武周等阶段），换版本改这里
+ *  只当数据读：从下到的 js 里切出 JSON 解析（不执行它的代码），自己解坐标；每年取那一年的版图快照。舆图照各政权的多边形填色（颜色仍用游戏里这一年的配色）；府州级界不从这里另画，也不把快照打进仓库 ========== */
+const JSMAP_VER = '466f1df833afb9c53344db8407983a863055d81d';   // 钉在这一版（明蓟镇边墙、宁远），换版本改这里和桌面版服务
 const JSMAP_CDN = f => `https://cdn.jsdelivr.net/gh/DeanChensj/jiangshan-map@${JSMAP_VER}/js/${f}.js`;
 let JSMAP_FAILAT = 0;
 let JSMAP = null, JSMAP_P = null, JSMAP_ERR = '';
@@ -11015,7 +11015,7 @@ function stratMap(s) {
   const PL = Ly.adm && M.poly ? M.poly : null;
   // 格子细一些，边不起锯齿（2026-11-01 玩家：「看起来非常丑陋，渲染极度糟糕」）；放得不够近（几个省以上）照政权上色，不按州府各上一种浅色（那样一片花花绿绿）
   const DOM0 = domainSet(s, M), DOM = DOM0.D.kind === 'realm' && DOM0.set.size > 15 ? { D: DOM0.D, set: new Set() } : DOM0, inDom = u => !u.outer && (DOM.set.has(geoStem(u.n)) || (u.lv === 3 && u.p && DOM.set.has(geoStem(u.p))));
-  const fine = zoom && !(near && sp > 2.6), cell = fine ? 5 : 3.5, ck = [[...DOM.set].join(), y, s.myAdm ? 'a' + s.myAdm.v : '', (M.era ? M.era.id + (PL ? 'P' : '') : '') + (M.ok ? M.A.at : 'c'), MAPZ.mode, prov, near ? near.lon + ',' + near.lat : '', W, H, Ly.adm, [...own.entries()].map(([k, v]) => k + v.who).join(), Object.entries(s.mapOwn || {}).map(([k, v]) => k + (v && v.owner)).join(), arr(s.wars).filter(w => w && w.state === '交战').map(w => w.with).join(), arr(s.powers).map(p => p && p.name + (p.stance || '')).join()].join('|');   /* 别家易手、开战、叛乱都要重画（Grok 报告 B13） */
+  const fine = zoom && !(near && sp > 2.6), cell = fine ? 5 : 3.5, ck = [[...DOM.set].join(), y, (BRm && BRm.js && BRm.js.id) || '', s.myAdm ? 'a' + s.myAdm.v : '', (M.era ? M.era.id + (PL ? 'P' : '') : '') + (M.ok ? M.A.at : 'c'), MAPZ.mode, prov, near ? near.lon + ',' + near.lat : '', W, H, Ly.adm, [...own.entries()].map(([k, v]) => k + v.who).join(), Object.entries(s.mapOwn || {}).map(([k, v]) => k + (v && v.owner)).join(), arr(s.wars).filter(w => w && w.state === '交战').map(w => w.with).join(), arr(s.powers).map(p => p && p.name + (p.stance || '')).join()].join('|');   /* 别家易手、开战、叛乱、换了版图快照都要重画 */
   let fills = MAPC.k === ck ? MAPC.v : '', plFills = '';
   const MAP_PLAIN = '#dcd2ae';
   const TINT = ['#b89f6a', '#7f9f6c', '#9a83ad', '#ad8670', '#6f95ab', '#a8a35f', '#6fa094', '#ad7a8b'];
@@ -11058,9 +11058,83 @@ function stratMap(s) {
     const nearP = (gx, gy) => { const ci = Math.floor(gx / BK), cj = Math.floor(gy / BK), R = Math.ceil(Math.max(W, H) / BK) + 2; let best = null, bd = Infinity;   // 照格子分桶找最近的治所，一圈圈往外找，比挨个比快得多
       for (let r = 0; r <= R; r++) { for (let a = ci - r; a <= ci + r; a++) for (let b = cj - r; b <= cj + r; b++) { if (Math.max(Math.abs(a - ci), Math.abs(b - cj)) !== r) continue; const L = BKT.get(bkk(a, b)); if (L) for (const [x, yy, u] of L) { const d = (x - gx) ** 2 + (yy - gy) ** 2; if (d < bd) { bd = d; best = u; } } }
         if (best && bd <= (r * BK) ** 2) break; } return [best, bd]; }, lim = ((zoom ? 0.8 : 1.9) * (W - 20) / Math.max(0.01, x1 - x0)) ** 2;   // 照经纬度算：离治所八十里（天下图一百九十里）以外才算外境
+    // 江山时序下好了、又不是清代谭图：按那一年的政权多边形铺色（颜色仍用游戏配色，正统王朝土黄）。格子只补它没画到的地方，以及玩家打下、丢掉、毁了、叛了、颜色对不上的城。府州级界不从这里画。
+    let jsCover = null, jsFeatName = null, jsFill = '', jsLine = '';
+    if (JSMAP && !M.era && BRm) {
+      try {
+        const SN = jsSnapAt(JSMAP, y);
+        if (SN && SN.polities.length) {
+          const feats = [];
+          for (const f of SN.polities) {
+            if (!f || !f._bb || !f._polys || !visB(f._bb)) continue;
+            let v = null;
+            try { if (f.anchor && f.anchor.length === 2) v = BRm.of(f.anchor[0], f.anchor[1]); } catch (_) {}
+            if (!v) v = BRm.list.find(x => x.name === f.title) || null;
+            const name = (v && v.name) || f.title || '';
+            if (!name) continue;
+            const rings = [];
+            for (const part of f._polys) for (const ring of part) if (ring && ring.length >= 3) rings.push(ring);
+            const d = dOf(rings);
+            if (!d) continue;
+            const col = v && v.vassal && VPAT.has(v.name) ? 'url(#' + VPAT.get(v.name) + ')' : (v && v.col) || (f.role === 'main' ? '#c19a5b' : '#c8b88a');
+            feats.push({ f, name, col, d });
+          }
+          if (feats.length) {
+            jsCover = new Int16Array(nx * ny); jsCover.fill(-1); jsFeatName = feats.map(ft => ft.name);
+            const pxP = lo => 10 + (lo - x0) / (x1 - x0) * (W - 20), pyP = la => 10 + (y1 - la) / (y1 - y0) * (H - 20);
+            feats.forEach((ft, fi) => {
+              const bb = ft.f._bb, j0 = Math.max(0, Math.floor(pyP(bb[3]) / cell) - 1), j1 = Math.min(ny - 1, Math.floor(pyP(bb[1]) / cell) + 1);
+              for (const part of ft.f._polys) {
+                const segs = [];
+                for (const ring of part) {
+                  if (!ring || ring.length < 3) continue;
+                  for (let k = 0, n = ring.length; k < n; k++) {
+                    const a = ring[k], b = ring[(k + 1) % n], yA = pyP(a[1]), yB = pyP(b[1]);
+                    if (yA === yB) continue;
+                    segs.push(yA, yB, pxP(a[0]), pxP(b[0]));
+                  }
+                }
+                for (let j = j0; j <= j1; j++) {
+                  const gy = j * cell + cell / 2, xs = [];
+                  for (let s = 0; s < segs.length; s += 4) {
+                    const yA = segs[s], yB = segs[s + 1];
+                    if ((yA > gy) === (yB > gy)) continue;
+                    xs.push(segs[s + 2] + (gy - yA) / (yB - yA) * (segs[s + 3] - segs[s + 2]));
+                  }
+                  if (xs.length < 2) continue;
+                  xs.sort((p, q) => p - q);
+                  const row = j * nx;
+                  for (let p = 0; p + 1 < xs.length; p += 2) {
+                    let i0 = Math.floor(xs[p] / cell), i1 = Math.floor((xs[p + 1] - 1e-6) / cell);
+                    if (i0 < 0) i0 = 0; if (i1 >= nx) i1 = nx - 1;
+                    for (let i = i0; i <= i1; i++) if (jsCover[row + i] < 0) jsCover[row + i] = fi;
+                  }
+                }
+              }
+            });
+            const paths = [];
+            for (let i = feats.length - 1; i >= 0; i--) { const o = feats[i]; paths.push('<path data-jsrealm="' + esc(o.name) + '" d="' + o.d + '" fill="' + o.col + '" fill-rule="evenodd"><title>' + esc(o.name) + '</title></path>'); }
+            jsFill = '<g class="jsrealm" fill-opacity="' + (Ly.terr ? '.3' : '.52') + '" stroke="none">' + paths.join('') + '</g>';
+            let regs = '';
+            if (zoom && SN.regions && SN.regions.length) {
+              const rd = [];
+              for (const f of SN.regions) {
+                if (!f || !f._bb || !f._polys || !visB(f._bb)) continue;
+                const rings = []; for (const part of f._polys) for (const ring of part) if (ring && ring.length >= 3) rings.push(ring);
+                const d = dOf(rings); if (d) rd.push('<path d="' + d + '"/>');
+              }
+              if (rd.length) regs = '<g class="jsreg" fill="none" stroke="#6b5842" stroke-opacity=".35" stroke-width=".7" pointer-events="none">' + rd.join('') + '</g>';
+            }
+            jsLine = '<g class="jsborder" fill="none" stroke="#5c4030" stroke-opacity=".82" stroke-width="' + (zoom ? 1.5 : 1.1) + '" stroke-linejoin="round" pointer-events="none">' + feats.map(ft => '<path d="' + ft.d + '"/>').join('') + '</g>' + regs;
+          }
+        }
+      } catch (_) { jsCover = null; jsFill = ''; jsLine = ''; }
+    }
     for (let i = 0; i < nx; i++) { Gd.push([]); for (let j = 0; j < ny; j++) { const gx = i * cell + cell / 2, gy = j * cell + cell / 2, lon = x0 + (gx - 10) / (W - 20) * (x1 - x0), lat = y1 - (gy - 10) / (H - 20) * (y1 - y0), e = elevAt(lon, lat);
       if (e != null && e < 0) { Gd[i].push(null); continue; } if (plOf) { const f = polyAt(PL, lon, lat); if (f && plOf.has(f)) { Gd[i].push(null); continue; } }
-      const [best, bd] = nearP(gx, gy); Gd[i].push(bd < lim ? best : e == null ? (BRm && BRm.of(lon, lat) ? outOf(lon, lat) : null) : inRealm(best, lon, lat, bd) ? best : outOf(lon, lat)); } }   // 高程图外头（远海）不知是海是陆，离治所远的不铺色   // 离哪个治所都远的陆地照谭图的样子铺「外境」浅色，不留白
+      const [best, bd] = nearP(gx, gy); const cellU = bd < lim ? best : e == null ? (BRm && BRm.of(lon, lat) ? outOf(lon, lat) : null) : inRealm(best, lon, lat, bd) ? best : outOf(lon, lat);
+      if (jsCover && cellU) { const fi = jsCover[j * nx + i]; if (fi >= 0) { const o = ownOf(cellU); if (!(o && (o.st === '毁' || o.st === '叛'))) { const nm = cellU.outer ? (cellU.frontier && cellU.frontier.name) : ((M.reg(cellU) || {}).name); if (nm && nm === jsFeatName[fi]) { Gd[i].push(null); continue; } } } }
+      Gd[i].push(cellU); } }   // 高程图外头（远海）不知是海是陆，离治所远的不铺色。和江山时序同一家的陆地让多边形来画，不再铺方格
     const pIx = new Map(), pref = u => u.lv === 3 ? u.p || u.n : u.n, tint = u => { const n = fine ? pref(u) : M.prov(u); if (!pIx.has(n)) pIx.set(n, pIx.size); return n ? TINT[pIx.get(n) % TINT.length] : '#999'; };
     const split = M.ok && M.A.split, fillOf = u => { if (u.outer) return u.frontier ? u.frontier.col : '#d9cfb4'; const o = ownOf(u), r = M.reg(u); if (o) return o.col; if (r && r.vassal && VPAT.has(r.name)) return `url(#${VPAT.get(r.name)})`; return r && r.col ? r.col : MAP_PLAIN; };
     const strong = u => u.outer ? !!u.frontier : !!(ownOf(u) || (M.reg(u) && M.reg(u).col));   // 政权、地盘的颜色要看得出来
@@ -11069,14 +11143,14 @@ function stratMap(s) {
       if (i + 1 < nx && Gd[i + 1][j] && key(Gd[i + 1][j]) !== key(u)) E.push([i + 1, j, i + 1, j + 1]);
       if (j + 1 < ny && Gd[i][j + 1] && key(Gd[i][j + 1]) !== key(u)) E.push([i, j + 1, i + 1, j + 1]); } return smoothGrid(E, cell); };   /* 界线连成长线再磨圆，不是一格一格的台阶（2026-11-08 玩家：「地图的错误太多」，截图州界全是锯齿） */
     // 颜色照谭图那样淡一些（2026-11-02 玩家：「很夸张的各种颜色，这样其实不太合适」）：政权色放大以后更淡，界线和州名看得清
-    fills = `<g opacity="${Ly.terr ? '.24' : '.38'}" shape-rendering="crispEdges">${R.join('')}</g><g opacity="${Ly.terr ? '.4' : zoom ? '.42' : '.55'}" shape-rendering="crispEdges">${R2.join('')}</g>`
+    fills = jsFill + `<g opacity="${Ly.terr ? '.24' : '.38'}" shape-rendering="crispEdges">${R.join('')}</g><g opacity="${Ly.terr ? '.4' : zoom ? '.42' : '.55'}" shape-rendering="crispEdges">${R2.join('')}</g>`
       + (fine ? `<path d="${edges(u => u.n)}" stroke="#6b5b45" stroke-opacity=".38" stroke-width=".7" fill="none" stroke-dasharray="3 2" class="cntyline"/><path d="${edges(pref)}" stroke="#5a4a34" stroke-opacity=".55" stroke-width="1" fill="none" class="prefline"/>` : zoom ? `<path d="${edges(pref)}" stroke="#5a4a34" stroke-opacity=".5" stroke-width=".8" fill="none" class="prefline"/>` : '')   // 稍微放大一点就画府州界（2026-11-02 玩家：「要能看到州及他们的行政划分，有区域界线」）
       + (M.ok || M.era ? `<path d="${edges(u => M.prov(u) || '?')}" stroke="#4a3a2a" stroke-opacity=".38" stroke-width="${fine ? 1.2 : 0.6}" fill="none"${fine ? '' : ' stroke-dasharray="3 2"'}/>` : '')
       + (M.ok && M.A.regimes.length > 1 ? `<path d="${edges(u => { const r = u.outer ? null : M.reg(u); return r ? (r.parent || r.name) + '|' + (r.kind ? r.name : '直辖') : '?'; })}" stroke="#7a1f1f" stroke-opacity=".45" stroke-width="1" fill="none" class="subline"/>` : '')
       + (M.ok && M.A.regimes.length > 1 ? `<path d="${edges(u => { const r = u.outer ? null : M.reg(u); return r ? (r.parent || r.name) : '?'; })}" stroke="#7a1f1f" stroke-opacity=".9" stroke-width="2.2" fill="none"/>` : '')
       + (HOSTS.length ? `<path d="${edges(u => (!u.outer && isHost((M.reg(u) || {}).name)) ? 'F' : '-')}" stroke="#b31212" stroke-opacity=".85" stroke-width="2" stroke-dasharray="6 3" fill="none" class="foeland"/>` : '')
       + (DOM.set.size ? `<path d="${edges(u => inDom(u) ? 'D' : '-')}" stroke="#b3261e" stroke-opacity=".95" stroke-width="2.6" fill="none" class="domline"/>` : !DOM.set.size && DOM0.set.size ? `<path d="${edges(u => !u.outer && (DOM0.set.has(geoStem(u.n)) || (u.lv === 3 && u.p && DOM0.set.has(geoStem(u.p)))) ? 'D' : '-')}" stroke="#b3261e" stroke-opacity=".9" stroke-width="2.2" fill="none" class="domline"/>` : '');   /* 地盘大的只描外沿一圈（R-155）：里头各府不描，看得出整片哪是你的 */   // 你的辖区：朱红粗线圈出来
-    fills += plFills; MAPC.k = ck; MAPC.v = fills;
+    fills += jsLine + plFills; MAPC.k = ck; MAPC.v = fills;
   }
   const P = (L) => L.map(p => `${px({ lon: p[0], lat: p[1] }).toFixed(1)},${py({ lon: p[0], lat: p[1] }).toFixed(1)}`).join(' ');
   const visL = L => L.some(p => p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1);

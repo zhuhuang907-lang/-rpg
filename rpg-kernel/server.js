@@ -258,7 +258,7 @@ async function chgisGet(id) {
   } catch (e) { return { why: String(e && e.message || e).slice(0, 120) }; }
 }
 /* 江山时序（DeanChensj/jiangshan-map，GPL-3.0；其中府州界源出 CHGIS，只许非商用）：不随游戏打包，用到时替玩家从 jsDelivr 下到本机（data/cache/jiangshan），只当数据给页面 */
-const JSMAP_VER = '0842fac0aa3b0e655ce54f312be29673131ba32d', JSMAP_FILES = /^(atlas_snapshots|map_data)$/;
+const JSMAP_VER = '466f1df833afb9c53344db8407983a863055d81d', JSMAP_FILES = /^(atlas_snapshots|map_data)$/;
 async function jsmapGet(f) {
   if (!JSMAP_FILES.test(f)) return { why: '没有这个文件' };
   const dir = path.join(ROOT, 'data', 'cache', 'jiangshan'); fs.mkdirSync(dir, { recursive: true }); const cf = path.join(dir, JSMAP_VER.slice(0, 12) + '_' + f + '.js');
