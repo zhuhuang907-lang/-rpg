@@ -11,6 +11,7 @@ const path = require('path');
     R.office = actApply(s, { y: 934, m: 4, act: [{ office: '中书', who: '冯道', post: '匡国军节度使', polity: '后唐' }] }); R.feng = s.people.冯道.role;
     R.era = actApply(s, { y: 934, m: 4, act: [{ era: '清泰', polity: '后唐' }] }); R.eraLbl = JSON.stringify(s.actEras || []);
     R.own = actApply(s, { y: 934, m: 4, act: [{ own: '魏州', to: '后晋', from: '后唐' }] }); R.wei = ((s.mapOwn || {})[geoStem('魏州')] || {}).owner || '';
+    { const u = newSave({ name: '张三', gender: '男', age: 30, role: '商贾', gregorianYear: 934, month: 4, day: 1, place: '扬州', polity: '吴' }); actApply(u, { y: 934, m: 4, act: [{ own: '魏州', to: '后晋', from: '后唐' }] }); R.weiOwn = ((u.mapOwn || {})[geoStem('魏州')] || {}).owner || ''; R.weiHist = (u.mapHist || {})[geoStem('魏州')] || {}; }
     R.kill = actApply(s, { y: 934, m: 4, act: [{ kill: '李愚', how: '卒' }] }); R.yuDead = !!s.people.李愚.dead;
     R.chg = actApply(s, { y: 934, m: 4, status: '已变', act: [{ kill: '冯道' }] }); R.fdDead = !!s.people.冯道.dead;
     R.other = actApply(s, { y: 934, m: 4, act: [{ kill: '马希声', how: '卒' }] }); R.ma = !!(s.people.马希声 || {}).dead;
@@ -21,6 +22,8 @@ const path = require('path');
   if (r.feng !== '宰相') bad.push('主角是后唐皇帝，史书的任免还是改了冯道的官：' + r.feng);
   if (/清泰/.test(r.eraLbl)) bad.push('主角在位，史书上别人的改元照样记进了账：' + r.eraLbl);
   if (r.wei) bad.push('主角手里的魏州照史书易主给了' + r.wei);
+  if (r.weiOwn) bad.push('别国易主记成了你丢的城：' + r.weiOwn);
+  if (!r.weiHist || r.weiHist.owner !== '后晋' || r.weiHist.st !== '史') bad.push('别国易主没按史事记：' + JSON.stringify(r.weiHist));
   if (r.yuDead) bad.push('主角救下的李愚照史书死了');
   if (r.fdDead) bad.push('被本局改写的史事照样发了');
   if (!r.ma) bad.push('别国的人照史书该死的没死（可执行史事整个不发了）');

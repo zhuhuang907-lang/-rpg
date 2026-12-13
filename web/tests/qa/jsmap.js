@@ -45,6 +45,27 @@ const path = require('path');
     try { html = stratMap(S); } catch (e) { bad.push('画舆图出错：' + (e && e.message)); }
     if (!/data-jsrealm="甲国"/.test(html) || !/data-jsrealm="乙国"/.test(html)) bad.push('舆图没把江山时序的国界画出来');
     if (!/data-jsrealm="甲国"[^>]*d="M/.test(html)) bad.push('甲国不是按界址画的');
+    if (!/福州[^<]{0,40}乙国/.test(html)) bad.push('丢了福州，图上那一处没标成乙国');
+    // 没改历史：整年国界照这一幅，只占几个月的小块仍按那个月（侯景占建康、承圣三年十二月江陵归西魏）；小块的锚点不能把整片国改名
+    const D2 = { r: [sq(111, 29, 121, 33)], f: [{ title: '梁', tint: '#c19a5b', role: 'main', anchor: [112.19, 30.35], shape: { _p: [0] } }], d: { s_liang: { caption: '梁', polities: [0], regions: [] } } };
+    const snap2 = '(function () {\n  const D = ' + JSON.stringify(D2) + ';\n  const rc = 1;\n})();';
+    const mapd2 = 'window.DYNASTY_DATA = ' + JSON.stringify([{ key: 'liang', title: '南北朝', fromYear: 500, toYear: 600, phases: [{ until: 600, snap: 's_liang' }] }]) + ';\nwindow.CORRIDOR_DATA = [];';
+    let JM; try { JM = jsmapParse(snap2, mapd2); } catch (e) { bad.push('梁的小样解析出错：' + e.message); JM = null; }
+    if (JM) {
+      JSMAP = JM;
+      const nm = (y, m, lon, lat) => { const R = realmsAt(y, m); const v = R && R.of(lon, lat); return v ? v.name : ''; };
+      if (nm(550, 6, 118.78, 32.05) !== '侯景') bad.push('550年六月建康不是侯景：' + nm(550, 6, 118.78, 32.05));
+      if (nm(550, 6, 119.44, 32.39) === '侯景') bad.push('550年扬州被侯景吞了');
+      if (nm(553, 1, 118.78, 32.05) === '侯景') bad.push('553年侯景还占着建康');
+      if (nm(554, 11, 112.19, 30.35) !== '梁') bad.push('554年十一月江陵不是梁：' + nm(554, 11, 112.19, 30.35));
+      if (nm(554, 12, 112.19, 30.35) !== '西魏') bad.push('554年十二月江陵不是西魏：' + nm(554, 12, 112.19, 30.35));
+      if (nm(554, 12, 118.78, 32.05) === '西魏') bad.push('554年十二月建康也变成了西魏');
+      const S2 = newSave({ name: '萧绎', gender: '男', age: 47, role: '梁帝', gregorianYear: 554, month: 12, day: 1, place: '江陵', polity: '梁' });
+      MAPZ.mode = 'world'; MAPZ.big = false; MAPC.k = '';
+      let html2 = ''; try { html2 = stratMap(S2); } catch (e) { bad.push('十二月画图出错：' + (e && e.message)); }
+      if (!/data-jsrealm="梁"/.test(html2)) bad.push('承圣三年十二月整片梁被改名了');
+      if (/data-jsrealm="西魏"/.test(html2)) bad.push('西魏只占江陵那一个月，不该铺成整片国界');
+    }
     JSMAP = null; MAPC.k = '';
     try { const html0 = stratMap(S); if (/data-jsrealm=/.test(html0)) bad.push('没下到江山时序也画了它的界'); } catch (e) { bad.push('撤掉江山时序后画不出图：' + (e && e.message)); }
     return bad;

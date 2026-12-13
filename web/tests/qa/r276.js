@@ -18,7 +18,17 @@ const path = require('path');
       const h = (s.mapHist || {})[geoStem('魏州')]; if (!h || h.owner !== '晋' || h.st !== '史') bad.push('915 年魏州没随史事归晋：' + JSON.stringify(h));
       const s2 = newSave({ name: '周铁山', gender: '男', age: 30, role: '魏州牙兵', gregorianYear: 914, month: 6, day: 1, place: '魏州', polity: '后梁' });
       histOwnTick(s2); s2.mapOwn = { [geoStem('魏州')]: { owner: '你', st: '得', why: '玩家攻占' } }; s2.clock.y = 915; s2.clock.m = 8; histOwnTick(s2);
-      if ((s2.mapHist || {})[geoStem('魏州')]) bad.push('玩家打下的魏州被史书改回去了'); }
+      if ((s2.mapHist || {})[geoStem('魏州')]) bad.push('玩家打下的魏州被史书改回去了');
+      const s3 = newSave({ name: '周铁山', gender: '男', age: 30, role: '魏州牙兵', gregorianYear: 914, month: 6, day: 1, place: '魏州', polity: '后梁' });
+      histOwnTick(s3); s3.figOver = { 杨师厚: { dead: true } }; s3.clock.y = 915; s3.clock.m = 8; histOwnTick(s3);
+      if ((s3.mapHist || {})[geoStem('魏州')]) bad.push('你让杨师厚死了，魏州仍照史书归了晋');
+      const s4 = newSave({ name: '周铁山', gender: '男', age: 30, role: '魏州牙兵', gregorianYear: 914, month: 6, day: 1, place: '魏州', polity: '后梁' });
+      histOwnTick(s4); s4.figOver = { 杨师厚: { dead: false } }; s4.people = { 杨师厚: { dead: true, died: 910 } }; s4.clock.y = 915; s4.clock.m = 8; histOwnTick(s4);
+      const h4 = (s4.mapHist || {})[geoStem('魏州')]; if (!h4 || h4.owner !== '晋' || h4.st !== '史') bad.push('你保住了杨师厚，魏州却不按史书归晋：' + JSON.stringify(h4));
+      const s5 = newSave({ name: '周铁山', gender: '男', age: 30, role: '魏州牙兵', gregorianYear: 914, month: 6, day: 1, place: '魏州', polity: '后梁' });
+      s5.mapOwn = { [geoStem('魏州')]: { owner: '晋', st: '失', why: '史载915年归晋', turn: 1 } }; histOwnTick(s5);
+      if ((s5.mapOwn || {})[geoStem('魏州')]) bad.push('史书易主还记成你丢了魏州');
+      const h5 = (s5.mapHist || {})[geoStem('魏州')]; if (!h5 || h5.owner !== '晋' || h5.st !== '史') bad.push('史书易主没改记成史事：' + JSON.stringify(h5)); }
     // 世系
     const s = newSave({ name: '王延钧', gender: '男', age: 40, role: '闽王', real: true, gregorianYear: 930, month: 6, day: 1, place: '福州', polity: '闽' }); s.chat = [{ role: 'gm', text: '开场。' }]; s.turn = 3; s.idm = 'emperor';
     if (!rulersAt(898, s, 3).some(x => /王潮/.test(x.name))) bad.push('898 年闽地君主没有王潮');

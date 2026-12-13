@@ -6018,9 +6018,8 @@ function actApply(s, u) {
     } else if (a.own && a.to) {
       const pl = one(a.own, 12), to = one(a.to, 10);
       if (pl && to) {
-        s.mapOwn = s.mapOwn || {};
-        s.mapOwn[geoStem(pl)] = mineName(to) ? { owner: '你', turn: s.turn, why: `史载${u.y}年归你`, st: '得' } : { owner: to, turn: s.turn, why: `史载${u.y}年归${to}`, st: '失' };
-        out.push(mineName(to) ? `${pl}归你` : `${pl}归${to}`);
+        if (mineName(to)) { s.mapOwn = s.mapOwn || {}; s.mapOwn[geoStem(pl)] = { owner: '你', turn: s.turn, why: `史载${u.y}年归你`, st: '得' }; out.push(`${pl}归你`); }
+        else { s.mapHist = s.mapHist || {}; s.mapHist[geoStem(pl)] = { owner: to, y: num(u.y) || (s.clock && s.clock.y) || 0, m: num(u.m) || null, why: `史载${u.y}年归${to}`, st: '史' }; out.push(`${pl}归${to}`); }
       }
     } else if (a.era && a.polity) {
       s.actEras = arr(s.actEras).filter(e => !(e.era === a.era && e.polity === a.polity)).concat([{ era: one(a.era, 8), polity: one(a.polity, 10), from: num(u.y) || s.clock.y, src: one(u.src, 30) }]).slice(-12);
@@ -6103,12 +6102,14 @@ function actsNow(s, span = 2) { const y = s && s.clock && s.clock.y; if (y == nu
 function actsBlock(s) { const L = actsNow(s); if (!L.length) return '';
   return '【史书上这几年真发生的大事（可执行条目：need 是前提，do 是结果；主角亲手改变的要照【被改写的历史】写，没改到的照此走）】\n' + L.map(x => `· ${(x.y || '')}年${x.m ? (x.m || '') + '月' : ''}${x.where ? '，' + x.where : ''}：${x.text}${Array.isArray(x.do) && x.do.length ? '（' + x.do.map(d => Object.entries(d).map(([k, v]) => k + ' ' + (v == null ? '' : v)).join(' ')).join('；') + '）' : ''}`).join('\n'); }
 function histOwnTick(s) {
+  if (s && s.mapOwn) for (const k of Object.keys(s.mapOwn)) { const v = s.mapOwn[k]; if (!v || v.owner === '你' || v.st === '得' || v.st === '毁' || v.st === '叛') continue; if (!/^史载/.test(String(v.why || ''))) continue; s.mapHist = s.mapHist || {}; if (!s.mapHist[k]) s.mapHist[k] = { owner: v.owner, y: (s.clock && s.clock.y) || 0, m: (s.clock && s.clock.m) || null, why: v.why, st: '史' }; delete s.mapOwn[k]; }   // 旧档把别国易主记成「你丢了城」，改回史事，后面的史书才能接着变
   const ym = Math.floor(ymOf(s.clock)); if (s.histYM == null) { s.histYM = ym; return []; }   // 开局以前的史事不改图（内置版图已经是那年的样子）
   if (ym <= s.histYM || !ACTSLIB.length) { s.histYM = Math.max(s.histYM, ym); return []; }
   const out = []; s.mapHist = s.mapHist || {};
   for (const e of ACTSLIB) { if (!e || !e.y) continue; const eym = e.y * 12 + (e.m || 12); if (eym <= s.histYM || eym > ym) continue;
+    const needPerson = w => { const fo = (s.figOver || {})[w]; if (fo && fo.dead === true) return false; if (fo && fo.dead === false) return true; const pp = (s.people || {})[w] || (s.dossiers || {})[w]; if (pp && (pp.dead || (pp.died != null && pp.died <= e.y))) return false; return true; };
     const needOK = arr(e.need).every(nm => { const w = String(nm || '').replace(/在世$/, ''); if (!w || !/在世$/.test(String(nm))) return true;
-      const pp = (s.people || {})[w] || (s.dossiers || {})[w]; if (pp && (pp.dead || (pp.died != null && pp.died <= e.y))) return false;   // 当事人已死，史事改由本局走
+      if (!needPerson(w)) return false;   // 玩家已经让这个人死了，这座城不再照史书易主
       if (s.mapOwn && Object.values(s.mapOwn).some(x => x && x.owner === '你' && String(x.why || '').includes(w))) return false; return true; });
     if (!needOK) continue;
     for (const d of arr(e.do)) { if (!d || !d.own || !d.to) continue; const k = geoStem(d.own); if (!k) continue;
@@ -7328,7 +7329,8 @@ function mapOwners(s) {
     else if (v.owner === '你') own.set(k, { who: '你', col: ME_COL, st: '得' });
     else if (v.owner) { const ex = [...own.values()].find(o => o.who === v.owner); own.set(k, { who: v.owner, col: ex ? ex.col : '#7a6a5a', st: '失' }); } }
   for (const [k, v0] of Object.entries(s.mapHist || {})) { if (!v0) continue; const v = mapStateOf(s, k); if (!v || v.st !== '史') continue;
-    const ex = [...own.values()].find(o => o.who === v.owner); own.set(k, { who: v.owner, col: ex ? ex.col : '#5d4e8a', st: '史' }); }
+    let col = '#5d4e8a'; try { const R = realmsAt(s.clock.y, s.clock.m), hit = R && R.list.find(x => x.name === v.owner); if (hit && hit.col) col = hit.col; } catch (_) {}
+    const ex = [...own.values()].find(o => o.who === v.owner); own.set(k, { who: v.owner, col: col || (ex && ex.col) || '#5d4e8a', st: '史' }); }
   return own;
 }
 /* ---------- 政区：联网查 + DeepSeek 照《地理志》核定，坐标取 CHGIS ---------- */
@@ -10763,7 +10765,7 @@ function realmsAt(y, m) {
   // 被盖住的内置条目不再另算一家，只有它没画到的地方（更远的周边各族）照内置史料
   const tok = n => { const t = String(n || '').replace(/[（）()·、\s]+/g, '|').split('|').filter(Boolean); return t; }, akin = (a, b) => tok(a).some(x => tok(b).some(y => x === y || (x.length >= 2 && y.length >= 2 && (x.includes(y) || y.includes(x)))));
   // 落在江山时序某一家里头、名字又对不上的割据（唐中后期的河朔藩镇这类）不并掉：当作那一家里的飞地，照自己够得着的远近另画
-  const encl = []; if (JS) for (const r of rows) { const f = JS.polities.find(f => r.pts.some(([x, y2]) => jsInFeat(f, x, y2))); if (f) { if (r.base || akin(f.title, r.n)) { cov.add(r); if (!r.base && f.role !== 'main' && !ren[f.title]) ren[f.title] = r.n; } else if (/镇$|节度|藩/.test(r.n)) encl.push(r); else cov.add(r); } }
+  const encl = []; if (JS) for (const r of rows) { const f = JS.polities.find(f => r.pts.some(([x, y2]) => jsInFeat(f, x, y2))); if (f) { if (r.base || akin(f.title, r.n)) { cov.add(r); if (!r.base && f.role !== 'main' && !ren[f.title]) ren[f.title] = r.n; } else if (/镇$|节度|藩/.test(r.n)) encl.push(r); else if (!(!r.parent && !(Number.isInteger(r.y0) && Number.isInteger(r.y1)) && r.r <= 1.2)) cov.add(r); } }   // 只占几个月、半径又不大的（侯景、承圣三年十二月的江陵）不并进整年那一幅，这一月另算一家
   const nmOf = f => ren[f.title] || String(f.title || '').trim(), rowsU = JS ? rows.filter(r => !cov.has(r)) : rows;
   const jsN = JS ? [...new Set(JS.polities.map(nmOf).filter(Boolean))] : [];
   const names = [...new Set(jsN.concat(rowsU.map(r => r.n)))]; if (names.length < 2) return null;
@@ -10796,6 +10798,9 @@ function realmsAt(y, m) {
     if (nm) { const segs = FIX.get(nm); if (segs) { const hit = segs.filter(x => x[0] <= yv && yv <= x[1] + 0.999 && (x.length < 5 || Math.hypot((x[3] - lon) * Math.cos(lat * Math.PI / 180), x[4] - lat) < 0.7)).pop(); if (hit) { const v = list.find(x => x.name === hit[2]) || list.find(x => String(x.name).replace(/[（(].*$/, "") === String(hit[2]).replace(/[（(].*$/, "")); if (v) return v; } } }   // 校订表优先（州名＋年）
     const k = lon.toFixed(2) + ',' + lat.toFixed(2); if (cache.has(k)) return cache.get(k);
     if (JS) { let eb = null, ed = 1e9; for (const r of encl) for (const [x, y2] of r.pts) { const e = Math.hypot((x - lon) * Math.cos(lat * Math.PI / 180), y2 - lat); if (e < ed && e <= r.r) { ed = e; eb = r; } } if (eb) { const v = list.find(x => x.name === eb.n) || null; cache.set(k, v); return v; } }
+    // 整年一幅的国界盖不住只写到月的小块：半径不超过一度二、年份带小数、又不是正统王朝整片的，这一月照内置；和国界本来就是同一家的不另画
+    if (JS) { let mb = null, md = 1e9, mi = -1; for (const r of rows) { if (r.base || r.parent || (Number.isInteger(r.y0) && Number.isInteger(r.y1)) || !(r.r <= 1.2)) continue; let d = 1e9; for (const [x, y2] of r.pts) { const e = Math.hypot((x - lon) * Math.cos(lat * Math.PI / 180), y2 - lat); if (e < d) d = e; } if (d > r.r) continue; if (d < md - 0.05 || (Math.abs(d - md) <= 0.05 && r.i > mi)) { md = d; mb = r; mi = r.i; } }
+      if (mb) { let polyN = ''; for (const f of JS.polities) if (jsInFeat(f, lon, lat)) { polyN = nmOf(f); break; } if (polyN && !(polyN === mb.n || akin(polyN, mb.n))) { const v = list.find(x => x.name === mb.n) || null; cache.set(k, v); return v; } } }
     if (JS) for (const f of JS.polities) if (jsInFeat(f, lon, lat)) { const v = list.find(x => x.name === nmOf(f)) || null; cache.set(k, v); return v; }
     let best = null, bd = 1e9, bi = -1;
     for (const r of rows) { if (r.parent && r.kind !== '附') continue;   // 本国内部的州路省、并色的藩镇不跟别国争地盘：先定这地方归哪国，再在那国里分深浅（R-278 审查：元的四川行省吞了明玉珍的成都、清的云南吞了吴三桂的昆明）
@@ -11069,7 +11074,9 @@ function stratMap(s) {
             if (!f || !f._bb || !f._polys || !visB(f._bb)) continue;
             let v = null;
             try { if (f.anchor && f.anchor.length === 2) v = BRm.of(f.anchor[0], f.anchor[1]); } catch (_) {}
-            if (!v) v = BRm.list.find(x => x.name === f.title) || null;
+            const sameN = (a, b) => { a = String(a || ''); b = String(b || ''); return !!(a && b && (a === b || (a.length >= 2 && b.length >= 2 && (a.includes(b) || b.includes(a))))); };
+            if (v && f.title && !sameN(v.name, f.title)) v = null;   // 国界的锚点落在只占几个月的小块上，不能把整片国都改成那一小块
+            if (!v) v = BRm.list.find(x => x.name === f.title) || BRm.list.find(x => sameN(x.name, f.title)) || null;
             const name = (v && v.name) || f.title || '';
             if (!name) continue;
             const rings = [];
@@ -11133,8 +11140,8 @@ function stratMap(s) {
     for (let i = 0; i < nx; i++) { Gd.push([]); for (let j = 0; j < ny; j++) { const gx = i * cell + cell / 2, gy = j * cell + cell / 2, lon = x0 + (gx - 10) / (W - 20) * (x1 - x0), lat = y1 - (gy - 10) / (H - 20) * (y1 - y0), e = elevAt(lon, lat);
       if (e != null && e < 0) { Gd[i].push(null); continue; } if (plOf) { const f = polyAt(PL, lon, lat); if (f && plOf.has(f)) { Gd[i].push(null); continue; } }
       const [best, bd] = nearP(gx, gy); const cellU = bd < lim ? best : e == null ? (BRm && BRm.of(lon, lat) ? outOf(lon, lat) : null) : inRealm(best, lon, lat, bd) ? best : outOf(lon, lat);
-      if (jsCover && cellU) { const fi = jsCover[j * nx + i]; if (fi >= 0) { const o = ownOf(cellU); if (!(o && (o.st === '毁' || o.st === '叛'))) { const nm = cellU.outer ? (cellU.frontier && cellU.frontier.name) : ((M.reg(cellU) || {}).name); if (nm && nm === jsFeatName[fi]) { Gd[i].push(null); continue; } } } }
-      Gd[i].push(cellU); } }   // 高程图外头（远海）不知是海是陆，离治所远的不铺色。和江山时序同一家的陆地让多边形来画，不再铺方格
+      if (jsCover && cellU) { const fi = jsCover[j * nx + i]; if (fi >= 0) { const polyN = jsFeatName[fi], o = ownOf(cellU), regN = cellU.outer ? (cellU.frontier && cellU.frontier.name) : ((M.reg(cellU) || {}).name); const touched = o && (o.st === '得' || o.st === '失' || o.st === '史' || o.st === '毁' || o.st === '叛'); const who = touched ? (o.who === '你' ? (String(pol0(s) || '') || '你') : String(o.who || '')) : ''; const sameN = (a, b) => !!(a && b && (a === b || String(a).includes(b) || String(b).includes(a))); if (touched && (o.st === '毁' || o.st === '叛' || (who && !sameN(who, polyN)))) { /* 玩家打下丢掉、或史事改成了别家：留着方格，不让整年国界盖住 */ } else if (regN && regN === polyN) { Gd[i].push(null); continue; } } }
+      Gd[i].push(cellU); } }   // 高程图外头（远海）不知是海是陆，离治所远的不铺色。和江山时序同一家、又没被改过的陆地让多边形来画
     const pIx = new Map(), pref = u => u.lv === 3 ? u.p || u.n : u.n, tint = u => { const n = fine ? pref(u) : M.prov(u); if (!pIx.has(n)) pIx.set(n, pIx.size); return n ? TINT[pIx.get(n) % TINT.length] : '#999'; };
     const split = M.ok && M.A.split, fillOf = u => { if (u.outer) return u.frontier ? u.frontier.col : '#d9cfb4'; const o = ownOf(u), r = M.reg(u); if (o) return o.col; if (r && r.vassal && VPAT.has(r.name)) return `url(#${VPAT.get(r.name)})`; return r && r.col ? r.col : MAP_PLAIN; };
     const strong = u => u.outer ? !!u.frontier : !!(ownOf(u) || (M.reg(u) && M.reg(u).col));   // 政权、地盘的颜色要看得出来
