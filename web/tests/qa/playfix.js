@@ -245,7 +245,7 @@ const path = require('path');
       s.turn = 3;
       s.actsNow = [];
       CUR_RULING = null;
-      const rows = ['不完成', '不算办成', '办不成', '办成', '没多久就办成了', '部分办成'].map((state, i) => {
+      const rows = ['不完成', '不算办成', '办不成', '办成', '没多久就办成了', '部分办成', '不许办成', '不准办成', '不行'].map((state, i) => {
         const x = actNew(s, { type: '令', what: '修城门' + i, who: '自己' });
         return { id: x.id, state, x };
       });
@@ -254,6 +254,7 @@ const path = require('path');
       if (rows[0].x.state !== '受阻' || rows[1].x.state !== '受阻' || rows[2].x.state !== '受阻') bad.push('没办成被记成办成了：' + got);
       if (rows[3].x.state !== '办成' || rows[4].x.state !== '办成') bad.push('办成了的没记上：' + got);
       if (rows[5].x.state !== '部分办成') bad.push('部分办成被记满了：' + got);
+      if (rows[6].x.state !== '受阻' || rows[7].x.state !== '受阻' || rows[8].x.state !== '受阻') bad.push('不许办成仍算办成：' + got);
     } catch (e) { bad.push('办成误判出错：' + e.message); }
     try {
       const s = newSave({ name: '周道显', gender: '男', age: 24, role: '绸缎商之子', gregorianYear: 1636, month: 4, day: 10, place: '长沙府', polity: '明' });
@@ -293,6 +294,29 @@ const path = require('path');
       const html = factionPanel(land);
       if (!/据地30处/.test(html)) bad.push('地盘册上有三十处，面板没照着写：' + html.slice(0, 180));
     } catch (e) { bad.push('已故与据地出错：' + e.message); }
+    try {
+      const s = newSave({ name: '马希范', gender: '男', age: 33, role: '楚王', gregorianYear: 932, month: 6, day: 2, place: '潭州', polity: '楚' });
+      s.household = [{ relation: '妻', name: '裴婉' }, { relation: '客', name: '周奎' }, { relation: '妹', name: '杨芷' }];
+      CUR_RULING = null;
+      applyReply(s, {
+        reply: '问过家里，人还都在。',
+        elapsedDays: 0, elapsedHours: 2,
+        household: [
+          { name: '裴婉', change: '拼死护着孩子' },
+          { name: '周奎', change: '听说死了，其实是谣传过世' },
+          { name: '杨芷', change: '不是病故，是嫁出' },
+        ],
+      }, '问问家里');
+      const liu = s.household.find(x => x.name === '裴婉');
+      const guang = s.household.find(x => x.name === '周奎');
+      const mei = s.household.find(x => x.name === '杨芷');
+      if (liu && liu.dead) bad.push('拼死被记成死了');
+      if (guang && guang.dead) bad.push('谣传过世被记成死了');
+      if (mei && mei.dead) bad.push('不是病故是嫁出被记成死了');
+      if (mei && !mei.away) bad.push('嫁出没记成离家');
+      applyReply(s, { reply: '裴婉病故，家里办丧。', elapsedDays: 0, elapsedHours: 2, household: [{ name: '裴婉', change: '病故' }] }, '料理后事');
+      if (!s.household.find(x => x.name === '裴婉').dead) bad.push('病故没记上');
+    } catch (e) { bad.push('家里人死活出错：' + e.message); }
     return bad;
   });
   if (errs.length) bad.push(...errs);

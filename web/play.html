@@ -1768,7 +1768,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261213054241';
+const BUILD = '20261213093026';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -8714,7 +8714,7 @@ function applyActs(s, d) {
   const idOf = id => { const t = arr(s.actsNow).find(a => a.tmp === id); return t ? t.realId : id; };
   for (const r of arr(d && d.actResults).slice(0, 12)) {
     if (!r || !r.id) continue; const x = arr(s.acts).find(z => z.id === idOf(one(r.id, 8))); if (!x) continue;
-    const rawSt = String(r.state || ''), negSt = /(不|没|未|非)(算)?(办成|完成|成了)|办不成|不成功/.test(rawSt);
+    const rawSt = String(r.state || ''), negSt = /(不|没|未|非)(算|许|准)?(办成|完成|成了)|办不成|不成功|不行/.test(rawSt);
     let st = !negSt && /办成|成了|完成/.test(rawSt) && !/部分/.test(rawSt) ? '办成' : /部分/.test(rawSt) ? '部分办成' : /驳/.test(rawSt) ? '驳回' : /受阻|失败|没成|办砸/.test(rawSt) || negSt ? '受阻' : /搁/.test(rawSt) ? '搁下' : '拖着';
     // 裁定在写之前定的成败压过正文（任务十六第四步）：这一回新开的单子，裁定说办不到、越权的，记账报「办成」也只记受阻
     { const an = arr(s.actsNow).find(z => z.realId === x.id); if (an && /办成/.test(st)) { const rs = arr(CUR_RULING && CUR_RULING.steps).find(t => t && simText(t.what || '', x.what) >= 0.3); if (an.over === 'ok' && /越权/.test(String(an.ok || '')) && !(rs && /办不到|办不成/.test(String(rs.ok || '')))) { overPress(s, an); } else if (rs && /办不到|办不成/.test(String(rs.ok || '')) || /越权/.test(String(an.ok || ''))) { st = '受阻'; r.why = one((rs && rs.why) || '越了权限，办不下去', 60); r.changed = '没改'; s.unbooked = arr(s.unbooked).concat([{ turn: s.turn, text: `正文写「${one(x.what, 20)}」办成了，可照你的身份和手里的东西这一步办不到，账上记受阻` }]).slice(-30); } } }
@@ -19178,7 +19178,9 @@ function applyReply(s, d, said) {
     for (const h of arr(d.household).slice(0, 6)) {
       if (!h || !h.name) continue;
       const ch = String(h.change || ''), m = s.household.find(x => x.name === h.name);
-      if (/过世|去世|身故|病故|亡故|殁|夭折|死/.test(ch) && !/逃亡|流亡|亡命|故乡|故里|死里逃生|没死/.test(ch)) { if (m) { m.dead = true; m.deadTurn = s.turn; m.pregnant = null; } }
+      const rumorDie = /谣传|传闻|听说|据说|讹传|诈死|装死|(不|没|未|非)(是|曾|有)?(真|已)?(过世|去世|身故|病故|亡故|死)/.test(ch);
+      const died = /过世|去世|身故|病故|亡故|殁|夭折|死了|身亡|故去|不在了|病死|战死|处死|赐死|杀死|已死|身死|死于|卒于|病卒|暴卒|薨/.test(ch);
+      if (died && !rumorDie) { if (m) { m.dead = true; m.deadTurn = s.turn; m.pregnant = null; } }
       else if (/嫁出|离家|入赘/.test(ch)) { if (m) { m.away = true; m.note = one(ch + (h.note ? '，' + h.note : ''), 30); } }
       else if (/回家/.test(ch)) { if (m) m.away = false; }
       else if (/有孕|有喜|怀上|身孕/.test(ch)) { const w = m || s.household.find(x => /妻|妾|室|通房/.test(x.relation) && !x.dead); if (w && !w.pregnant) { const ym = ymOf(s.clock); w.pregnant = { at: ym, due: ym + 9 + (seeded(ym + w.name.length) < 0.3 ? 1 : 0) }; } else if (!w && s.protagonist.gender === '女' && !s.preg) { const ym = ymOf(s.clock); s.preg = { at: ym, due: ym + 9 }; } }
