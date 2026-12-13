@@ -1768,7 +1768,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261213161142';
+const BUILD = '20261213164254';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -4690,8 +4690,8 @@ async function judgePeople(s, names) {
   const L = L0.filter(n => !packed.includes(n)).slice(0, 6); if (!L.length) return packed;
   const R = realNameSet(s), real = L.filter(n => R.has(n));
   const found = real.length && canSearch() ? await searchFirst(s, real.slice(0, 3).flatMap(n => [`${n} 生平`, `${n} 善 擅长 评价`])) : '';
-  const info = n => { const v = (s.people || {})[n] || {}, d = (s.dossiers || {})[n] || {}, c = chkOf(s, n), m = arr(s.household).find(x => x.name === n), po = findPost(s, n), tl = talentOf(s, n);
-    return `· ${n}：${R.has(n) || (tl && tl.real) ? '史书真人' : '虚构人物'}；${[tl && (tl.qual ? '出身' + tl.qual.txt + (tl.qual.lv ? '（' + tl.qual.lv + '）' : '') : tl.from), tl && tl.jiguan && '籍贯' + tl.jiguan, tl && tl.situation, m && m.relation, v.role, po && po.title, v.age != null ? v.age + '岁' : '', v.tie, v.personality, d.identity, d.origin && '出身' + d.origin, d.character && '为人' + d.character, arr(d.career).slice(0, 4).map(x => (x.y || '') + x.post).join('、'), c && c.who].filter(Boolean).join('；')}${N0(v.favor) != null ? `；对主角好感${v.favor}` : ''}`; };
+  const info = n => { const v = (s.people || {})[n] || {}, d = (s.dossiers || {})[n] || {}, c = chkOf(s, n), m = arr(s.household).find(x => x.name === n), po = findPost(s, n), tl = talentOf(s, n), fv0 = N0(v.favor) != null ? N0(v.favor) : favorOf(s, n);
+    return `· ${n}：${R.has(n) || (tl && tl.real) ? '史书真人' : '虚构人物'}；${[tl && (tl.qual ? '出身' + tl.qual.txt + (tl.qual.lv ? '（' + tl.qual.lv + '）' : '') : tl.from), tl && tl.jiguan && '籍贯' + tl.jiguan, tl && tl.situation, m && m.relation, v.role, po && po.title, v.age != null ? v.age + '岁' : '', v.tie, v.personality, d.identity, d.origin && '出身' + d.origin, d.character && '为人' + d.character, arr(d.career).slice(0, 4).map(x => (x.y || '') + x.post).join('、'), c && c.who].filter(Boolean).join('；')}${fv0 != null ? `；对主角好感${fv0}` : ''}`; };
   const { text } = await callClaude(`你是熟读正史、方志、笔记的史家，替一局历史游戏评定人物的各项（${PSTATS.join('、')}）。此刻：${timeText(s.clock)}，主角${s.protagonist.name}（${s.protagonist.role}）。
 ${STAT_SCALE}
 - 史书真人：照下面的资料和你确知的史书记载评（他打过什么仗、办过什么事、史家怎么评他），依据写具体史事；资料和史书都没提的那项，照他的出身、官职、年纪按常情推，依据前面写「推：」。
@@ -6071,7 +6071,7 @@ ${hasHist(s) ? histBlock(s) + '\n' : ''}${B.text ? '【搜到的资料】\n' + B
 const homeDue = s => s && s.clock && s.turn >= 1 && SETTINGS.world !== false && (arr(s.household).some(m => !m.dead) || Object.keys(s.people || {}).length) && s.homeAt !== Math.floor(ymOf(s.clock)) && !(s.hmFail != null && s.turn - s.hmFail < 2);
 async function buildHome(s) {
   const ym = Math.floor(ymOf(s.clock)), p = s.protagonist, u = (s.money || {}).unit || '两';
-  const HH = arr(s.household).filter(m => !m.dead).slice(0, 24).map(m => `${m.relation}${m.name}${m.age != null ? '（' + m.age + '岁）' : ''}${m.mother ? '，生母' + m.mother : ''}${m.pregnant ? '，有孕' : ''}${m.note ? '，' + cut(m.note, 30) : ''}${m.away ? '，不在家' : ''}${(s.people || {})[m.name] && s.people[m.name].favor != null ? '，对主角好感' + s.people[m.name].favor : ''}`).join('；');
+  const HH = arr(s.household).filter(m => !m.dead).slice(0, 24).map(m => `${m.relation}${m.name}${m.age != null ? '（' + m.age + '岁）' : ''}${m.mother ? '，生母' + m.mother : ''}${m.pregnant ? '，有孕' : ''}${m.note ? '，' + cut(m.note, 30) : ''}${m.away ? '，不在家' : ''}${favorOf(s, m.name) != null ? '，对主角好感' + favorOf(s, m.name) : ''}`).join('；');
   const ppl = livePeople(s).filter(([k]) => !arr(s.household).some(m => m.name === k)).slice(0, 12).map(([k, v]) => `${k}（${v.tie || v.role || ''}${v.favor != null ? '，好感' + v.favor : ''}${v.feel ? '，心里' + v.feel.feel + v.feel.toward : ''}）`).join('；');
   const est = s.estate || {}, open = arr(s.press).filter(x => x.state === '临门' && x.kind === '家事');
   const { text } = await callClaude(`你是深通世情、礼法和人心的推演者，替一局历史游戏推主角家里和身边这个月的事。不写故事，只推演。照这个年代（${timeText(s.clock)}，${s.place.polity || ''}）的礼法、名分、风俗和人情推，不用今天的眼光；人人有私心，但不是人人都在使坏，多数日子平平常常；没有来由的风波不写，揩油贪墨多数月份没有。
@@ -6111,7 +6111,7 @@ ${open.length ? '【还没了结的家事（不要重复列）】' + open.map(x 
   }
   for (const h of arr(d.hearts).filter(x => x && x.who && x.feel && known.has(one(x.who, 10))).slice(0, 3)) { const v = (s.people || {})[one(h.who, 10)]; const rec = { toward: !one(h.toward, 10) || /^主角$/.test(one(h.toward, 10)) ? p.name : one(h.toward, 10), feel: one(h.feel, 6), why: one(h.why, 50), shows: one(h.shows, 50), ym };
     if (v) v.feel = rec; else { const m = arr(s.household).find(z => z.name === one(h.who, 10)); if (m) m.feel = rec; }
-    if (rec.toward === p.name) { const t = v || {}; const f0 = num(t.favor) ?? 0, dv = !rec.why ? 0 : /爱|敬|服|感/.test(rec.feel) ? 5 : /怨|恨|惧|疏|妒/.test(rec.feel) ? -5 : 0; if (v && dv) { v.favor = Math.max(-100, Math.min(100, f0 + dv)); noteFavor(s, one(h.who, 10), f0, v.favor, rec.why); } } }
+    if (rec.toward === p.name) { const nm = one(h.who, 10), dv = !rec.why ? 0 : /爱|敬|服|感/.test(rec.feel) ? 5 : /怨|恨|惧|疏|妒/.test(rec.feel) ? -5 : 0; if (dv && ((s.people || {})[nm] || arr(s.household).some(z => z && z.name === nm))) favorPut(s, nm, (favorOf(s, nm) ?? 0) + dv, rec.why); } }
   for (const b of arr(d.biz).filter(x => x && x.what && num(x.delta) != null).slice(0, 3)) { if (!s.money || s.money.cash == null) break; const lim = Math.max(50, Math.abs(s.money.cash) * 0.3), dv = Math.max(-lim, Math.min(lim, num(b.delta))); s.money.cash = Math.round((s.money.cash + dv) * 100) / 100; out.push(`${one(b.what, 12)}${dv >= 0 ? '赚了' : '亏了'}${fmtN(Math.abs(dv), u)}（${one(b.why, 30)}）`); }
   const hm = num(d.harmony); s.home = { harmony: hm == null ? (s.home && s.home.harmony != null ? s.home.harmony : null) : Math.max(0, Math.min(100, hm)), why: one(d.harmonyWhy, 60) || (s.home && s.home.why) || '', ym };
   { const room = Math.max(1, 3 - open.length); let k = 0; const keep = add.filter(x => x.kind !== '家事' || ++k <= room); add.length = 0; add.push(...keep); }   // 家事也不堆：手上压着的多，这个月就少来
@@ -6129,7 +6129,7 @@ function pressHit(s, x, scale) {
   const out = [], G = s.gov ? s.gov.stats : null;
   for (const e of arr(x.effects)) { const dv = Math.round(e.delta * (scale || 1) * 10) / 10; if (!dv) continue;
     const fv = String(e.key).match(/^好感[:：](.+)$/);
-    if (fv) { const v = s.people && s.people[fv[1].trim()]; if (v) { v.favor = Math.max(-100, Math.min(100, (Number(v.favor) || 0) + dv)); out.push(`${fv[1].trim()}好感${dv > 0 ? '+' : ''}${dv}`); } continue; }
+    if (fv) { const nm = fv[1].trim(); if ((s.people && s.people[nm]) || arr(s.household).some(z => z && z.name === nm)) { favorPut(s, nm, (favorOf(s, nm) ?? 0) + dv, '临门的处置'); out.push(`${nm}好感${dv > 0 ? '+' : ''}${dv}`); } continue; }
     if (/名声|声望/.test(e.key) && !(G && G[e.key] != null)) { s.renown = Math.max(0, (s.renown || 0) + dv); out.push(`名声${dv > 0 ? '+' : ''}${dv}`); continue; }
     if (/^(现钱|家财|银钱|钱)$/.test(e.key) && s.money && s.money.cash != null) { const lim = Math.max(200, Math.abs(s.money.cash)); s.money.cash = Math.round((s.money.cash + Math.max(-lim, Math.min(lim, dv))) * 100) / 100; out.push(`现钱${dv > 0 ? '+' : ''}${fmtN(dv, s.money.unit || '')}`); continue; }
     if (/家宅|和睦/.test(e.key)) { s.home = s.home || { harmony: null }; if (s.home.harmony != null) { s.home.harmony = Math.max(0, Math.min(100, s.home.harmony + dv)); out.push(`家宅和睦${dv > 0 ? '+' : ''}${dv}`); } continue; }
@@ -6506,11 +6506,27 @@ function heirOf(s) { const law = (s.laws || {}).succ || '嫡长', H = lineage(s)
   if (law === '幼子' && sons.length) return h || sons.slice().sort((a, b) => (num(a.age) || 0) - (num(b.age) || 0))[0];
   if (law === '选举') { const pool = sons.concat(bros).filter(k => (num(k.age) || 0) >= 15); if (pool.length) return pool.map(k => [k, (num(k.favor) || 0) + (k === h ? 15 : 0) + Math.min(20, (num(k.age) || 0) / 3)]).sort((a, b) => b[1] - a[1])[0][0]; }
   if (h) return h; return sons.find(k => /嫡|长/.test(k.relation)) || sons.sort((a, b) => (num(b.age) || 0) - (num(a.age) || 0))[0] || null; }
-/** 好感照人记：账上的人记在 people，家里的人记在 household（情分一回最多动五点、要有缘由） */
+/** 好感照人记：账上有数用账上的，没有就用家室里的。两边写成同一个数，不再各加各的（情分一回最多动五点、要有缘由） */
+function favorOf(s, name) {
+  if (!s || !name) return null;
+  const v = (s.people || {})[name];
+  if (v && N0(v.favor) != null) return N0(v.favor);
+  const m = arr(s.household).find(x => x && x.name === name);
+  return m && N0(m.favor) != null ? N0(m.favor) : null;
+}
+function favorPut(s, name, next, why, quiet) {
+  if (!s || !name || next == null || !Number.isFinite(Number(next))) return;
+  next = Math.max(-100, Math.min(100, Number(next)));
+  const v = (s.people || {})[name];
+  const m = arr(s.household).find(x => x && x.name === name);
+  if (!v && !m) return;
+  const f0 = favorOf(s, name) ?? 0;
+  if (v) { v.favor = next; if (!quiet) noteFavor(s, name, f0, next, why); }
+  if (m) { m.favor = next; if (why && !quiet) m.favorWhy = one(why, 30); }
+}
 function favorAdj(s, name, d, why) {
-  if (!name || !d) return; d = Math.max(-5, Math.min(5, d)); const v = (s.people || {})[name];
-  if (v) { const f0 = num(v.favor) ?? 0; v.favor = Math.max(-100, Math.min(100, f0 + d)); noteFavor(s, name, f0, v.favor, why); }
-  const m = arr(s.household).find(x => x && x.name === name); if (m) { m.favor = Math.max(-100, Math.min(100, (num(m.favor) ?? 0) + d)); m.favorWhy = one(why, 30); }
+  if (!name || !d) return; d = Math.max(-5, Math.min(5, d));
+  favorPut(s, name, (favorOf(s, name) ?? 0) + d, why);
 }
 const kidMother = (s, k) => k.mother || (lineage(s).spouses.find(sp => String(sp.note || '').includes(k.name)) || {}).name || '';
 /* ========== 立嗣有后果（2026-11-02 玩家：「立储的事情完全没有任何对现实中的影响……没有后宅以及这种派系斗争」）：
@@ -6559,7 +6575,7 @@ function haremMonthly(s) {
   let L = null; try { L = lineage(s); } catch (_) { return []; }
   const SP = (L.spouses || []).filter(x => x && !x.dead); if (SP.length < 2) return [];
   const ym = Math.floor(ymOf(s.clock)); if (s.haremCalcYM === ym) return []; s.haremCalcYM = ym;
-  const out = [], fav = n => num((s.people || {})[n] && s.people[n].favor) || 0;
+  const out = [], fav = n => favorOf(s, n) || 0;
   for (const x of SP) if (x.standing == null) x.standing = Math.max(0, Math.min(5, Math.floor((fav(x.name) + 50) / 25)));
   const order = SP.slice().sort((a, b) => fav(b.name) - fav(a.name)), top = order[0];
   for (const x of SP) { const f = fav(x.name), want = Math.max(0, Math.min(5, Math.floor((f + 50) / 22)));
@@ -6580,7 +6596,7 @@ function haremMonthly(s) {
 function haremLine(s) {
   let L = null; try { L = lineage(s); } catch (_) { return ''; }
   const SP = (L.spouses || []).filter(x => x && !x.dead); if (SP.length < 2) return '';
-  const fav = n => num((s.people || {})[n] && s.people[n].favor) || 0;
+  const fav = n => favorOf(s, n) || 0;
   const kids = x => L.kids.filter(k => !k.dead && kidMother(s, k) === x.name).map(k => k.name).join('、');
   const secret = arr(s.gmNotes).slice(-8).filter(x => /后宅暗中/.test(x.text || '')).map(x => '\n· ' + x.text.replace(/^后宅暗中：/, '') + '（主角未必察觉）').join('');
   return '【后宅暗流（程序记的账；写后宅戏照此演，谁得宠谁失意、谁在生事都是真的）】\n' + SP.map(x => `· ${x.relation}${x.name}：情分${fav(x.name)}${x.standing != null ? '，位分' + ['最低', '低', '平', '中', '高', '最高'][x.standing] : ''}${x.pregnant ? '，有孕' : ''}${kids(x) ? '，所出' + kids(x) : ''}`).join('\n') + secret;
@@ -6656,7 +6672,7 @@ function clanHtml(s) {
   return `${ORGMSG ? `<div class="muted" style="margin:6px 0">${esc(ORGMSG)}</div>` : ''}<div class="h" style="margin-top:6px"><span class="seal">谱</span>族谱<span class="note">${esc(String(s.protagonist.name || '').slice(0, 1))}氏 · 声望${esc(s.renown ?? 0)}（${esc(tierOf(s.renown))}）</span></div>
     <div class="lineage">${row('祖辈', L.up)}${row('父母', L.parents)}<div class="lrow"><span class="lt">本人</span><span class="lpc me"><b>${esc(s.protagonist.name)}</b><small>${esc(s.protagonist.age ?? '')}岁</small></span>${L.spouses.map(pc).join('')}</div>${row('兄弟姊妹', L.sibs)}${row('子女', L.kids)}${row('孙辈', L.grand)}</div>
     ${L.kids.filter(k => !k.dead && /子/.test(k.relation)).length ? `<div class="opost"><span class="muted">立嗣：</span>${L.kids.filter(k => !k.dead && /子/.test(k.relation)).map(k => `<button class="link" data-heir="${esc(k.name)}">${h && h.name === k.name ? '✓' : ''}${esc(k.name)}</button>`).join('')}<span class="muted">（立谁、越过谁，家里和朝中都有人记着）</span></div>` : ''}
-    ${L.spouses.filter(x => !x.dead).length ? `<div class="h" style="font-size:14px">后宅</div><div class="list">${L.spouses.filter(x => !x.dead).map(x => `<div><b>${esc(x.relation)}${esc(x.name)}</b>${x.age != null ? ` <span class="muted">${esc(x.age)}岁</span>` : ''} <span class="muted">情分 ${esc(num(x.favor) ?? ((s.people || {})[x.name] || {}).favor ?? 0)}${L.kids.filter(k => !k.dead && kidMother(s, k) === x.name).length ? ' · 所出：' + esc(L.kids.filter(k => !k.dead && kidMother(s, k) === x.name).map(k => k.name).join('、')) : ''}${x.standing != null ? ` · 位分${['最低', '低', '平', '中', '高', '最高'][x.standing] || ''}` : ''}${x.pregnant ? ' · 有孕' : ''}</span> ${Object.entries(HAREM_ACT).map(([k, a]) => `<button class="link" data-harem="${esc(x.name)}" data-hact="${k}">${a[0]}</button>`).join('')}</div>`).join('')}</div>` : ''}
+    ${L.spouses.filter(x => !x.dead).length ? `<div class="h" style="font-size:14px">后宅</div><div class="list">${L.spouses.filter(x => !x.dead).map(x => `<div><b>${esc(x.relation)}${esc(x.name)}</b>${x.age != null ? ` <span class="muted">${esc(x.age)}岁</span>` : ''} <span class="muted">情分 ${esc(favorOf(s, x.name) ?? 0)}${L.kids.filter(k => !k.dead && kidMother(s, k) === x.name).length ? ' · 所出：' + esc(L.kids.filter(k => !k.dead && kidMother(s, k) === x.name).map(k => k.name).join('、')) : ''}${x.standing != null ? ` · 位分${['最低', '低', '平', '中', '高', '最高'][x.standing] || ''}` : ''}${x.pregnant ? ' · 有孕' : ''}</span> ${Object.entries(HAREM_ACT).map(([k, a]) => `<button class="link" data-harem="${esc(x.name)}" data-hact="${k}">${a[0]}</button>`).join('')}</div>`).join('')}</div>` : ''}
     ${(() => { const C = cultOf(s); return `<div class="h" style="font-size:14px">文墨</div><div class="opost">文望${Math.round(C.wen)} · 把诗文写在输入框里点「作诗文」让行家评 <button class="link" data-cult="poem">作诗文</button><button class="link" data-cult="gather" title="花点钱请本地士人雅集一回：文望+、清议+、到场的人情分+">办雅集</button>${C.society ? `<button class="link" data-cult="meet">会文（${esc(C.society.name)}）</button>` : '<button class="link" data-cult="society" title="社名写在输入框里，不写就照地名起">结文社</button>'}${arr(C.works).length ? `<span class="muted">近作：${esc(arr(C.works).slice(-3).map(w => w.k + (w.grade ? '·' + w.grade : '')).join('、'))}</span>` : ''}</div><div class="opost">学问${Math.round(studyOf(s).wen)} · 书名写进输入框再点 <button class="link" data-study="read">读书</button><button class="link" data-study="buybook">买书</button><button class="link" data-study="teach">坐馆教书</button><button class="link" data-study="touming" title="投本地名儒门下游学（学问25以上）">投名师</button><button class="link" data-study="apprentice" title="手艺写在输入框里（如 木匠、铁匠），拜师学徒三年出师">拜师学艺</button></div>`; })()}
     ${marriable.length ? `<div class="opost"><span class="muted">议亲：</span>${marriable.map(k => `<button class="link" data-match="${esc(k.name)}">给${esc(k.name)}（${esc(k.age)}岁）物色人家</button>`).join('')}</div>` : ''}
     ${M.length ? `<div class="list">${M.map((x, i) => `<div><b>${esc(x.family)}</b>（${esc(x.standing)}，家主${esc(x.head)}）的${esc(x.name)}${x.age != null ? esc(x.age) + '岁' : ''}——好处：${esc(x.gain)}；对方要：${esc(x.ask)} <button class="link" data-write="${esc(`为${x.for}议亲：托媒人往${x.family}说合，聘${x.head}家的${x.name}。`)}">托媒说合</button></div>`).join('')}</div>` : ''}
@@ -7684,8 +7700,8 @@ function lookPerson(s, n) {
   const v = (s.people || {})[n], m = arr(s.household).find(x => x.name === n), d = (s.dossiers || {})[n];
   if (!v && !m && !d) return `人物「${n}」：账上没有这个人（正文不许把他写成熟人；要出场就当初见）`;
   const L = [`人物「${n}」：`];
-  if (m) L.push(`家里人，${m.relation || ''}${m.age != null ? '，' + (m.ageAbout ? '约' : '') + m.age + '岁' : ''}${m.mother ? '，生母' + m.mother : ''}${m.dead ? '，已故' : ''}${m.away ? '，不在家' : ''}${m.pregnant ? '，有孕' : ''}${m.note ? '；' + m.note : ''}`);
-  if (v) L.push(`${v.role || ''}${v.tie ? '，' + v.tie : ''}${v.age != null ? '，' + (v.ageAbout ? '约' : '') + v.age + '岁' : ''}；对主角好感${v.favor ?? '未知'}${v.attitude ? '（' + v.attitude + '）' : ''}${v.where ? '；在' + v.where : ''}${v.status ? '；近况：' + v.status : ''}${v.goal ? '；盘算：' + v.goal : ''}${v.plan ? '；打算：' + v.plan : ''}${v.knows ? '；他知道：' + v.knows : ''}${arr(v.traits).length ? '；特质：' + v.traits.join('、') : ''}${v.voice ? '；口吻：' + v.voice : ''}${v.dead ? '；已故' : ''}`);
+  if (m) { const hf = favorOf(s, n); L.push(`家里人，${m.relation || ''}${m.age != null ? '，' + (m.ageAbout ? '约' : '') + m.age + '岁' : ''}${m.mother ? '，生母' + m.mother : ''}${m.dead ? '，已故' : ''}${m.away ? '，不在家' : ''}${m.pregnant ? '，有孕' : ''}${!v && hf != null ? '，对主角好感' + hf : ''}${m.note ? '；' + m.note : ''}`); }
+  if (v) { const hf = N0(v.favor) != null ? N0(v.favor) : favorOf(s, n); L.push(`${v.role || ''}${v.tie ? '，' + v.tie : ''}${v.age != null ? '，' + (v.ageAbout ? '约' : '') + v.age + '岁' : ''}；对主角好感${hf ?? '未知'}${v.attitude ? '（' + v.attitude + '）' : ''}${v.where ? '；在' + v.where : ''}${v.status ? '；近况：' + v.status : ''}${v.goal ? '；盘算：' + v.goal : ''}${v.plan ? '；打算：' + v.plan : ''}${v.knows ? '；他知道：' + v.knows : ''}${arr(v.traits).length ? '；特质：' + v.traits.join('、') : ''}${v.voice ? '；口吻：' + v.voice : ''}${v.dead ? '；已故' : ''}`); }
   if (d) L.push(`档案：${d.identity || ''}${d.post ? '；此时' + d.post : ''}${d.state ? '；' + d.state : ''}`);
   const fl = arr(v && v.opLog).slice(-3); if (fl.length) L.push('；近来好感的变化：' + fl.map(x => `第${x.turn}回${x.d > 0 ? '+' : ''}${x.d}（${x.why}）`).join('，'));
   const ab = archiveBlock(s, n); if (ab) L.push(ab.replace(/^【[^】]*】\n?/, '旧事：'));
@@ -13538,7 +13554,7 @@ function privAct(s, k) {
     return lifeNote(s, '私下', `${T[k]}${cost}${mournNote}${near.length ? '，' + near.map(x => x[0]).join('、') + '都来了，席间说得投机' : ''}`); }
   if (k === 'show') { bodyStrain(s, -2); return lifeNote(s, '私下', `${T[k]}${cost}${mournNote}，散了心`); }
   if (k === 'temple') { bodyStrain(s, -1); s.renown = (num(s.renown) || 0) + 1; return lifeNote(s, '私下', `${T[k]}${cost}，添了香油，${/修行/.test(T[k]) ? '心境渐定' : '求个平安'}`); }
-  if (k === 'ancestor' || k === 'fest' || k === 'home') { const big = k === 'fest' || /^(3|7|11|12)$/.test(String(s.clock.m)); if (s.home && s.home.harmony != null) s.home.harmony = Math.min(100, s.home.harmony + (big ? 4 : 2)); for (const h of arr(s.household).slice(0, 6)) { const v = (s.people || {})[h.name]; if (v) v.favor = Math.min(100, (num(v.favor) || 0) + (big ? 2 : 1)); } bodyStrain(s, -2);
+  if (k === 'ancestor' || k === 'fest' || k === 'home') { const big = k === 'fest' || /^(3|7|11|12)$/.test(String(s.clock.m)); if (s.home && s.home.harmony != null) s.home.harmony = Math.min(100, s.home.harmony + (big ? 4 : 2)); for (const h of arr(s.household).slice(0, 6)) { if (!h || !h.name) continue; const v = (s.people || {})[h.name], f0 = favorOf(s, h.name); if (f0 == null && !v) continue; favorPut(s, h.name, Math.min(100, (f0 ?? 0) + (big ? 2 : 1)), '', true); } bodyStrain(s, -2);
     return lifeNote(s, '私下', `${T[k]}${cost}${k === 'fest' ? '，照' + festNow(s) + '的旧俗办了' : ''}，家里和睦些`); }
   if (k === 'study') { const g = applySkills(s, { skillUse: [{ skill: '文墨', xp: 12 }] }); bodyStrain(s, 1); return lifeNote(s, '私下', `${T[k]}了一个月${g.length ? '，' + g.join('、') : ''}`); }
   if (k === 'martial') { if (B.sick && B.sick.lv === '重') { s.priv[k] = null; ORGMSG = '病着，动不了'; return null; } const g = applySkills(s, { skillUse: [{ skill: T[k] === '校猎' || T[k] === '习射' ? '骑射' : '武艺', xp: 12 }] }); bodyStrain(s, 1); return lifeNote(s, '私下', `${T[k]}${cost}${g.length ? '，' + g.join('、') : ''}`); }
@@ -19278,6 +19294,7 @@ function applyReply(s, d, said) {
       const fv = N0(n.favor); const ofv = N0(o.favor); const favWhy = one(n.favorWhy || n.attitude, 30);
       s.people[k] = { ...o, faded: false, favor: fv != null ? Math.max(-100, Math.min(100, fv)) : o.favor, favorDelta: fv != null && ofv != null ? fv - ofv : 0, role: pick('role'), tie: pick('tie'), personality: pick('personality'), ability: one(n.ability || o.ability, 2), attitude: one(n.attitude || o.attitude, 8), want: pick('want'), status: pick('status'), where: pick('where'), goal: one(n.goal || o.goal, 50), plan: one(n.plan || o.plan, 60), knows: one(n.knows || o.knows, 80), seen: turn, age: o.age };   // 岁数头一回记下，以后程序照年份加；旧账上的本事、口吻、编号、年岁依据照留（以前整条重写，DeepSeek 推的年岁依据一出场就丢）
       noteFavor(s, k, ofv, N0(s.people[k].favor), favWhy);
+      if (fv != null) { const hm = arr(s.household).find(x => x && x.name === k); if (hm) hm.favor = s.people[k].favor; }
     }
     const life = [];
     for (const x of arr(d.lifeEvents).slice(0, 10)) {
