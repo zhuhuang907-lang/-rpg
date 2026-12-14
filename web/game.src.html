@@ -4704,11 +4704,100 @@ ${found}
   s.cast = { place: here, y, n: arr(d.list).length, reals };
   return s.cast;
 }
+/** 城里先有一班邻里（史书没写下这一年是谁的，照常情起名，标拟；不是真人，不顶史书上的官） */
+function benchRoles(y) {
+  const mag = y >= 1368 ? '知县' : '县令', wei = y >= 1368 ? '典史' : '县尉', bing = y >= 1644 ? '把总' : y >= 1368 ? '巡检' : '弓手';
+  return [[mag, '男', 42], ['县丞', '男', 36], [wei, '男', 34], [bing, '男', 31], ['乡绅', '男', 56], ['里正', '男', 49], ['米铺掌柜', '男', 44], ['当铺掌柜', '男', 47], ['酒肆掌柜', '男', 41], ['铁匠', '男', 38], ['塾师', '男', 39], ['寺里住持', '男', 52], ['郎中', '男', 45], ['邻妇', '女', 33], ['接生婆', '女', 51], ['街邻', '男', 27], ['牙人', '男', 38], ['货郎', '男', 29], ['脚夫', '男', 35], ['更夫', '男', 58]];
+}
+function ensureBench(s) {
+  if (!s || !s.clock || !s.protagonist) return;
+  const here = geoCenter(s) || (s.place && s.place.full) || '';
+  if (!here || here.length < 2) return;
+  const y = s.clock.y;
+  s.people = s.people || {};
+  const hereN = Object.values(s.people).filter(v => v && v.bench && v.place === here).length;
+  if (hereN >= 12) return;
+  const total = Object.values(s.people).filter(v => v && v.bench).length;
+  if (total >= 80 && !hereN) return;
+  const mine = String(s.protagonist.role || '');
+  const used = new Set(Object.keys(s.people).concat(arr(s.household).map(m => m && m.name)).filter(Boolean));
+  let offTxt = ''; try { offTxt = officialsAt(s, here, y).map(o => (o.office || '') + (o.name || '')).join(' '); } catch (_) { offTxt = ''; }
+  benchRoles(y).forEach((row, i) => {
+    const role = row[0], gender = row[1], base = row[2];
+    if (Object.values(s.people).some(v => v && v.bench && v.place === here && v.role === role)) return;
+    if (mine.includes(role)) return;
+    if (offTxt && (offTxt.includes(role) || ((role === '知县' || role === '县令') && /县令|知县|县尹/.test(offTxt)))) return;
+    const pool = gender === '女' ? GIVEN_F.filter(g => g && g !== '氏') : (y < 960 ? ((here.charCodeAt(0) + i) % 5 < 3 ? GIVEN_OLD1 : GIVEN_OLD2) : (/乡绅|掌柜|里正|牙人|街邻|住持|郎中|把总|巡检|弓手|铁匠|货郎|脚夫|更夫/.test(role) ? GIVEN_LOW.concat(GIVEN.slice(0, 12)) : GIVEN));
+    let nm = '';
+    for (let t = 0; t < 6 && !nm; t++) {
+      const sur = SURNAMES[Math.floor(seeded(y * 19 + here.charCodeAt(0) * 3 + i * 11 + t * 7) * SURNAMES.length)] || '周';
+      const cand = pickName(s, sur, pool, used);
+      if (cand && cand.length >= 2 && !(typeof figByName === 'function' && figByName(cand, y))) nm = cand;
+    }
+    if (!nm || s.people[nm]) return;
+    const age = Math.max(16, Math.round(base + (seeded(y * 23 + i * 5 + here.length) - 0.5) * 12));
+    s.people[nm] = { role, where: here, place: here, local: true, bench: true, fic: true, favor: 0, seen: s.turn || 0, gender, age };
+  });
+}
+/** 这一年史书、名册里在世的人。同城、官职写到这里的算近处，可以去找。有官职、人在别处的折起来。还在世但这一年没写下官职的，另折一栏，只供打听，不许当成就在身边。籍贯不算此刻所在。 */
+function yearPeople(s) {
+  if (!s || !s.clock || s.clock.y == null) return { near: [], far: [], rest: [] };
+  const y = s.clock.y, here = String(geoCenter(s) || (s.place && s.place.full) || ''), me = (s.protagonist || {}).name;
+  let aka = []; try { aka = placeAka(here, (s.place && s.place.full) || '', y); } catch (_) { aka = [here]; }
+  aka = [...new Set(aka.concat(here).filter(k => k && String(k).length >= 2))];
+  const hitP = t => { const x = String(t || ''); if (!x) return false; return aka.some(k => samePlace(x, k) || x.includes(k)); };
+  const seen = new Map();
+  const take = row => {
+    if (!row || !row.name || row.name === me || row.name.length < 2) return;
+    const prev = seen.get(row.name);
+    const rank = r => r.bucket === 'near' ? 0 : r.bucket === 'far' ? 1 : 2;
+    if (!prev) { seen.set(row.name, row); return; }
+    if (rank(row) < rank(prev)) { if (!row.post) row.post = prev.post; if (!row.place) row.place = prev.place; if (!row.tag) row.tag = prev.tag; seen.set(row.name, row); }
+    else { if (!prev.post && row.post) prev.post = row.post; if (!prev.place && row.place && prev.bucket !== 'rest') prev.place = row.place; if (!prev.tag && row.tag) prev.tag = row.tag; }
+  };
+  try {
+    for (const row of figuresNow(s)) {
+      const f = row.f, r = row.r, post = figPost(f, y) || '', place = (r.at && r.at.place) || '';
+      const close = r.lv === '同地' || hitP(place) || (!!post && hitP(post));
+      const tier = f.t || 3;
+      if (close) take({ name: f.n, post, place, tag: f.tag || '', bucket: 'near', tier });
+      else if (post && tier <= 2) take({ name: f.n, post, place, tag: f.tag || '', bucket: 'far', tier });
+      else if (post) take({ name: f.n, post, place, tag: f.tag || '', bucket: 'far', tier });
+      else if (tier <= 2) take({ name: f.n, post: '', place: '', tag: f.tag || '', bucket: 'rest', tier });
+    }
+  } catch (_) {}
+  try {
+    for (const f of figuresAt(s, y)) {
+      if (!f || !f.alive) continue;
+      const close = !!f.post && hitP(f.post);
+      if (close) take({ name: f.name, post: f.post || '', place: '', tag: '', bucket: 'near', tier: 2 });
+      else if (f.post) take({ name: f.name, post: f.post, place: '', tag: '', bucket: 'far', tier: 2 });
+      else take({ name: f.name, post: '', place: '', tag: '', bucket: 'rest', tier: 2 });
+    }
+  } catch (_) {}
+  const all = [...seen.values()];
+  const rk = x => /皇帝|大汗|可汗|汗$|君主|首辅|丞相|宰相|平章|帝师/.test((x.post || '') + (x.tag || '')) || x.tag === '君主' ? 0 : (x.post ? 1 : 2);
+  const tagR = x => x.tag === '君主' ? 0 : x.tag === '名将' ? 1 : x.tag === '文臣' ? 2 : 3;
+  const near = all.filter(x => x.bucket === 'near').sort((a, b) => rk(a) - rk(b) || a.tier - b.tier).slice(0, 24);
+  const nearN = new Set(near.map(x => x.name));
+  const far = all.filter(x => x.bucket === 'far' && !nearN.has(x.name) && x.post).sort((a, b) => rk(a) - rk(b) || a.tier - b.tier).slice(0, 48);
+  const farN = new Set(far.map(x => x.name));
+  const rest = all.filter(x => x.bucket === 'rest' && !nearN.has(x.name) && !farN.has(x.name)).sort((a, b) => a.tier - b.tier || tagR(a) - tagR(b) || rk(a) - rk(b)).slice(0, 120);
+  return { near, far, rest };
+}
+function yearPeopleHtml(s) {
+  const Y = yearPeople(s); if (!Y.near.length && !Y.far.length && !(Y.rest && Y.rest.length)) return '';
+  const row = (x, verb) => `<tr><td><b>${esc(x.name)}</b>${x.tag ? `<span class="muted"> ${esc(x.tag)}</span>` : ''}</td><td>${esc(x.post || (verb === '打听' ? '在世' : ''))}</td><td>${esc(x.place || '')}</td><td><button class="link" data-write="${esc((verb === '去找' ? '我去找' : verb === '求见' ? '设法求见' : '我打听') + x.name + (verb === '打听' ? '的下落，' : '，'))}">${verb}</button></td></tr>`;
+  return `<div class="h" style="margin-top:6px"><span class="seal">史</span>这一年的人<span class="note">史书和名册里这一年在世的。同城的可以去找；人在别处的见不着，除非你去、或写信</span></div>
+    ${Y.near.length ? `<div class="tblwrap"><table class="tbl"><tr><th>名字</th><th>此刻</th><th>所在</th><th></th></tr>${Y.near.map(x => row(x, '去找')).join('')}</table></div>` : '<div class="muted">名册上没有写此刻就在这座城里的名人。下面城里的邻里是照常情补的，不是史书真人。</div>'}
+    ${Y.far.length ? `<details class="fold"><summary>这一年在任、人在别处（${Y.far.length}）</summary><div class="tblwrap"><table class="tbl"><tr><th>名字</th><th>官职</th><th>所在</th><th></th></tr>${Y.far.map(x => row(x, '求见')).join('')}</table></div></details>` : ''}
+    ${Y.rest && Y.rest.length ? `<details class="fold"><summary>这一年还在世、名册没写下这一年官职的（${Y.rest.length}）</summary><div class="muted">只知道这一年还活着。人在哪、做什么官，名册没写的，不要写成此刻在你身边。</div><div class="tblwrap"><table class="tbl"><tr><th>名字</th><th></th><th></th><th></th></tr>${Y.rest.map(x => row(x, '打听')).join('')}</table></div></details>` : ''}`;
+}
 function castBlock(s) {
-  const C = s.cast; if (!C || C.place !== geoCenter(s)) return '';
-  const L = Object.values(s.people || {}).filter(v => { if (!v || !v.local || !v.role || v.place !== geoCenter(s)) return false; const dd = ((s.dossiers || {})[v.name] || {}).died; return dd == null || dd >= s.clock.y; }).slice(0, 12);
+  try { ensureBench(s); } catch (_) {}
+  const L = Object.values(s.people || {}).filter(v => { if (!v || !v.local || !v.role || (v.place && v.place !== geoCenter(s))) return false; const dd = ((s.dossiers || {})[v.name] || {}).died; return dd == null || dd >= s.clock.y; }).slice(0, 16);
   if (!L.length) return '';
-  return `【本地官绅（能确知的都是史书真人；官职以此为准）】\n` + L.map(v => `· ${v.name}${v.role ? '，' + v.role : ''}${(s.dossiers || {})[v.name] && ((s.dossiers || {})[v.name].born != null) ? `，${s.clock.y - (s.dossiers || {})[v.name].born + 1}岁` : ''}`).join('\n')
+  return `【本地的人（史书有名的照史书；标「拟」的是这个位子史书没留下名字，照常情起的，不是真人，不许写成史书人物）】\n` + L.map(v => `· ${v.name}${v.role ? '，' + v.role : ''}${v.age != null ? '，' + v.age + '岁' : ''}${v.bench || v.fic || v.fict ? '（拟）' : ''}`).join('\n')
     + (arr(s.castVacant).some(p => p.place === geoCenter(s)) ? `\n（${arr(s.castVacant).filter(p => p.place === geoCenter(s)).map(p => p.post).join('、')}此刻是谁在任还没查到——写到这些位子时照这个年代这个地方的常理拟一个合乎身份的全名，不写不详；写到时可以现查）` : '');
 }
 /* ---------- R-172 历史原文库取证：写正文前照年号、人名、制度词查几段原文（全量正史＋通鉴＋政书＋兵书，见仓库 corpus/） ----------
@@ -6069,7 +6158,7 @@ function figuresNow(s) {
 function figBlock(s) {
   const L = figuresNow(s); if (!L.length) return ''; const y = s.clock.y;
   const line = ({ f, r }) => `${f.n}（${f.tag || '名人'}${figPost(f, y) ? '，' + figPost(f, y) : ''}${r.at ? '，此刻在' + r.at.place + (r.at.why ? '（' + r.at.why + '）' : '') : ''}${f.tr && f.tr.length ? '；' + f.tr.join('、') : ''}${f.br ? '；' + one(f.br, 40) : ''}）`;
-  const rk = f => { const po = figPost(f, y); return /皇帝|君主|^帝|王$|平章事|宰相|丞相|枢密使|尚书令|中书令|侍中|节度使|留守/.test(po) || f.tag === '君主' ? 0 : po ? 1 : 2; }, near = L.filter(x => /同地|可求见|可致书/.test(x.r.lv)).sort((a, b) => rk(a.f) - rk(b.f) || a.f.t - b.f.t).slice(0, 12)   /* 这一年身居要职的先列（冯道 930 年为相），再是有官的，再是只记了出没的 */, far = L.filter(x => x.r.lv === '远' && x.f.t === 1).slice(0, 6);
+  const rk = f => { const po = figPost(f, y); return /皇帝|君主|^帝|王$|平章事|宰相|丞相|枢密使|尚书令|中书令|侍中|节度使|留守/.test(po) || f.tag === '君主' ? 0 : po ? 1 : 2; }, near = L.filter(x => /同地|可求见|可致书/.test(x.r.lv)).sort((a, b) => rk(a.f) - rk(b.f) || a.f.t - b.f.t).slice(0, 12)   /* 这一年身居要职的先列（冯道 930 年为相），再是有官的，再是只记了出没的 */, far = L.filter(x => x.r.lv === '远' && (x.f.t === 1 || (x.f.t <= 2 && figPost(x.f, y)))).slice(0, 16);
   return (near.length ? '【这一带够得着的名臣（史书真人，出场照这里写的官职、所在和为人；「可求见」的要主角派人去请、对方肯不肯来照身份定；在京里的只能写信托人）】\n' + near.map(x => '· ' + line(x) + (x.r.lv === '可求见' ? '〔可求见〕' : x.r.lv === '可致书' ? '〔人在京里，只能写信、托人〕' : '')).join('\n') : '')
     + (far.length ? (near.length ? '\n' : '') + '【远处的名臣（只是听说，主角见不着，除非赶去或托人；不许让他们凭空出现在主角身边）】\n' + far.map(x => '· ' + line(x)).join('\n') : '');
 }
@@ -6473,6 +6562,8 @@ function histBlock(s) {
   const score = f => (talked.includes(f.name) ? 8 : 0) + local(f) * (commoner ? 7 : 5) + (near.has(f.name) ? 3 : 0) + (arcWho.has(f.name) ? 4 : 0) + (f.post ? 1 : 0) + (commoner && f.fromCourt ? 1 : 0);
   const alive = figs.filter(f => f.alive && score(f) >= 2).sort((a, b) => score(b) - score(a)).slice(0, 30);
   if (alive.length) L.push('此时在世的要紧真人（官职与年龄以此为准）：\n' + alive.map(f => `· ${f.name}${f.disambig ? '（' + f.disambig + '）' : ''}${f.age ? '，' + f.age + '岁' : ''}${f.post ? '，' + f.post : ''}${f.native ? '，' + f.native + (/人$/.test(f.native) ? '' : '人') : ''}${f.dyingNow ? '（史书记其本年内去世）' : ''}${f.changed ? '（本局有变）' : ''}`).join('\n'));
+  const posted = figs.filter(f => f.alive && f.post && !alive.some(a => a.name === f.name)).slice(0, 20);
+  if (posted.length) L.push('这一年另有官职在身、不在主角身边的人（只是听说，不许让他们凭空出现在主角身边）：\n' + posted.map(f => `· ${f.name}${f.age ? '，' + f.age + '岁' : ''}，${f.post}`).join('\n'));
   const dead = figs.filter(f => !f.alive && f.died >= y - 25).sort((a, b) => b.died - a.died).slice(0, 24);
   if (dead.length) L.push('新近已故（不得作为活人出场）：' + dead.map(f => `${f.name}（${f.died}年故）`).join('、'));
   const unborn = figs.length ? '' : '';
@@ -19170,6 +19261,7 @@ function pane(tab) {
       ${arr(s.orders).some(o => /在办/.test(o.status)) ? `<div class="h"><span class="seal">差</span>交代下去的事</div><div class="list">${s.orders.filter(o => /在办/.test(o.status)).map(o => `<div><span class="badge b-doing">在办</span> ${esc(o.who)}：${esc(o.what)}</div>`).join('')}</div>` : ''}`;
   }
   if (tab === 'people') {
+    try { ensureBench(s); } catch (_) {}
     const P = Object.entries(s.people || {}).filter(([, v]) => v && !v.faded).sort((a, b) => (b[1].seen || 0) - (a[1].seen || 0));
     const OLD = Object.entries(s.people || {}).filter(([, v]) => v && v.faded).sort((a, b) => (b[1].seen || 0) - (a[1].seen || 0));
     const fam = arr(s.household).filter(m => !(s.people || {})[m.name]);
@@ -19182,7 +19274,7 @@ function pane(tab) {
     const isNear = v => { const w = String(v.where || '').trim(); if (!w) return true; if (/身边|左右|帐下|府中|家中|宫中|随行|随侍|跟前/.test(w)) return true; if (/^(朝中|京师|京城|在朝|朝廷)$/.test(w)) return atCourt;
       if (samePlace(w, geoCenter(s)) || (s.at && samePlace(w, s.at))) return true; const u = hereP && placeXY(s, w, s.clock.y); return !!(u && u.lat && hereP.lat && Math.hypot(u.lon - hereP.lon, u.lat - hereP.lat) < 0.35); };
     const FIC = s.protagonist.real ? P.filter(([k, v]) => { const c = chkOf(s, k); return (c && !c.real) || v.fic; }) : []   /* 只收已核实查无此人、或标了虚构的；还没核的照常列着 */, P1 = P.filter(x => !FIC.includes(x)), NEAR = P1.filter(([, v]) => isNear(v)), FAR = P1.filter(([, v]) => !isNear(v));
-    const CARD = ([k, v]) => `<div class="pc"><div class="pn"><b>${esc(k)}</b>${FX(k)}${relTag(v) ? `<span class="att onpath">${relTag(v)}</span>` : ''}${v.attitude ? `<span class="att">${esc(v.attitude)}</span>` : ''}</div>
+    const CARD = ([k, v]) => `<div class="pc"><div class="pn"><b>${esc(k)}</b>${v.bench || v.fic || v.fict ? '<span class="muted">（拟）</span>' : ''}${FX(k)}${relTag(v) ? `<span class="att onpath">${relTag(v)}</span>` : ''}${v.attitude ? `<span class="att">${esc(v.attitude)}</span>` : ''}</div>
         <div class="pr">${esc(v.role)}${ageTxt(v) ? ' · ' + ageTxt(v) : ''}${v.tie && v.tie !== v.role ? ' · ' + esc(v.tie) : ''}${v.where ? ' · 在' + esc(v.where) : ''}</div>
         ${N0(v.favor) != null ? `<div class="grp"><span class="gk">好感 ${esc(v.favor)}</span><span class="bar"><i style="width:${Math.max(3, (Number(v.favor) + 100) / 2)}%" class="${v.favor < -30 ? 'bad' : v.favor < 0 ? 'warn' : v.favor >= 40 ? 'good' : ''}"></i></span>${v.favorDelta ? `<span class="${v.favorDelta > 0 ? 'up' : 'down'}">${v.favorDelta > 0 ? '▲' : '▼'}${Math.abs(v.favorDelta)}</span>` : ''}</div>` : ''}
         ${arr(v.traits).length ? `<div class="pl"><span>特质</span>${v.traits.map(t => `<span class="att">${esc(t)}</span>`).join(' ')}</div>` : ''}${v.stats ? `<div class="stchips">${statChips(v.stats, 5)}</div>${v.statSum ? `<div class="pl"><span>总评</span>${esc(v.statSum)}</div>` : ''}<details class="oadd"><summary class="muted">各项与依据（${v.statReal ? '照史料' : '照身份常情'}）</summary>${statFull(v.stats)}</details>` : `<button class="link" data-judge="${esc(k)}">请 DeepSeek 评定各项</button>`}
@@ -19196,7 +19288,7 @@ function pane(tab) {
       if (!(H && H.harmony != null) && !hs.length) return '';
       return `<div class="pl" style="font-size:13px">${H && H.harmony != null ? `<span>家宅和睦</span><b>${esc(H.harmony)}</b>${H.why ? `<small class="muted">（${esc(H.why)}）</small>` : ''}` : ''}${hs.length ? `<div class="muted" style="font-size:12px">看得出的情分：${hs.map(([k, v]) => `${esc(k)}${seeThrough(s, { who: k, tell: 50 }) ? `对${esc(v.feel.toward)}${esc(v.feel.feel)}` : `——${esc(v.feel.shows || '看不透')}`}`).join('；')}</div>` : ''}</div>`; })();
     const famTbl = identH + famBtn + homeH + (HH.length || s.preg ? `<div class="h" style="margin-top:6px"><span class="seal">家</span>家室<span class="note">名分、年岁、生母${arr(s.famPlan).length ? `；史载还有${s.famPlan.length}个子女在日后出生，到时照记` : ''}</span></div><div class="tblwrap"><table class="tbl"><tr><th>名分</th><th>名字</th><th>年岁</th><th>生母</th><th>眼下</th></tr>${HH.slice().sort((a, b) => { const rk = r => /^(父|母|嫡母|生母|继母)$/.test(r || '') ? 0 : /妻|妾|夫人|妃|后/.test(r || '') ? 1 : /子|女/.test(r || '') ? 2 : /兄|弟|姐|妹/.test(r || '') ? 3 : 4; return rk(a.relation) - rk(b.relation) || (a.dead ? 1 : 0) - (b.dead ? 1 : 0) || (num(a.age) || 0) - (num(b.age) || 0); }).map(m => `<tr${m.dead ? ' style="opacity:.55"' : ''}><td>${esc(m.relation || '')}</td><td><b>${esc(m.name)}</b>${m.basis ? `<div class="gb"><span class="gr ${m.inferred || m.unver ? 'inf' : 'rec'}">${m.inferred ? '推算' : m.unver ? '史载·网上没核到' : '史载'}</span>${esc(String(m.basis).replace(/^推算[：:]/, ''))}</div>` : ''}</td><td>${m.age != null ? esc(m.age) + '岁' + (m.ageWhy ? `<div class="muted" style="font-size:11px">${esc(m.ageWhy)}</div>` : '') : (() => { const g0 = ageGuessOf(s, m); if (g0 == null) return '<span class="muted">正在推</span>'; const sibs = arr(s.household).filter(x => x.age == null && /子|女/.test(x.relation || '')), i = sibs.indexOf(m); const g = /子|女/.test(m.relation || '') && i > 0 ? Math.max(1, g0 - i * 2) : g0; return `<span title="照和你的关系先推的，正照经历细推">约${g}岁</span>`; })()}</td><td>${esc(m.mother || '')}</td><td>${m.dead ? '已故' : m.pregnant ? `<span class="badge b-doing">有孕${Math.max(1, ymN - m.pregnant.at)}个月</span>` : m.away ? '不在家' : esc(String(m.note || '').replace(/（推算）$/, ''))}</td></tr>`).join('')}${s.preg ? `<tr><td>本人</td><td><b>${esc(s.protagonist.name)}</b></td><td></td><td></td><td><span class="badge b-doing">有孕${Math.max(1, ymN - s.preg.at)}个月</span></td></tr>` : ''}</table></div>${arr(s.familyLog).length ? `<div class="list" style="margin-top:6px">${s.familyLog.slice(-5).reverse().map(x => `<div><span class="muted">${esc(x.when)}</span> ${esc(x.t)}</div>`).join('')}</div>` : ''}` : '');
-    return (ORGMSG && /核查|查无此人|有其人|评定/.test(ORGMSG) ? `<div class="muted" style="margin:4px 0">${esc(ORGMSG)}</div>` : '') + (arr(s.clashLog).some(x => s.turn - x.turn <= 3 && !/已改回原名/.test(x.t || '')) ? `<div class="muted" style="margin:4px 0">程序起的名字和史书人物重了，已换名：${esc(arr(s.clashLog).filter(x => s.turn - x.turn <= 3 && !/已改回原名/.test(x.t || '')).map(x => String(x.t).replace(/（.*$/, '')).join('；'))}</div>` : '') + clanHtml(s) + houseHtml(s) + famTbl + courtHtml(s) + rosterHtml(s) + `<div class="h" style="margin-top:6px"><span class="seal">人</span>身边的人<span class="note">点「找他」「找她」把话写进框里</span></div><div class="pcs">
+    return (ORGMSG && /核查|查无此人|有其人|评定/.test(ORGMSG) ? `<div class="muted" style="margin:4px 0">${esc(ORGMSG)}</div>` : '') + (arr(s.clashLog).some(x => s.turn - x.turn <= 3 && !/已改回原名/.test(x.t || '')) ? `<div class="muted" style="margin:4px 0">程序起的名字和史书人物重了，已换名：${esc(arr(s.clashLog).filter(x => s.turn - x.turn <= 3 && !/已改回原名/.test(x.t || '')).map(x => String(x.t).replace(/（.*$/, '')).join('；'))}</div>` : '') + clanHtml(s) + houseHtml(s) + famTbl + courtHtml(s) + rosterHtml(s) + yearPeopleHtml(s) + `<div class="h" style="margin-top:6px"><span class="seal">人</span>身边的人<span class="note">点「找他」「找她」把话写进框里</span></div><div class="pcs">
       ${fam.map(m => `<div class="pc"><div class="pn"><b>${esc(m.name)}</b>${m.alias ? `<span class="muted">（${esc(m.alias)}）</span>` : ''}${FX(m.name)}<span class="att">${esc(m.relation)}</span></div><div class="pr">${ageTxt(m, s)}${m.dead ? ' · 已故' : m.away ? ' · 不在家' : ''}${m.note ? ' · ' + esc(m.note) : ''}</div>${m.dead ? '' : `<button class="link" data-write="${esc('我去找' + m.name + '，')}">${/母|妻|女|姐|妹|妾|婶|姑|姨|嫂|媳|娘|氏/.test(m.relation + m.name) ? '找她' : '找他'}</button>`}</div>`).join('')}
       ${NEAR.length ? NEAR.map(CARD).join('') : ''}
       ${FAR.length ? `<div class="h" style="margin-top:8px"><span class="seal">远</span>远处的人<span class="note">不在你跟前：只能写信、遣使、下诏往来</span></div>${FAR.map(CARD).join('')}` : ''}${figHtml(s)}
