@@ -171,6 +171,7 @@ start ai.js && {
   run "写戏顺手交账、程序自己记：【账】拆出来玩家看不到；照格式落账（过时、地点、钱、好感、行动单、摘要）；漏报新单、缺摘要的交回模型全套记；格式里不放示例数（R-243）" 60 env PLAY="$ROOT/web/play.html" node selfbook.js
   run "联网查证存档复用：同一条查询第二次从本机缓存出，不再花博查、维基（R-243）" 60 node lookcache.js
   run "名臣预制：照出没地点年表判断够不够得着（同地可见、远处听说、都城一方之主可召、外任只能写信）；没出生、已死的不出（R-244）" 60 env PLAY="$ROOT/web/play.html" node figlib.js
+  run "秦汉到清朝只收对上正史的人：每个人有出处和出没地点，生卒、任职年份说得通；赵德芳、高隆之、申文炳按史书改过；唐末段没有赵匡胤（R-280）" 90 env PLAY="$ROOT/web/play.html" node fignew.js
   run "价目单位：照文填了却记贯（真模型实测 930 年洛阳一家一月吃穿一千八百贯）程序折回，旧存档第一次用时折回；正常价目不动" 60 env PLAY="$ROOT/web/play.html" node econunit.js
   run "人才年表、人物评定读名臣预制包：五代十国盖得住的十年块不请模型，盖不住的照旧问；包里评过分的人不再请模型评（R-244）" 60 env PLAY="$ROOT/web/play.html" node talentpack.js
   run "户口只推主角身边六十个府州，推完不再挨批推天下；走到远处再推那边（R-243）" 60 env PLAY="$ROOT/web/play.html" node popnear.js
