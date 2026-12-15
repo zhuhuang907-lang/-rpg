@@ -1768,7 +1768,7 @@ function ledgerLiteInput(s, said, story, hidden, span, ruling) {
 /* ========== 存档（claude.ai 账号 + 本浏览器各存一份，读取取新的） ========== */
 let SAMPLE = null, DB = null, UID = null, READY = false;
 /* 在哪儿跑：claude.ai 里（用浏览者自己的 Claude）/ 桌面版游戏里（用玩家自己的 DeepSeek Key，存档在本机） */
-const BUILD = '20261214141624';
+const BUILD = '20261215035118';
 /** 版本号：三个版本（桌面、网页、claude.ai）从同一份源文件生成，显示同一串；改了哪一套就把那一套的号加一 */
 const VERSIONS = { game: '0.8.0', military: 'V6', identity: 'V5', context: 'V2', review: 'V2', organization: 'V1', officials: 'V8', world: 'V8', save: '兼容（旧档读得进）' };
 const versionLine = () => `Game ${VERSIONS.game} · 身份 ${VERSIONS.identity} · 材料 ${VERSIONS.context} · 审稿 ${VERSIONS.review} · 自家势力 ${VERSIONS.organization} · 世界 ${VERSIONS.world} · 军政 ${VERSIONS.military} · 存档 ${VERSIONS.save}`;
@@ -4615,6 +4615,35 @@ function seatSelfLine(s) {
 }
 /* ========== 剧情扩展：不违背玩家命令的前提下，照这个年代、这个地方、身边这些人的真实处境，给日子添些有来由的事
    （时事波及、有人上门、机会、麻烦、家事、官场），每隔一两回、或者玩家这一步平平无事时，挑一件写进来；只把事摆到主角面前，停在要他拿主意的地方 ========== */
+/** 开局和换月不请模型：身边一个标「拟」的人按身份把一件事摆到你面前，过两个月不理会，只动他对你的好感。这个月本地有史事，附在这句话里，不另罚。 */
+function localBeat(role) {
+  const r = String(role || '');
+  if (/知县|县令|县丞|典史|县尉|巡检|弓手|把总/.test(r)) return { title: '县里一件公事等你', what: '有一份文书要你过目，去不去由你', go: '去县里把这件事看明白', stay: '今天不去' };
+  if (/掌柜|牙人|货郎|铁匠|脚夫/.test(r)) return { title: '有一笔买卖等你回话', what: '问你这单做不做，价还没定死', go: '问清这单买卖', stay: '这单不做' };
+  if (/乡绅|里正|塾师|住持|郎中/.test(r)) return { title: '乡里有句话等你', what: '一件邻里的事，要你表态或不表态', go: '听他把事情说完', stay: '这事你自己了' };
+  return { title: '邻里有事找到你', what: '一件眼前的小事，出面或不出面', go: '出去看一眼', stay: '这事不掺和' };
+}
+function monthWhisper(s) {
+  try {
+    const ym = Math.floor(ymOf(s.clock)), here = String(geoCenter(s) || '');
+    if (here.length < 2) return '';
+    const ev = histEvents(s, ym, ym + 1).find(e => e && e.text && e.where && (samePlace(String(e.where), here) || String(e.where).includes(here.slice(0, 2))));
+    return ev ? one(ev.text, 36) : '';
+  } catch (_) { return ''; }
+}
+function driveLocal(s) {
+  if (!s || !s.clock || !s.protagonist) return;
+  const ym = Math.floor(ymOf(s.clock)), here = geoCenter(s) || '';
+  if (!here || s.driveAt === ym) return;
+  try { ensureBench(s); } catch (_) {}
+  const who = Object.entries(s.people || {}).find(([, v]) => v && v.bench && v.local && v.place === here && !v.dead);
+  if (who && !arr(s.press).some(x => x && x.prog && x.state === '临门')) {
+    const name = who[0], v = who[1], b = localBeat(v.role), wh = monthWhisper(s);
+    v.want = b.what;
+    s.press = arr(s.press).concat([{ id: 'ld' + ym + ':' + name, kind: '出手', prog: true, who: name, title: b.title, demand: name + '，' + (v.role || '') + '（拟）。' + b.what + (wh ? '。这个月还传着：' + wh : ''), hidden: '按他的位子来，不是史书人物', ignore: '他自己办了，对你冷淡一点', effects: [{ key: '好感:' + name, delta: -6 }], choices: [{ text: b.go, effects: [{ key: '好感:' + name, delta: 4 }], risk: '' }, { text: b.stay, effects: [], risk: '' }], due: ym + 2, state: '临门', at: s.turn || 0 }]);
+  }
+  s.driveAt = ym;
+}
 const HOOK_KINDS = ['时事', '人物', '机会', '麻烦', '家事', '官场'];
 const hooksDue = s => s && s.clock && s.turn >= 1 && arr(s.hooks).filter(h => !h.used && (h.until == null || h.until >= Math.floor(ymOf(s.clock)))).length < 3 && !(s.hookFail != null && s.turn - s.hookFail < 2);
 async function buildHooks(s) {
@@ -20725,7 +20754,7 @@ async function startGame(sentence, have, havePre, custom, spec) {
     else if (!LAST_ACTION) LAST_ACTION = () => startGame(sentence, st, pre, custom, spec);
   }
   finally { STREAM = ''; PHASE = ''; DRAFT_LIVE = ''; TURN = null; setBusy(false); }
-  if (S && VIEW === 'game') { const s0 = S; runBg(() => prepAll(s0)); }
+  if (S && VIEW === 'game') { try { driveLocal(S); } catch (_) {} const s0 = S; runBg(() => prepAll(s0)); }
 }
 /* ========== 开局一次查齐（2026-11-05 玩家：「什么叫做上回合没推成啊，无法接受……一次性所有数据查清楚，开局可以慢，后面速度正常就好」；2026-12-11 改成不锁输入，R-279）：
  *  开场写完以后，把家谱、人事树、在任官员表、朝堂全表、更替表、人才年表、州府长官、行情、财政底账、户口、国势、天下各家、本事、史料包……后台该做的一口气做完，
@@ -20877,7 +20906,7 @@ async function send(said, span, note, resume) {
   EDITING = false;
   // 后台的活照做，不挡玩家；记账前只等和记账写同一处的那几件（最多十五秒）
   if (S && S.id && !resume) { try { SDB.put('prev:' + S.id, saveJSON(S)); } catch (_) { /* 记不下悔不了 */ } }   // 悔一步：每回动笔前存一份（R-266）
-  ERRMSG = ''; STREAM = ''; PHASE = ''; DRAFT_LIVE = ''; PENDING_SAID = String(said || '').trim(); CUR_SAID = String(said || ''); FEED = []; if (S && S.clock) { S.dirNow = plotDir(S); S.hookNow = !S.dirNow && SETTINGS.hooks !== false ? (pickHook(S, said) || null) : null; }   /* 有调度就不再请模型编钩子（2026-11-26） */
+  ERRMSG = ''; STREAM = ''; PHASE = ''; DRAFT_LIVE = ''; PENDING_SAID = String(said || '').trim(); CUR_SAID = String(said || ''); FEED = []; if (S && S.clock) { try { driveLocal(S); } catch (_) {} S.dirNow = plotDir(S); S.hookNow = !S.dirNow && SETTINGS.hooks !== false ? (pickHook(S, said) || null) : null; }   /* 有调度就不再请模型编钩子（2026-11-26） */
   const orig = resume && resume.orig;
   LAST_ACTION = () => { if (orig) S = restorePrev(orig); send(said, span, note, resume && (resume.story || orig) ? { story: resume.story, orig, ruling: resume.ruling, fix: resume.fix } : undefined); };
   const before = clone(S); before.prev = null;
