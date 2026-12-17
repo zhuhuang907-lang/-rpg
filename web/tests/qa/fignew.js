@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '../../figures');
+const root = process.env.PLAY ? path.join(path.dirname(path.resolve(process.env.PLAY)), 'figures') : path.resolve(__dirname, '../../figures');
 const errs = [];
 const eras = ['qinhan', 'sanguo', 'jin16', 'nanbei', 'suitang', 'tangmo', 'wudai', 'song', 'ming', 'qing'];
 const packs = {};

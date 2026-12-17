@@ -1256,6 +1256,11 @@ function migrate(s) {
     if (!obj(s.clock)) s.clock = { y: 1600, m: 1, d: 1, leap: false, yearLabel: '' };
     if (s.jail && !obj(s.jail)) s.jail = null;
     if (s.realm && !obj(s.realm)) s.realm = null;
+    for (const m of arr(s.household)) { if (!m || typeof m !== 'object') continue;
+      if (m.died != null && m.diedY == null && num(m.died) != null) m.diedY = num(m.died);
+      if (m.diedY != null && s.clock && num(m.diedY) < s.clock.y) m.dead = true;
+      if (num(m.born) != null && s.clock && !m.dead) { const a = s.clock.y - num(m.born) + 1; if (a > 0 && a < 110) m.age = a; }
+      const pv = (s.people || {})[m.name]; if (pv && num(pv.favor) != null) m.favor = num(pv.favor); else if (pv && num(m.favor) != null) pv.favor = num(m.favor); }
     return s;
   }
   const n = { ...s, v: 2, chat: [], summaries: [], world: s.world || { overview: '', events: [], upcoming: [] }, places: s.places || {}, estate: s.estate || { cash: '', assets: [], income: [], expense: [], projects: [] }, chronicle: arr(s.chronicle) };
@@ -4107,30 +4112,31 @@ async function techInvent(s, name, desc) {
 const MARCH_VERB = /(进围|围攻|围|进攻|攻打|攻|讨伐|讨|助攻|增援|驰援|屯驻|驻扎|移驻|进驻|驻|镇守|防守|北上|南下|西进|东进|开赴|赶赴|前往|奔赴|赴|往|至)/;
 function textMarch(s, said) {
   if (!s || !s.protagonist || !(isRuler(s) || arr(s.forces).some(f => myForce(s, f)))) return [];
-  const out = [];
+  const out = [], fail = [], bad = cl => { if (/(命|令|遣|派|调派|增派|率兵|领兵|进兵|发兵|移师|回师|增援|驰援|攻打|进攻|围攻|讨伐)/.test(cl)) fail.push(one(cl.trim(), 40)); };   /* 像军令却没认出来的记下来，末尾明说（旧版静默 continue，玩家以为令下了） */
   for (const cl of String(said || '').split(/[。；;！!\n]/)) {
     if (/^\s*(若|如果|倘|万一|假如|要是|等到|待)/.test(cl) || /[，,](若|如果|倘)/.test(cl.split(/命|令|遣|派/)[0])) continue;
-    const m = /(?:增派|调派|命|令|遣|派|着|差)([一-鿿]{2,3}?)(?:率领|统领|进兵|引兵|移兵|移师|发兵|进军|回师|率|领|带|统|将)/.exec(cl); if (!m) continue;
+    const m = /(?:增派|调派|命|令|遣|派|着|差)([一-鿿]{2,3}?)(?:率领|统领|进兵|引兵|移兵|移师|发兵|进军|回师|率|领|带|统|将)/.exec(cl); if (!m) { bad(cl); continue; }
     const who = m[1]; if (/兵|军|将士|人马/.test(who)) continue;
     const rest = cl.slice(m.index + m[0].length), nm = /([零〇一二两三四五六七八九十百千万\d]+)(?:余)?(?:人|兵|骑|众|名)?/.exec(rest.replace(/[一-鿿]{0,6}?(?=[零〇一二两三四五六七八九十百千万\d]+(?:人|兵|骑|众|名|$|[，,北南西东往赴进屯驻]))/, ''));
     const n = nm ? zhNum(nm[1]) : null;
     /* 地点：最后一个行军动词后面的地名，「城下」「一带」「防备…」截掉 */
-    const vs = [...rest.matchAll(new RegExp(MARCH_VERB.source, 'g'))]; if (!vs.length) continue;
+    const vs = [...rest.matchAll(new RegExp(MARCH_VERB.source, 'g'))]; if (!vs.length) { bad(cl); continue; }
     const tOf = v => rest.slice(v.index + v[0].length).replace(/^[于到在]/, '').split(/[，,、]|城下|城外|一带|附近|防备|助攻|增援|屯驻|驻扎|以|去/)[0].trim().slice(0, 10);
     const okT = t => t.length >= 2 && !/^(北|南|西|东|前线|那里|此处|阵前)$/.test(t) && !MARCH_VERB.test(t.slice(0, 2));
-    const v = vs.slice().reverse().find(x => okT(tOf(x))); if (!v) continue; const tgt = tOf(v);
+    const v = vs.slice().reverse().find(x => okT(tOf(x))); if (!v) { bad(cl); continue; } const tgt = tOf(v);
     const mode = /围|攻|讨/.test(v[0]) || /助攻|进兵|围|攻/.test(rest) ? '攻' : '守';
-    const P = s.people || {}; if (who !== s.protagonist.name && !P[who]) { const f0 = figByName(who); if (!f0) continue; P[who] = { role: figPost(f0, s.clock.y) || '将领', seen: s.turn }; s.people = P; }
+    const P = s.people || {}; if (who !== s.protagonist.name && !P[who]) { const f0 = figByName(who); if (!f0) { bad(cl); continue; } P[who] = { role: figPost(f0, s.clock.y) || '将领', seen: s.turn }; s.people = P; }
     const busy = f => arr(s.campaigns).some(c => c.force === f.name && /待发|行军|围城/.test(c.state)), mine = arr(s.forces).filter(f => f && myForce(s, f) && !f.foe && N0(f.troops) > 0);
     let f = mine.find(f => String(f.leader || '').replace(/[（(].*$/, '') === who);
     if (f && arr(s.campaigns).some(c => c.force === f.name && /待发|行军|围城/.test(c.state) && samePlace(c.target, tgt))) continue;
     if (!f || (n && N0(f.troops) > n * 1.3)) { const city = (/([一-鿿]{2})[县州府]?$/.exec(String(geoCenter(s)).replace(/（.*$/, '')) || [])[1] || '', here = x => samePlace(x.at || '', geoCenter(s)) || samePlace(x.at || '', s.place.full || '') || (city && String(x.at || '').includes(city));
       const idle = mine.filter(x => !busy(x)), src = f || idle.filter(x => here(x) && N0(x.troops) > n).sort((a, b) => N0(b.troops) - N0(a.troops))[0] || idle.filter(here).sort((a, b) => N0(b.troops) - N0(a.troops))[0] || idle.sort((a, b) => N0(b.troops) - N0(a.troops))[0];
-      if (!src || !n) continue; const ORG0 = ORGMSG; const r = milDo(s, 'split', { n: Math.min(n, N0(src.troops) - 1), leader: who, name: who + '所部' }, src, null); if (!r) { ORGMSG = ORG0; continue; } f = arr(s.forces).find(x => x.name === r.force); out.push(r.line); const got = N0(f && f.troops) || 0; if (got < n * 0.9) out.push(`要${fmtN(n, '人')}凑不齐：近处没出征的兵只抽得出${fmtN(got, '人')}`); }
-    if (!f) continue; const line = armyAct(s, 'march', { force: f.name, target: tgt, mode, tactic: mode === '攻' && /围/.test(rest) ? '围城' : '' }); if (line) out.push(line);
+      if (!src || !n) { bad(cl); continue; } const ORG0 = ORGMSG; const r = milDo(s, 'split', { n: Math.min(n, N0(src.troops) - 1), leader: who, name: who + '所部' }, src, null); if (!r) { ORGMSG = ORG0; bad(cl); continue; } f = arr(s.forces).find(x => x.name === r.force); out.push('照这道军令分兵：' + r.line); s.campNews = arr(s.campNews).concat(['照这道军令分兵：' + r.line]).slice(-12);   /* 自动分兵明示到军报，不悄悄把主力拆了 */ const got = N0(f && f.troops) || 0; if (got < n * 0.9) out.push(`要${fmtN(n, '人')}凑不齐：近处没出征的兵只抽得出${fmtN(got, '人')}`); }
+    if (!f) { bad(cl); continue; } const line = armyAct(s, 'march', { force: f.name, target: tgt, mode, tactic: mode === '攻' && /围/.test(rest) ? '围城' : '' }); if (line) out.push(line);
     if (line) { try { const R = warRoute(s, f.at || geoCenter(s), tgt, { men: N0(f.troops) }); { const c = arr(s.campaigns).find(c => c.force === f.name && c.state === '待发'); if (c && R) { c.preRoute = R; c.from = c.from || f.at || geoCenter(s); } } const via = R && arr(R.pts).map(x => x && x.n).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i); if (via && via.length >= 2) out.push(`${f.name}行军路线：${via.slice(0, 8).join('→')}，约${Math.round(R.li || 0)}里`); } catch (_) { /* 路线算不出就不写 */ } }   /* 正文照程序的路线写（R-271：正文写过天井关，地图画的是函谷关） */
   }
   if (out.length) { noteErr('打字军令', out.join(' / ')); const seen = new Set(arr(s.armyPending).map(x => x.line)); s.armyPending = arr(s.armyPending).concat(out.filter(l => !/^下令/.test(l) && !seen.has(l)).map(l => ({ act: 'text', line: l, turn: s.turn, done: true }))).slice(-12); }   /* 分了多少兵、凑没凑齐也写进写戏材料 */
+  if (fail.length) { const line = `这道军令没认出来、没有照办：「${fail.join('」；「')}」。照「命某人率兵往某地」写，或到军务页下令`; ORGMSG = line; s.campNews = arr(s.campNews).concat([line]).slice(-12); noteErr('打字军令没认出', fail.join(' / ')); }
   return out;
 }
 function armyAct(s, act, a) {
@@ -4776,14 +4782,74 @@ function trade(s, item, qty, sell) {
   if (s.skills && s.skills['经商'] && gain > 0) applySkills(s, { skillUse: [{ skill: '经商', xp: Math.min(20, 3 + Math.round(gain / Math.max(1, unit))) }] });
   return `卖出${item}${qty}${g.unit}，得${fmtN(got, u)}，${gain >= 0 ? '赚' : '亏'}${fmtN(Math.abs(gain), u)}`;
 }
+/* ---------- 乡里的人：不开人物册，到了地方再按存档和地名现算。同一档、同一处，每次都是这拨人；名声越大，肯跟着的越多。全是虚构，不占史书上的官，不写进真史事 ---------- */
+const FOLK_KINDS = [
+  ['乡里少年', '武艺', 22, '直爽'], ['游侠', '武艺', 40, '好义'], ['落第书生', '文墨', 30, '清高'], ['胥吏', '理财', 24, '精明'],
+  ['商贩', '经商', 26, '圆滑'], ['工匠', '工巧', 34, '实在'], ['郎中', '医术', 32, '谨慎'], ['退伍兵', '统兵', 28, '沉默'],
+  ['盐枭', '骑射', 36, '悍勇'], ['僧人', '察言', 18, '沉静'], ['道士', '谋略', 20, '古怪'], ['账房', '理财', 38, '仔细'],
+  ['船户', '舟楫', 30, '爽利'], ['猎户', '骑射', 28, '寡言'], ['豪强家丁', '武艺', 24, '凶悍'], ['私塾先生', '文墨', 36, '方正'],
+  ['铁匠', '工巧', 40, '闷'], ['脚夫', '农桑', 16, '肯吃苦'], ['牙人', '交际', 30, '能说'], ['更夫', '察言', 14, '胆小'],
+  ['帮工的侄儿', '农桑', 18, '本分'], ['老兵头', '统兵', 42, '傲']
+];
+const FOLK_WANT = ['想有口安稳饭', '想出人头地', '想给家里还债', '想找个靠得住的人跟着', '想把一手本事传下去', '不想再挨饿', '想在这一带立个名', '想离了衙门的气', '想攒钱成家', '想就近安顿家里'];
+const FOLK_SHADE = ['说话直', '认死理', '爱面子', '记仇', '念旧', '怕官', '手松', '手紧', '酒后多话', '不多话', '护短', '肯吃亏'];
+function folkEra(y) { if (y < 220) return 'qh'; if (y < 317) return 'sg'; if (y < 589) return 'nb'; if (y < 907) return 'ts'; if (y < 960) return 'wd'; if (y < 1279) return 'so'; if (y < 1368) return 'yu'; if (y < 1644) return 'mi'; return 'qi'; }
+function folkSalt(s) { if (s.folkSalt) return s.folkSalt; const p = s.protagonist || {}; s.folkSalt = strHash(String(p.name || '') + '|' + String((s.clock || {}).y || '') + '|' + String(p.role || '') + '|' + String((s.place && (s.place.full || s.at)) || '')); return s.folkSalt; }
+function folkRealClash(nm, y) { const f = typeof figByName === 'function' ? figByName(nm, y) : null; if (!f) return false; if (f.b == null && f.d == null) return true; if (f.b != null && y < f.b - 2) return false; if (f.d != null && y > f.d + 2) return false; return true; }
+function folkShow(s) { const ren = num(s && s.renown) || 0; let n = 8; try { if (s.career && s.career.office) n = 12; } catch (_) {} try { if (isRuler(s)) n = 18; } catch (_) {} if (ren >= 40) n = Math.max(n, 12); if (ren >= 120) n = Math.max(n, 16); if (ren >= 250) n = 22; return n; }
+function companionCap(s) { return 4 + Math.floor((num(s && s.renown) || 0) / 80); }
+function heroCap(s) { return Math.min(12, 4 + Math.floor((num(s && s.renown) || 0) / 80)); }
+function folkAll(s) {
+  if (!s || !s.clock || s.clock.y == null) return [];
+  const here = (typeof geoCenter === 'function' ? geoCenter(s) : '') || (s.place && s.place.full) || '此地';
+  const stem = (typeof geoStem === 'function' ? geoStem(here) : here) || here;
+  const era = folkEra(s.clock.y), key = stem + '@' + era, y = s.clock.y, salt = folkSalt(s);
+  s.folk = s.folk || {};
+  if (arr(s.folk[key]).length >= FOLK_KINDS.length) return s.folk[key];
+  const banned = new Set([s.protagonist && s.protagonist.name].filter(Boolean));
+  for (const k of Object.keys(s.people || {})) banned.add(k);
+  const L = [];
+  for (let i = 0; i < FOLK_KINDS.length; i++) {
+    const [kind, skill, lv, temper] = FOLK_KINDS[i], low = /少年|脚夫|更夫|家丁|侄|猎户/.test(kind);
+    let nm = '';
+    for (let t = 0; t < 48 && !nm; t++) {
+      const h = strHash(String(salt) + '|' + key + '|' + i + '|' + t);
+      const sur = SURNAMES[h % SURNAMES.length];
+      const pool = (low || h % 5 === 0) ? GIVEN_LOW : (y < 960 ? ((h % 3) ? GIVEN_OLD1 : GIVEN_OLD2) : GIVEN);
+      const cand = sur + pool[(h >>> 8) % pool.length];
+      if (cand.length < 2 || banned.has(cand) || folkRealClash(cand, y)) continue;
+      nm = cand;
+    }
+    if (!nm) continue;
+    banned.add(nm);
+    const h = strHash(String(salt) + '|' + key + '|p|' + i);
+    const shade = FOLK_SHADE[h % FOLK_SHADE.length];
+    L.push({ id: 'folk:' + key + ':' + i, name: nm, kind, skill, lv, temper, shade, want: FOLK_WANT[h % FOLK_WANT.length], wage: Math.round((0.6 + lv / 50) * 10) / 10, tie: ['同里', '街坊', '表亲', '一起长大', '同寨'][h % 5], fic: true, real: false, kin: '', note: '' });
+  }
+  const past = ['在此地长大', '年轻时在这一带混饭', '家里就在本地', '给本地大户帮过工', '常在集上做活'];
+  for (let i = 0; i < L.length; i++) { const o = L[(i + 3) % L.length]; L[i].kin = o && o.name !== L[i].name ? o.name : ''; L[i].note = '虚构。' + past[i % past.length] + (L[i].kin ? '，与' + L[i].kin + L[i].tie : '') + '。' + L[i].temper + '，' + L[i].shade + '。' + L[i].want + '。不是史书上的人。'; }
+  s.folk[key] = L; return L;
+}
+function folkTaken(s) { const T = new Set(arr(s.companions).map(c => c && c.name).filter(Boolean)); try { const P = partyF(s); if (P && P.party) for (const h of arr(P.party.heroes)) if (h && h.name) T.add(h.name); } catch (_) {} return T; }
+function commonerPool(s) { const T = folkTaken(s); return folkAll(s).filter(x => x && x.name && !T.has(x.name)).slice(0, folkShow(s)); }
+function folkByName(s, name) { return folkAll(s).find(x => x && x.name === name) || null; }
+function folkBlock(s) { let L = []; try { L = commonerPool(s); } catch (_) { return ''; } if (!L.length) return ''; return '【此地乡里的人（虚构，不是史书上的人；不许写成历史上的官，不许写进真实史事；主角可以招揽）】\n' + L.slice(0, 12).map(x => '· ' + x.name + '（虚构·' + x.kind + '，' + x.temper + '，' + x.shade + '；' + x.note + '）').join('\n'); }
+function folkHireHtml(s, lead) {
+  let L = []; try { L = commonerPool(s); } catch (_) { return ''; } if (!L.length) return '';
+  const u = (s.money || {}).unit || '';
+  return `<div class="h" style="font-size:14px">此地能招的人<span class="note">乡里的人，标了虚构，不是史书上的人；名声越大，肯跟着的越多（眼下 ${L.length} 人）</span></div>` + L.map(x => `<div><b>${esc(x.name)}</b> <span class="att">虚构</span> ${esc(x.kind)}·${esc(x.temper)}·${esc(x.shade)}·${esc(x.skill)}${esc(lvTxt(x.lv))}· 月钱 ${esc(x.wage)}${esc(u)}<div class="muted" style="font-size:12px">${esc(x.note)} 想要：${esc(x.want)}</div><button class="link" data-hire="${esc(x.name)}">收为门客</button>${lead ? `<button class="link" data-pthire="${esc(x.name)}">请为头领</button>` : ''}</div>`).join('');
+}
 /** 门客：招揽当场给头一个月薪水；按月发薪，发不出的走人 */
 function hire(s, name) {
-  const r = arr(s.local && s.local.recruits).find(x => x.name === name); if (!r) return '这人不在这里';
-  if (arr(s.companions).length >= 2 + Math.floor((s.renown || 0) / 150)) return `名声不够，养不住更多门客（眼下最多 ${2 + Math.floor((s.renown || 0) / 150)} 人）`;
+  let r = arr(s.local && s.local.recruits).find(x => x.name === name), fromFolk = false;
+  if (!r) { const f = folkByName(s, name); if (f) { fromFolk = true; r = { name: f.name, skill: f.skill, lv: f.lv, wage: f.wage, note: f.note }; } }
+  if (!r) return '这人不在这里';
+  const cap = companionCap(s);
+  if (arr(s.companions).length >= cap) return `名声不够，养不住更多门客（眼下最多 ${cap} 人）`;
   const mo = s.money; if (!mo || mo.cash == null || mo.cash < r.wage) return '钱不够给头一个月的薪水';
   mo.cash = Math.round((mo.cash - r.wage) * 100) / 100;
-  s.companions = arr(s.companions).concat([{ ...r, joined: timeText(s.clock) }]); s.local.recruits = s.local.recruits.filter(x => x !== r);
-  s.people = s.people || {}; s.people[r.name] = { ...(s.people[r.name] || {}), role: '门客·' + r.skill, tie: '门客', seen: s.turn };
+  s.companions = arr(s.companions).concat([{ ...r, joined: timeText(s.clock), fic: fromFolk ? true : r.fic }]); if (s.local && s.local.recruits) s.local.recruits = s.local.recruits.filter(x => x.name !== r.name);
+  s.people = s.people || {}; s.people[r.name] = { ...(s.people[r.name] || {}), role: '门客·' + r.skill, tie: '门客', seen: s.turn, ...(fromFolk ? { fic: true, real: false, src: '虚构' } : {}) };
   return `${r.name}应了，跟你走（月钱 ${r.wage}）`;
 }
 function companionMonthly(s, months) {
@@ -4838,7 +4904,7 @@ ${hasHist(s) ? histBlock(s) + '\n' : ''}${B.text ? '【搜到的资料】\n' + B
 const homeDue = s => s && s.clock && s.turn >= 1 && SETTINGS.world !== false && (arr(s.household).some(m => !m.dead) || Object.keys(s.people || {}).length) && s.homeAt !== Math.floor(ymOf(s.clock)) && !(s.hmFail != null && s.turn - s.hmFail < 2);
 async function buildHome(s) {
   const ym = Math.floor(ymOf(s.clock)), p = s.protagonist, u = (s.money || {}).unit || '两';
-  const HH = arr(s.household).filter(m => !m.dead).slice(0, 24).map(m => `${m.relation}${m.name}${m.age != null ? '（' + m.age + '岁）' : ''}${m.mother ? '，生母' + m.mother : ''}${m.pregnant ? '，有孕' : ''}${m.note ? '，' + cut(m.note, 30) : ''}${m.away ? '，不在家' : ''}${(s.people || {})[m.name] && s.people[m.name].favor != null ? '，对主角好感' + s.people[m.name].favor : ''}`).join('；');
+  const HH = arr(s.household).filter(m => !m.dead).slice(0, 24).map(m => `${m.relation}${m.name}${m.age != null ? '（' + m.age + '岁）' : ''}${m.mother ? '，生母' + m.mother : ''}${m.pregnant ? '，有孕' : ''}${m.note ? '，' + cut(m.note, 30) : ''}${m.away ? '，不在家' : ''}${((s.people || {})[m.name] && s.people[m.name].favor != null ? s.people[m.name].favor : m.favor) != null ? '，对主角好感' + ((s.people || {})[m.name] && s.people[m.name].favor != null ? s.people[m.name].favor : m.favor) : ''}`).join('；');
   const ppl = livePeople(s).filter(([k]) => !arr(s.household).some(m => m.name === k)).slice(0, 12).map(([k, v]) => `${k}（${v.tie || v.role || ''}${v.favor != null ? '，好感' + v.favor : ''}${v.feel ? '，心里' + v.feel.feel + v.feel.toward : ''}）`).join('；');
   const est = s.estate || {}, open = arr(s.press).filter(x => x.state === '临门' && x.kind === '家事');
   const { text } = await callClaude(`你是深通世情、礼法和人心的推演者，替一局历史游戏推主角家里和身边这个月的事。不写故事，只推演。照这个年代（${timeText(s.clock)}，${s.place.polity || ''}）的礼法、名分、风俗和人情推，不用今天的眼光；人人有私心，但不是人人都在使坏，多数日子平平常常；没有来由的风波不写，揩油贪墨多数月份没有。
@@ -4957,7 +5023,7 @@ function tradeTab(s) {
     ${arr(s.quests).filter(q => /办成|办砸|过期/.test(q.state)).length ? `<details class="fold"><summary>办过的差事</summary><div class="list">${s.quests.filter(q => /办成|办砸|过期/.test(q.state)).slice(-10).reverse().map(q => `<div>${esc(q.title)} <span class="att">${esc(q.state)}</span></div>`).join('')}</div></details>` : ''}
     <div class="h"><span class="seal">客</span>门客<span class="note">名声越大养得越多；按月给钱，给不出就走</span></div>
     ${arr(s.companions).map(c => `<div><b>${esc(c.name)}</b> ${esc(c.skill)}${esc(lvTxt(c.lv))}· 月钱 ${esc(c.wage)}${esc(u)} · ${esc(c.note)} <button class="link" data-write="${esc('差' + c.name + '去')}">差他去办事</button></div>`).join('') || '<div class="muted">还没有门客。</div>'}
-    ${arr(L && L.recruits).length ? `<div class="h" style="font-size:14px">此地能招的人</div>${L.recruits.map(r => `<div><b>${esc(r.name)}</b> ${esc(r.skill)}${esc(lvTxt(r.lv))}· 要月钱 ${esc(r.wage)}${esc(u)} · ${esc(r.note)} <button class="link" data-hire="${esc(r.name)}">招揽</button></div>`).join('')}` : ''}
+    ${folkHireHtml(s, false)}${arr(L && L.recruits).filter(r => !commonerPool(s).some(f => f.name === r.name)).length ? `<div class="h" style="font-size:14px">打听来的</div>${L.recruits.filter(r => !commonerPool(s).some(f => f.name === r.name)).map(r => `<div><b>${esc(r.name)}</b> ${esc(r.skill)}${esc(lvTxt(r.lv))}· 要月钱 ${esc(r.wage)}${esc(u)} · ${esc(r.note)} <button class="link" data-hire="${esc(r.name)}">招揽</button></div>`).join('')}` : ''}
     ${arr(s.tradeLog).length ? `<details class="fold"><summary>买卖记录</summary><div class="list">${s.tradeLog.slice().reverse().map(x => `<div><span class="muted">${esc(x.when)}</span> ${esc(x.text)}</div>`).join('')}</div></details>` : ''}
     ${ORGMSG ? `<div class="muted">${esc(ORGMSG)}</div>` : ''}`;
 }
@@ -5276,8 +5342,9 @@ function heirOf(s) { const law = (s.laws || {}).succ || '嫡长', H = lineage(s)
 /** 好感照人记：账上的人记在 people，家里的人记在 household（情分一回最多动五点、要有缘由） */
 function favorAdj(s, name, d, why) {
   if (!name || !d) return; d = Math.max(-5, Math.min(5, d)); const v = (s.people || {})[name];
-  if (v) { const f0 = num(v.favor) ?? 0; v.favor = Math.max(-100, Math.min(100, f0 + d)); noteFavor(s, name, f0, v.favor, why); }
-  const m = arr(s.household).find(x => x && x.name === name); if (m) { m.favor = Math.max(-100, Math.min(100, (num(m.favor) ?? 0) + d)); m.favorWhy = one(why, 30); }
+  const m = arr(s.household).find(x => x && x.name === name);
+  if (v) { const f0 = num(v.favor) ?? num(m && m.favor) ?? 0; v.favor = Math.max(-100, Math.min(100, f0 + d)); noteFavor(s, name, f0, v.favor, why); if (m) { m.favor = v.favor; m.favorWhy = one(why, 30); } }
+  else if (m) { m.favor = Math.max(-100, Math.min(100, (num(m.favor) ?? 0) + d)); m.favorWhy = one(why, 30); }
 }
 const kidMother = (s, k) => k.mother || (lineage(s).spouses.find(sp => String(sp.note || '').includes(k.name)) || {}).name || '';
 /* ========== 立嗣有后果（2026-11-02 玩家：「立储的事情完全没有任何对现实中的影响……没有后宅以及这种派系斗争」）：
@@ -5326,7 +5393,7 @@ function haremMonthly(s) {
   let L = null; try { L = lineage(s); } catch (_) { return []; }
   const SP = (L.spouses || []).filter(x => x && !x.dead); if (SP.length < 2) return [];
   const ym = Math.floor(ymOf(s.clock)); if (s.haremCalcYM === ym) return []; s.haremCalcYM = ym;
-  const out = [], fav = n => num((s.people || {})[n] && s.people[n].favor) || 0;
+  const out = [], fav = n => num((s.people || {})[n] && s.people[n].favor) ?? num((arr(s.household).find(x => x && x.name === n) || {}).favor) ?? 0;
   for (const x of SP) if (x.standing == null) x.standing = Math.max(0, Math.min(5, Math.floor((fav(x.name) + 50) / 25)));
   const order = SP.slice().sort((a, b) => fav(b.name) - fav(a.name)), top = order[0];
   for (const x of SP) { const f = fav(x.name), want = Math.max(0, Math.min(5, Math.floor((f + 50) / 22)));
@@ -5347,7 +5414,7 @@ function haremMonthly(s) {
 function haremLine(s) {
   let L = null; try { L = lineage(s); } catch (_) { return ''; }
   const SP = (L.spouses || []).filter(x => x && !x.dead); if (SP.length < 2) return '';
-  const fav = n => num((s.people || {})[n] && s.people[n].favor) || 0;
+  const fav = n => num((s.people || {})[n] && s.people[n].favor) ?? num((arr(s.household).find(x => x && x.name === n) || {}).favor) ?? 0;
   const kids = x => L.kids.filter(k => !k.dead && kidMother(s, k) === x.name).map(k => k.name).join('、');
   const secret = arr(s.gmNotes).slice(-8).filter(x => /后宅暗中/.test(x.text || '')).map(x => '\n· ' + x.text.replace(/^后宅暗中：/, '') + '（主角未必察觉）').join('');
   return '【后宅暗流（程序记的账；写后宅戏照此演，谁得宠谁失意、谁在生事都是真的）】\n' + SP.map(x => `· ${x.relation}${x.name}：情分${fav(x.name)}${x.standing != null ? '，位分' + ['最低', '低', '平', '中', '高', '最高'][x.standing] : ''}${x.pregnant ? '，有孕' : ''}${kids(x) ? '，所出' + kids(x) : ''}`).join('\n') + secret;
@@ -5423,7 +5490,7 @@ function clanHtml(s) {
   return `${ORGMSG ? `<div class="muted" style="margin:6px 0">${esc(ORGMSG)}</div>` : ''}<div class="h" style="margin-top:6px"><span class="seal">谱</span>族谱<span class="note">${esc(String(s.protagonist.name || '').slice(0, 1))}氏 · 声望${esc(s.renown ?? 0)}（${esc(tierOf(s.renown))}）</span></div>
     <div class="lineage">${row('祖辈', L.up)}${row('父母', L.parents)}<div class="lrow"><span class="lt">本人</span><span class="lpc me"><b>${esc(s.protagonist.name)}</b><small>${esc(s.protagonist.age ?? '')}岁</small></span>${L.spouses.map(pc).join('')}</div>${row('兄弟姊妹', L.sibs)}${row('子女', L.kids)}${row('孙辈', L.grand)}</div>
     ${L.kids.filter(k => !k.dead && /子/.test(k.relation)).length ? `<div class="opost"><span class="muted">立嗣：</span>${L.kids.filter(k => !k.dead && /子/.test(k.relation)).map(k => `<button class="link" data-heir="${esc(k.name)}">${h && h.name === k.name ? '✓' : ''}${esc(k.name)}</button>`).join('')}<span class="muted">（立谁、越过谁，家里和朝中都有人记着）</span></div>` : ''}
-    ${L.spouses.filter(x => !x.dead).length ? `<div class="h" style="font-size:14px">后宅</div><div class="list">${L.spouses.filter(x => !x.dead).map(x => `<div><b>${esc(x.relation)}${esc(x.name)}</b>${x.age != null ? ` <span class="muted">${esc(x.age)}岁</span>` : ''} <span class="muted">情分 ${esc(num(x.favor) ?? ((s.people || {})[x.name] || {}).favor ?? 0)}${L.kids.filter(k => !k.dead && kidMother(s, k) === x.name).length ? ' · 所出：' + esc(L.kids.filter(k => !k.dead && kidMother(s, k) === x.name).map(k => k.name).join('、')) : ''}${x.standing != null ? ` · 位分${['最低', '低', '平', '中', '高', '最高'][x.standing] || ''}` : ''}${x.pregnant ? ' · 有孕' : ''}</span> ${Object.entries(HAREM_ACT).map(([k, a]) => `<button class="link" data-harem="${esc(x.name)}" data-hact="${k}">${a[0]}</button>`).join('')}</div>`).join('')}</div>` : ''}
+    ${L.spouses.filter(x => !x.dead).length ? `<div class="h" style="font-size:14px">后宅</div><div class="list">${L.spouses.filter(x => !x.dead).map(x => `<div><b>${esc(x.relation)}${esc(x.name)}</b>${x.age != null ? ` <span class="muted">${esc(x.age)}岁</span>` : ''} <span class="muted">情分 ${esc(num(((s.people || {})[x.name] || {}).favor) ?? num(x.favor) ?? 0)}${L.kids.filter(k => !k.dead && kidMother(s, k) === x.name).length ? ' · 所出：' + esc(L.kids.filter(k => !k.dead && kidMother(s, k) === x.name).map(k => k.name).join('、')) : ''}${x.standing != null ? ` · 位分${['最低', '低', '平', '中', '高', '最高'][x.standing] || ''}` : ''}${x.pregnant ? ' · 有孕' : ''}</span> ${Object.entries(HAREM_ACT).map(([k, a]) => `<button class="link" data-harem="${esc(x.name)}" data-hact="${k}">${a[0]}</button>`).join('')}</div>`).join('')}</div>` : ''}
     ${(() => { const C = cultOf(s); return `<div class="h" style="font-size:14px">文墨</div><div class="opost">文望${Math.round(C.wen)} · 把诗文写在输入框里点「作诗文」让行家评 <button class="link" data-cult="poem">作诗文</button><button class="link" data-cult="gather" title="花点钱请本地士人雅集一回：文望+、清议+、到场的人情分+">办雅集</button>${C.society ? `<button class="link" data-cult="meet">会文（${esc(C.society.name)}）</button>` : '<button class="link" data-cult="society" title="社名写在输入框里，不写就照地名起">结文社</button>'}${arr(C.works).length ? `<span class="muted">近作：${esc(arr(C.works).slice(-3).map(w => w.k + (w.grade ? '·' + w.grade : '')).join('、'))}</span>` : ''}</div><div class="opost">学问${Math.round(studyOf(s).wen)} · 书名写进输入框再点 <button class="link" data-study="read">读书</button><button class="link" data-study="buybook">买书</button><button class="link" data-study="teach">坐馆教书</button><button class="link" data-study="touming" title="投本地名儒门下游学（学问25以上）">投名师</button><button class="link" data-study="apprentice" title="手艺写在输入框里（如 木匠、铁匠），拜师学徒三年出师">拜师学艺</button></div>`; })()}
     ${marriable.length ? `<div class="opost"><span class="muted">议亲：</span>${marriable.map(k => `<button class="link" data-match="${esc(k.name)}">给${esc(k.name)}（${esc(k.age)}岁）物色人家</button>`).join('')}</div>` : ''}
     ${M.length ? `<div class="list">${M.map((x, i) => `<div><b>${esc(x.family)}</b>（${esc(x.standing)}，家主${esc(x.head)}）的${esc(x.name)}${x.age != null ? esc(x.age) + '岁' : ''}——好处：${esc(x.gain)}；对方要：${esc(x.ask)} <button class="link" data-write="${esc(`为${x.for}议亲：托媒人往${x.family}说合，聘${x.head}家的${x.name}。`)}">托媒说合</button></div>`).join('')}</div>` : ''}
@@ -5760,6 +5827,12 @@ function actApply(s, u) {
       if (pl && to) {
         s.mapOwn = s.mapOwn || {};
         s.mapOwn[geoStem(pl)] = mineName(to) ? { owner: '你', turn: s.turn, why: `史载${u.y}年归你`, st: '得' } : { owner: to, turn: s.turn, why: `史载${u.y}年归${to}`, st: '失' };
+        try {   /* 城池易手带民生冲击：户口离散一成半、民心跌到 35、记进城池 ev（旧版史事易主人口纹丝不动）；没有这城的账也不崩 */
+          const v = s.popEst && s.popEst.m && (s.popEst.m[pl] || (Object.entries(s.popEst.m).find(([k]) => geoStem(k) === geoStem(pl)) || [])[1]);
+          let lost = 0; if (v && v.pop) { lost = Math.round(v.pop * 0.15); v.pop = Math.round(v.pop * 0.85); } if (v && v.hh) v.hh = Math.round(v.hh * 0.85);
+          const t0 = arr(s.territory).find(x => x && samePlace(x.place, pl)); if (t0) { if (N0(t0.pop) != null) t0.pop = Math.round(N0(t0.pop) * 0.85); t0.loyalty = 35; }
+          const C = (s.cities = s.cities || {})[pl] = (s.cities || {})[pl] || {}; C.loyalty = 35; C.ev = arr(C.ev).concat([{ ym: Math.floor(ymOf(s.clock)), k: '兵', text: `城池易手归${to}，户口离散`, lost }]).slice(-8);
+        } catch (_) { /* 民生账缺着就只改归属 */ }
         out.push(mineName(to) ? `${pl}归你` : `${pl}归${to}`);
       }
     } else if (a.era && a.polity) {
@@ -6091,6 +6164,8 @@ function rulersAt(y, s, m) {
   { const byP = {}; for (const r of all) (byP[r.polity] = byP[r.polity] || []).push(r);
     for (const L of Object.values(byP)) { if (L.length < 2 || L.some(r => arr(r.reigns).length)) continue; L.sort((a, b) => a.from - b.from); const keep = mm < 7 ? L[0] : L[L.length - 1]; for (const r of L) if (r !== keep) all.splice(all.indexOf(r), 1); } }
   for (const r of all) {
+    { const rn = String(r.name || '').replace(/[（(].*$/, '').trim(), me = s && s.protagonist && s.protagonist.name;
+      if (rn && rn !== me && (((s && s.people || {})[rn] || {}).dead || arr(s && s.household).some(m => m && m.name === rn && m.dead))) continue; }   /* 本局已薨的旧君不再称主（马希声 932 年四月薨、五月仍称楚主） */
     const rg0 = arr(r.reigns).slice().sort((a, b) => a[1] - b[1]);
     // 新君今年才即位、还没到即位的月份：先不算他
     if (r.from === y && mm < startMonth(s, r, rg0[0] && rg0[0][1] === y ? rg0[0] : null)) continue;
@@ -7056,19 +7131,29 @@ function powerLand(s, p) {
 }
 function powerCol(s, p, i) { const r = powerReg(s, p); return r ? r.col : powerLand(s, p) ? PCOL[i % PCOL.length] : ''; }
 const swatch = c => c ? `<i class="sw" style="background:${c}"></i>` : '<i class="sw" style="background:transparent;border:1px dashed #999" title="不占地盘，图上不画"></i>';
+/** 得地落账的统一入口：mapOwn（图上变色、计数）和地盘账一起写。打下的城、记账新得的地都走这里 */
+function claimPlace(s, place, owner, why, opts) {
+  if (!s || !place || !owner) return false;
+  const pl = String(place).replace(/[（(].*$/, '').trim(), k = geoStem(pl); if (!k) return false;
+  try { if (!landPlace(pl, s.clock && s.clock.y)) return false; } catch (_) { /* 认不出是不是地盘，照旧落账 */ }
+  s.mapOwn = s.mapOwn || {}; const o = opts || {}, prev = s.mapOwn[k];
+  s.mapOwn[k] = { ...(prev && prev.owner === owner ? prev : {}), owner, turn: s.turn, why: why || (prev && prev.why) || '得地', st: o.st || (owner === '你' ? '得' : '失'), ...(o.from ? { from: o.from } : {}), ...(o.who ? { who: o.who } : {}) };
+  if (owner === '你' && !arr(s.territory).some(x => x && samePlace(x.place, pl))) s.territory = arr(s.territory).concat([{ place: pl, pop: null, troops: null, grain: null, loyalty: 40, note: why || '得地', ...(o.terr || {}) }]);
+  return true;
+}
 function mapOwners(s) {
   const own = new Map(), add = (txt, who, col) => { for (const t of String(txt || '').split(/[、，,；;\s]+/)) { const k = geoStem(t.replace(/[（(].*$/, '')); if (k && k.length >= 2 && !own.has(k)) own.set(k, { who, col }); } };
   // 你的地盘：只有一方之主、割据者、有封地的才有地盘可画（做个小官、当个商人，衙门、铺子不是地盘）
   if (isRuler(s) || ['warlord', 'emperor', 'noble'].includes(s.idm)) for (const t of arr(s.territory)) add(t.place, '你', ME_COL);
   arr(s.powers).forEach((p, i) => { if (!powerLand(s, p)) return; const c = PCOL[i % PCOL.length]; add(p.seat, p.name, c); add(p.land, p.name, c); });
   // 你打下、丢掉、叛了、毁了的地方（mapOwn，2026-11-20 项目主人：五种状态各自有样）：盖在势力色上，详情照状态
-  for (const [k, v0] of Object.entries(s.mapOwn || {})) { if (!v0) continue; const v = mapStateOf(s, k);
+  for (const [k, v0] of Object.entries(s.mapHist || {})) { if (!v0) continue; const v = mapStateOf(s, k); if (!v || v.st !== '史') continue;
+    const ex = [...own.values()].find(o => o.who === v.owner); own.set(k, { who: v.owner, col: ex ? ex.col : '#5d4e8a', st: '史' }); }
+  for (const [k, v0] of Object.entries(s.mapOwn || {})) { if (!v0) continue; const v = mapStateOf(s, k);   /* 玩家打下的盖过史事（同地图 mapUnits1、placeOwner 的优先级；旧版两循环反了，攻回史事城计数仍归史事方） */
     if (v.st === '毁') own.set(k, { who: '残破之城', col: '#7d7d7d', st: '毁' });
     else if (v.st === '叛') own.set(k, { who: v.owner || '叛军', col: '#c05a2a', st: '叛' });
     else if (v.owner === '你') own.set(k, { who: '你', col: ME_COL, st: '得' });
     else if (v.owner) { const ex = [...own.values()].find(o => o.who === v.owner); own.set(k, { who: v.owner, col: ex ? ex.col : '#7a6a5a', st: '失' }); } }
-  for (const [k, v0] of Object.entries(s.mapHist || {})) { if (!v0) continue; const v = mapStateOf(s, k); if (!v || v.st !== '史') continue;
-    const ex = [...own.values()].find(o => o.who === v.owner); own.set(k, { who: v.owner, col: ex ? ex.col : '#5d4e8a', st: '史' }); }
   return own;
 }
 /* ---------- 政区：联网查 + DeepSeek 照《地理志》核定，坐标取 CHGIS ---------- */
@@ -10458,7 +10543,7 @@ function jsmapLoad() {
         const r = await fetch(JSMAP_CDN(f), { signal: AbortSignal.timeout(120000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); };
       const [a, b] = await Promise.all([get('atlas_snapshots'), get('map_data')]); t = { a, b }; polyCache(key, t);
     }
-    JSMAP = jsmapParse(t.a, t.b); JSMAP_ERR = ''; MAPC.k = ''; try { if (S && TAB === 'map') render(); } catch (_) { /* 没在看图 */ }
+    JSMAP = jsmapParse(t.a, t.b); JSMAP_ERR = ''; MAPC.k = ''; MU_C.k = ''; try { if (S && TAB === 'map') render(); } catch (_) { /* 没在看图 */ }   /* 江山时序到了，政区归属缓存也要清，不然旧归属一直画 */
   })().catch(e => { JSMAP_ERR = String(e && e.message || e).slice(0, 80); JSMAP_FAILAT = Date.now(); }).finally(() => { JSMAP_P = null; });
   return JSMAP_P;
 }
@@ -10490,7 +10575,12 @@ function realmsAt(y, m) {
   { const main = (JS && JS.polities.find(f => f.role === 'main')) ? nmOf(JS.polities.find(f => f.role === 'main')) : (rowsU.find(r => r.base) || {}).n; if (main && names.includes(main)) { col[main] = '#c19a5b'; used.add('#c19a5b'); } }
   order.forEach((n, i) => { if (col[n]) return; const nb = order.filter(m => col[m] && col[m][0] === '#' && near(n, m)).map(m => rgb(col[m]));
     let best = null, bs = -1; for (const c of REALM_COL) { if (used.has(c) || nearZhu(c)) continue; const d = nb.length ? Math.min(...nb.map(x => Math.hypot(...rgb(c).map((v, k) => v - x[k])))) : 999; if (d > bs + 0.5) { bs = d; best = c; } }
-    col[n] = best || `hsl(${Math.round((i * 137.5) % 360)},52%,${44 + (i % 3) * 8}%)`; if (best) used.add(best); });
+    if (!best) {   /* 色板用完的兜底色：在候选色相环（36 色相×2 明度）上挑离邻居、已上色各家和玩家朱红最远的，距朱红<70 的一律不用（旧版黄金角乱取，荆南跟玩家红只差 17） */
+      const hslRgb = (h, l) => { const c = (1 - Math.abs(2 * l - 1)) * 0.52, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2, t = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]; return t.map(v => Math.round((v + m) * 255)); };
+      const avoid = nb.concat([ZHU], Object.values(col).map(c => { if (!c) return null; if (c[0] === '#') return rgb(c); const mm = /^hsl\((\d+),(\d+)%,(\d+)%\)$/.exec(c); return mm ? hslRgb(+mm[1], +mm[3] / 100) : null; }).filter(Boolean));
+      let bh = 0, bl = 0.44, bd = -1; for (let h = 0; h < 360; h += 10) for (const l of [0.44, 0.52]) { const c = hslRgb(h, l); if (Math.hypot(...c.map((v, k) => v - ZHU[k])) < 70) continue; const d = Math.min(...avoid.map(x => Math.hypot(...c.map((v, k) => v - x[k])))); if (d > bd) { bd = d; bh = h; bl = l; } }
+      best = `hsl(${bh},52%,${Math.round(bl * 100)}%)`; }
+    col[n] = best; if (best[0] === '#') used.add(best); });
   // 同一政权内的藩镇用本政权的色系深浅（不再各挑一色）；归附的同色，图上另加斜纹
   const shade = (h, k) => { if (!/^#[0-9a-f]{6}$/i.test(h)) return h;
     const n = parseInt(h.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
@@ -10727,7 +10817,7 @@ function stratMap(s) {
   const PL = Ly.adm && M.poly ? M.poly : null;
   // 格子细一些，边不起锯齿（2026-11-01 玩家：「看起来非常丑陋，渲染极度糟糕」）；放得不够近（几个省以上）照政权上色，不按州府各上一种浅色（那样一片花花绿绿）
   const DOM0 = domainSet(s, M), DOM = DOM0.D.kind === 'realm' && DOM0.set.size > 15 ? { D: DOM0.D, set: new Set() } : DOM0, inDom = u => !u.outer && (DOM.set.has(geoStem(u.n)) || (u.lv === 3 && u.p && DOM.set.has(geoStem(u.p))));
-  const fine = zoom && !(near && sp > 2.6), cell = fine ? 5 : 3.5, ck = [[...DOM.set].join(), y, s.myAdm ? 'a' + s.myAdm.v : '', (M.era ? M.era.id + (PL ? 'P' : '') : '') + (M.ok ? M.A.at : 'c'), MAPZ.mode, prov, near ? near.lon + ',' + near.lat : '', W, H, Ly.adm, [...own.entries()].map(([k, v]) => k + v.who).join(), Object.entries(s.mapOwn || {}).map(([k, v]) => k + (v && v.owner)).join(), arr(s.wars).filter(w => w && w.state === '交战').map(w => w.with).join(), arr(s.powers).map(p => p && p.name + (p.stance || '')).join()].join('|');   /* 别家易手、开战、叛乱都要重画（Grok 报告 B13） */
+  const fine = zoom && !(near && sp > 2.6), cell = fine ? 5 : 3.5, ck = [[...DOM.set].join(), y, s.myAdm ? 'a' + s.myAdm.v : '', (M.era ? M.era.id + (PL ? 'P' : '') : '') + (M.ok ? M.A.at : 'c'), MAPZ.mode, prov, near ? near.lon + ',' + near.lat : '', W, H, Ly.adm, [...own.entries()].map(([k, v]) => k + v.who + (v.st || '') + (v.col || '')).join(), Object.entries(s.mapOwn || {}).map(([k, v]) => k + (v && v.owner) + (v && v.st || '')).join(), Object.entries(s.mapHist || {}).map(([k, v]) => k + (v && v.owner) + (v && v.st || '')).join(), arr(s.wars).filter(w => w && w.state === '交战').map(w => w.with).join(), arr(s.powers).map(p => p && p.name + (p.stance || '')).join()].join('|');   /* 别家易手、开战、叛乱都要重画（Grok 报告 B13） */
   let fills = MAPC.k === ck ? MAPC.v : '', plFills = '';
   const MAP_PLAIN = '#dcd2ae';
   const TINT = ['#b89f6a', '#7f9f6c', '#9a83ad', '#ad8670', '#6f95ab', '#a8a35f', '#6fa094', '#ad7a8b'];
@@ -11162,7 +11252,7 @@ function cityMonthly(s, months) {
     let rate = 0.005 + (nong - 50) / 10000 + (loy - 50) / 8000 + (tax === '轻' ? 0.002 : tax === '重' ? -0.004 : 0) - (recentWar(u.n) ? 0.03 : 0) - (ruined ? 0.05 : rebel ? 0.012 : 0);   // 残城户口大散，叛乱之地民生日蹙（2026-11-20 项目主人）
     const near = !h || Math.hypot(u.lon - h.lon, u.lat - h.lat) < 5 || t;
     let hit = null;
-    if (near) for (let i = 0; i < Math.min(months, 12) && !hit; i++) { const mm = ((m0 - 1 + i) % 12) + 1, r = seeded(ym * 131 + i * 7 + String(u.n).length * 977 + Math.round(u.lon * 100));
+    for (let i = 0; i < Math.min(months, 12) && !hit; i++) { const mm = ((m0 - 1 + i) % 12) + 1, r = seeded(ym * 131 + i * 7 + String(u.n).length * 977 + Math.round(u.lon * 100));   /* 别家州县也遭灾、户口也变；远方只落账，不进月报 */
       const north = u.lat > 33, river = M.L2.length && elevAt(u.lon, u.lat) != null && elevAt(u.lon, u.lat) < 200;
       if (north && mm >= 4 && mm <= 7 && r < 0.006) hit = ['旱', 0.03 + r * 4, '夏旱无雨，麦禾枯槁，饥民流徙'];
       else if (river && mm >= 6 && mm <= 9 && r > 0.994) hit = ['水', 0.02 + (1 - r) * 4, '秋雨连旬，河水漫溢，冲毁田庐'];
@@ -11177,7 +11267,9 @@ function cityMonthly(s, months) {
     if (t && N0(t.pop) != null) t.pop = Math.round(N0(t.pop) * k);
     if (hit) { C.ev = arr(C.ev).concat([{ ym, k: hit[0], text: hit[2], lost }]).slice(-8); if (t) t.loyalty = Math.max(0, (N0(t.loyalty) ?? 50) - 6);
     if (rebel && t) t.loyalty = Math.max(0, (N0(t.loyalty) ?? 50) - 2);
-      const line = `${u.n}${hit[2]}，户口减${fmtN(Math.max(0, lost), '口')}`; out.push(line); s.chronicle = arr(s.chronicle).concat([{ turn: s.turn, when: timeText(s.clock), who: u.n, what: line }]); }
+      let migTxt = ''; if (lost > 0) { let b2 = null, bd2 = 3; for (const u2 of M.L2) { if (u2.n === u.n || !(s.popEst.m[u2.n] && (s.popEst.m[u2.n].pop || s.popEst.m[u2.n].hh))) continue; const d2 = Math.hypot(u2.lon - u.lon, u2.lat - u.lat); if (d2 > 0 && d2 < bd2) { bd2 = d2; b2 = u2; } }
+        if (b2) { const mig = Math.round(Math.min(Math.max(0, lost), p0 * hit[1]) * 0.4), v2 = s.popEst.m[b2.n]; if (mig > 0) { if (v2.pop) v2.pop += mig; if (v2.hh) v2.hh += Math.round(mig / 5.2); migTxt = `，流民约${fmtN(mig, '口')}往${b2.n}去`; } } }
+      const line = `${u.n}${hit[2]}，户口减${fmtN(Math.max(0, lost), '口')}${migTxt}`; if (near) out.push(line); if ((t || near) && lost > 0) s.chronicle = arr(s.chronicle).concat([{ turn: s.turn, when: timeText(s.clock), who: u.n, what: line }]); }
   }
   return out.slice(0, 6);
 }
@@ -12113,7 +12205,7 @@ function newsTick(s) {
   for (const e of ev.slice(0, 12)) {
     const local = e.where && (samePlace(String(e.where), here) || String(s.place.full || '').includes(String(e.where).replace(/[府州县郡城]$/, '').slice(0, 2)));
     if (how === '风闻' && !local && !/政局|战事|叛乱|灾异/.test(e.tag || '') && e.scope !== '天下') continue;
-    if (arr(s.news).some(x => x.key === e.key || (x.y === e.y && x.m === e.m && (simText(x.text, e.text) >= 0.3 || (/崩|驾崩|宾天/.test(x.text) && /崩|驾崩|宾天/.test(e.text)))))) continue;
+    if (arr(s.news).some(x => x.key === e.key || (x.y === e.y && Math.abs((x.m || 0) - (e.m || 0)) <= 2 && (simText(x.text, e.text) >= 0.3 || (/崩|薨|卒|殁|去世|宾天/.test(x.text) && /崩|薨|卒|殁|去世|宾天/.test(e.text) && simText(x.text, e.text) >= 0.12))))) continue;   /* 同一人的薨讯两处史料月份差一两个月、措辞不同，原来只认同月+「崩」，会重报 */
     s.news = arr(s.news).concat([{ key: e.key, y: e.y, m: e.m, text: e.text, how: local ? '本地' : how, ym: now }]).slice(-40); out.push(`${local ? '本地' : how}：${e.text}`);
     if (/崩|驾崩|宾天|晏驾/.test(e.text) && (!pol || String(e.text).includes(pol) || /帝|皇上|天子|上皇/.test(e.text)) && !isRuler(s) && !inMourn(s)) { s.mourn = { from: now, until: now + 3, why: one(e.text, 40) }; out.push('国丧：百日之内禁宴乐、婚嫁'); }
   }
@@ -13043,8 +13135,10 @@ async function ptSeekHero(s) { const f = partyF(s); if (!f) return null; const y
   const d = parseJSON(text); if (!d) { ORGMSG = '没打听到人，再去一次'; return null; } f.party.seekYM = ym; const sk = v => Math.max(1, Math.min(10, Math.round(num(v) || 1)));
   f.party.cands = arr(d.heroes).slice(0, 2).filter(h => h && h.name && !/某/.test(h.name)).map(h => { const x = { name: one(h.name, 6), from: one(h.from, 40), wu: sk(h.wu), tong: sk(h.tong), mou: sk(h.mou), yi: sk(h.yi), temper: one(h.temper, 6), wish: one(h.wish, 40) }; x.price = Math.round(E.wage * 6 * (x.wu + x.tong + x.mou + x.yi) * 100) / 100; return x; });
   return ptNote(s, f.party.cands.length ? `在${here}打听到：${f.party.cands.map(h => h.name + '（' + h.from + '）').join('、')}` : `在${here}没打听到合适的人`); }
-function ptHire(s, name) { const f = partyF(s); if (!f) return null; const c = arr(f.party.cands).find(h => h.name === name); if (!c) return null; if ((N0(s.money && s.money.cash) || 0) < c.price) { ORGMSG = `请${name}入伙要${fmtN(c.price, (s.money || {}).unit || '')}，现钱不够`; return null; }
-  if (arr(f.party.heroes).length >= 6) { ORGMSG = '头领已经六个，再多管不过来'; return null; } cashAdd(s, -c.price); f.party.heroes = arr(f.party.heroes).concat([{ ...c, loyal: 50, since: Math.floor(ymOf(s.clock)) }]); f.party.cands = f.party.cands.filter(h => h !== c);
+function ptHire(s, name) { const f = partyF(s); if (!f) { ORGMSG = '先拉起队伍，才能请人当头领；收作门客在营生里就能办'; return null; } let c = arr(f.party.cands).find(h => h.name === name);
+  if (!c) { const x = folkByName(s, name); if (x) { const E = (() => { try { return econOf(s); } catch (_) { return null; } })(), w = (E && E.wage) || 1; c = { name: x.name, from: '虚构·' + x.kind, wu: Math.max(1, Math.round((x.skill === '武艺' || x.skill === '骑射' ? x.lv : 20) / 10)), tong: Math.max(1, Math.round((x.skill === '统兵' ? x.lv : 16) / 12)), mou: Math.max(1, Math.round((x.skill === '谋略' || x.skill === '文墨' ? x.lv : 16) / 12)), yi: Math.max(1, Math.round((x.skill === '医术' ? x.lv : 10) / 12)), temper: x.temper, wish: x.want, price: Math.round(w * 4 * 100) / 100, fic: true }; } }
+  if (!c) return null; if ((N0(s.money && s.money.cash) || 0) < c.price) { ORGMSG = `请${name}入伙要${fmtN(c.price, (s.money || {}).unit || '')}，现钱不够`; return null; }
+  const hcap = heroCap(s); if (arr(f.party.heroes).length >= hcap) { ORGMSG = `头领已经${hcap}个，再多管不过来（名声大了能再多请几个）`; return null; } cashAdd(s, -c.price); f.party.heroes = arr(f.party.heroes).concat([{ ...c, loyal: 50, since: Math.floor(ymOf(s.clock)) }]); f.party.cands = arr(f.party.cands).filter(h => h.name !== c.name);
   s.people = s.people || {}; s.people[name] = { ...(s.people[name] || {}), role: c.from, tie: '头领', favor: 30, seen: s.turn, fic: true }; ptSync(s, f); return ptNote(s, `${name}入伙当了头领（${c.from}）`); }
 /** 差事：DeepSeek 出人和来由，类型、赏钱、办成的条件由程序定 */
 async function ptAskQuest(s) { const f = partyF(s); if (!f) return null; const ym = Math.floor(ymOf(s.clock)), here = ptHere(s, f), E = econOf(s); if (!E || !E.wage) return needEcon(); if (f.party.questYM === ym) { ORGMSG = '这个月已经打听过差事了'; return null; } if (arr(s.ptQuests).filter(q => q.state === '在办').length >= 3) { ORGMSG = '手上已经有三件差事没办完'; return null; }
@@ -13068,7 +13162,7 @@ function ptArrive(s, f, place) { const out = []; for (const q of arr(s.ptQuests)
   for (const q of arr(s.ptQuests).filter(q => q.state === '在办' && Math.floor(ymOf(s.clock)) - q.takeYM > 6)) { q.state = '误了'; vilOf(s, q.from).rel -= 10; out.push(`${q.giver}的差事拖过了半年，误了`); }
   return out; }
 function partyHtml(s) { if (!canParty(s) && !partyF(s)) return ''; try { baseEnsure(s); } catch (_) { /* 不要紧 */ } const f = partyF(s), E = econOf(s), u = (s.money || {}).unit || '';
-  if (!f) return `<div class="h"><span class="seal">伙</span>拉队伍<span class="note">从十个弟兄做起：招人、操练、升兵种、发饷吃粮；路上遇事能打能跑能谈；接差事、寻好汉，一路往上走</span></div><div class="opost"><button class="link" data-ptx="start">拉起一队人</button></div>`;
+  if (!f) return `<div class="h"><span class="seal">伙</span>拉队伍<span class="note">从十个弟兄做起：招人、操练、升兵种、发饷吃粮；路上遇事能打能跑能谈；接差事、寻好汉，一路往上走</span></div><div class="opost"><button class="link" data-ptx="start">拉起一队人</button></div>${folkHireHtml(s, false)}`;
   const P = f.party, men = ptMen(P), here = ptHere(s, f), V = vilOf(s, here), pay = ptPay(s, P), e = s.enc, Q = arr(s.ptQuests).filter(q => /待接|在办/.test(q.state));
   return `<div class="h"><span class="seal">伙</span>${esc(f.name)}<span class="note">带了${men}人，能带${ptCap(s, P)}人（三十打底，名望、头领统御、山寨往上加）；每月发饷吃粮，欠了就有人跑</span></div>
     <div class="pl" style="font-size:13px">${Object.entries(P.tiers).filter(([, n]) => n > 0).map(([t, n]) => `${esc(t)}${n}${P.xp[t] ? `<span class="muted">（阅历${P.xp[t]}）</span>` : ''}`).join(' · ')} · 共${men}人 · 士气${Math.round(num(f.morale) ?? 60)} · 粮${fmtN(N0(f.grain) || 0, '石')}（够${Math.floor((N0(f.grain) || 0) / Math.max(1, (men + (P.pris || 0)) * 0.03))}日）· 马${P.horse || 0}匹${P.pris ? ' · 俘虏' + P.pris + '人' : ''}${pay != null ? ` · 月饷${fmtN(pay, u)}` : ''}</div>
@@ -13081,7 +13175,7 @@ function partyHtml(s) { if (!canParty(s) && !partyF(s)) return ''; try { baseEns
     ${P.pris ? `<div class="opost">俘虏${P.pris}人：<button class="link" data-ptpris="收编">收编</button><button class="link" data-ptpris="卖">卖去做苦力</button><button class="link" data-ptpris="放">放了</button></div>` : ''}
     <div class="opost">义旗：${P.yuefa ? `<span class="muted">约法「${esc(P.yuefa)}」</span>` : '<button class="link" data-wl="yuefa" title="约法写在输入框里，不写用默认三条">约法三章</button>'}<button class="link" data-wl="grainopen" title="开仓放粮：民心+3，往后自愿来投的汉子多也精">开仓放粮</button><button class="link" data-wl="xiwen">传檄邻近州县</button><button class="link" data-wl="surrender" title="把俘虏降卒编进队伍">招降纳叛</button></div>
     <div class="opost">在${esc(here)}：<button class="link" data-ptvil="帮工">帮村里干活</button>${(() => { try { return isBandit(s); } catch (_) { return false; } })() ? '' : '<button class="link" data-ptvil="勒索">勒孝敬</button>'}<button class="link" data-ptvil="劫村">洗劫</button><button class="link" data-ptx="seek">去酒肆寻好汉</button><button class="link" data-ptx="quest">打听差事</button></div>
-    ${arr(P.cands).length ? `<div class="list">${P.cands.map(h => `<div><b>${esc(h.name)}</b> <span class="muted">${esc(h.from)}；武${h.wu} 统${h.tong} 谋${h.mou} 医${h.yi}，${esc(h.temper)}，想要：${esc(h.wish)}</span> <button class="link" data-pthire="${esc(h.name)}">花${esc(fmtN(h.price, u))}请他入伙</button></div>`).join('')}</div>` : ''}
+    ${folkHireHtml(s, true)}${arr(P.cands).length ? `<div class="list">${P.cands.map(h => `<div><b>${esc(h.name)}</b> <span class="muted">${esc(h.from)}；武${h.wu} 统${h.tong} 谋${h.mou} 医${h.yi}，${esc(h.temper)}，想要：${esc(h.wish)}</span> <button class="link" data-pthire="${esc(h.name)}">花${esc(fmtN(h.price, u))}请他入伙</button></div>`).join('')}</div>` : ''}
     ${arr(P.heroes).length ? `<div class="h" style="font-size:14px">头领</div><div class="list">${P.heroes.map(h => `<div><b>${esc(h.name)}</b> <span class="muted">武${h.wu} 统${h.tong} 谋${h.mou} 医${h.yi} · ${esc(h.temper)} · 忠心${h.loyal ?? 50}</span></div>`).join('')}</div>` : ''}
     ${Q.length ? `<div class="h" style="font-size:14px">差事</div><div class="list">${Q.map(q => `<div><b>${esc(q.giver)}</b>：${esc(qDesc(q))} <span class="muted">（${esc(q.why)}；赏${esc(fmtN(q.pay, u))}）</span>${q.state === '待接' ? `<button class="link" data-ptq="${esc(q.id)}">接下</button>` : ' <span class="att">在办</span>'}</div>`).join('')}</div>` : ''}
     ${arr(P.log).length ? `<div class="list">${P.log.slice(-5).reverse().map(x => `<div class="muted" style="font-size:12px">${esc(x.when)}：${esc(x.t)}</div>`).join('')}</div>` : ''}
@@ -14481,7 +14575,11 @@ function reformHtml(s) {
 }
 /** 势力一览：你和各方的颜色、据地、兵；图上同色即同一方 */
 function factionPanel(s) {
-  const own = mapOwners(s), cnt = {}; for (const v of own.values()) cnt[v.who] = (cnt[v.who] || 0) + 1;
+  const own = mapOwners(s); let cnt = {}; for (const v of own.values()) cnt[v.who] = (cnt[v.who] || 0) + 1;
+  try { const M = mapUnits(s), c2 = {}, stems = new Set();   /* 据地照地图府州数（同 realmPowers 口径）：涂色表 mapOwners 在君主/分裂年代结构性计 0，面板与地图、账册三口径 */
+    for (const u of M.L2) { stems.add(geoStem(u.n)); if (u.seatC) stems.add(geoStem(u.seatC)); const r = M.reg(u); if (!r || !r.name) continue; const nm = (r.mine || r.name === '你' || isMyRealm(s, r.name, '')) ? '你' : r.name; c2[nm] = (c2[nm] || 0) + 1; }
+    for (const [k, v] of Object.entries(s.mapOwn || {})) { if (!v || stems.has(k)) continue; const who = v.st === '毁' ? '残破之城' : v.owner; if (who) c2[who] = (c2[who] || 0) + 1; }   /* 图上没有这个府州的攻占记录另加一处 */
+    if (Object.keys(c2).length) cnt = c2; } catch (_) { /* 数不出来照旧用涂色表，面板不能崩 */ }
   const myTroops = arr(s.forces).filter(f => myForce(s, f)).reduce((a, f) => a + (N0(f.troops) || 0), 0);
   const rows = [];
   if (arr(s.territory).length || myTroops) rows.push(`<div class="frow"><i class="sw" style="background:#a63a2a"></i><b>你</b>（${esc(s.protagonist.name)}）<span class="muted">据地${cnt['你'] || 0}处${myTroops ? ' · 兵' + fmtN(myTroops) : ''}</span></div>`);
@@ -15343,6 +15441,7 @@ function blocks(s, forStory) {
   { let wb = ''; try { wb = waysBlock(s); } catch (_) {} if (wb) L.push(wb); }   // 任务十二：此刻沾着的活法当材料
   { let eb = ''; try { eb = eventsBlock(s); } catch (_) {} if (eb) L.push(eb); }
   { let fb = ''; try { fb = figBlock(s); } catch (_) {} if (fb) L.push(fb); }   // R-244：名臣预制，够得着的才能出场   // R-241：世事库当材料
+  { let fl = ''; try { fl = folkBlock(s); } catch (_) {} if (fl) L.push(fl); }   // 乡里虚构的人，现算，不进人物册
   { let tb = ''; try { tb = tiesBlock(s); } catch (_) {} if (tb) L.push(tb); }   // R-241：人物关系当材料
   { let ab = ''; try { ab = actsBlock(s); } catch (_) {} if (ab) L.push(ab); }   // R-259：史事执行条目当材料（这一年前后真发生的大事，引擎照此执行）
   if (false && s.face && typeof FACE !== 'undefined') { const ft = faceText(s.face); if (ft) L.push('【主角的相貌（玩家捏的；写到主角的样子照这个，不另编）】' + ft); }
@@ -15883,7 +15982,7 @@ function resolveBattle(s, b) {
   { const onRoad = f => arr(s.campaigns).some(c => c.force === f.name && /待发|行军/.test(c.state)); const k = b.fromRuling ? mine.filter(f => !f.virtual && onRoad(f)) : []; if (k.length) { for (const f of k) mine.splice(mine.indexOf(f), 1); if (!mine.length) { noteErr('在途的兵不开打', k.map(f => f.name).join('、') + '还在路上，' + (b.place || '') + '这一仗不算'); return null; } } }
   const ours = mine.reduce((a, f) => a + N0(f.troops), 0); if (!ours) return null;
   // 围城（R-261：以前只把我方伤亡减半，照样当一场强攻打）：主角自家兵马去围一座城，就真立围城——断粮道、按月耗守军的粮，粮尽才崩，进度在军务页
-  if (b.tactic === '围城' && b.attacker === '我' && b.place && landPlace(b.place) && !b.siegeDone) { const lead0 = mine.filter(f => !f.virtual).sort((x, y) => N0(y.troops) - N0(x.troops))[0];
+  if (b.tactic === '围城' && b.attacker === '我' && b.place && landPlace(b.place, s.clock.y) && !b.siegeDone) { const lead0 = mine.filter(f => !f.virtual).sort((x, y) => N0(y.troops) - N0(x.troops))[0];
     if (lead0) { let c = arr(s.campaigns).find(x => x.force === lead0.name && x.state === '围城' && samePlace(x.target, b.place));
       if (!c) { c = { force: lead0.name, mode: '攻', target: one(b.place, 20), from: lead0.at || geoCenter(s), turn: s.turn, state: '待发', tactic: '围城' }; s.campaigns = arr(s.campaigns).concat([c]); try { siegeStart(s, c, lead0, { troops: N0(b.enemyTroops), quality: b.enemyQuality || '中', who: b.enemy || '守军', owner: b.enemyOwner || '' }); } catch (_) { c.state = '围城'; } lead0.at = one(b.place, 20); lead0.status = '交战'; }
       const rr = { ...b, ours, ourForces: [lead0.name], virtual: false, odds: null, outcome: '相持', deadUs: 0, deadThem: 0, take: '', lose: '', turn: s.turn + 1, tacWhy: '围而不攻：断了粮道，守军粮尽才会崩；围城进度在军务页', siege: true };
@@ -15919,7 +16018,7 @@ function resolveBattle(s, b) {
   const deadUs = us.dead + (us.caught || 0), deadThem = them.dead + (them.caught || 0);
   // 小胜只是击退：守军剩下不到三成、或攻破了城墙才算拿下；小败守方弃不弃城看剩多少（R-263：一场小胜就换城、小败毫发无伤）
   const leftThem = Math.max(0, them.men0 != null ? them.men0 - deadThem : (N0(b.enemyTroops) || 0) - deadThem), leftUs = Math.max(0, ours - deadUs);
-  const take = !b.noTake && !b.field && b.attacker === '我' && (/大胜/.test(outcome) || (/小胜/.test(outcome) && (leftThem < (N0(b.enemyTroops) || 1) * 0.3 || (num(b.breach) || 0) >= 70))) && b.place && landPlace(b.place) ? b.place : '';   // R-258：口外锚地跳帮拿船不算打下地盘   // 野战、劫营、设伏不占城（R-145）
+  const take = !b.noTake && !b.field && b.attacker === '我' && (/大胜/.test(outcome) || (/小胜/.test(outcome) && (leftThem < (N0(b.enemyTroops) || 1) * 0.3 || (num(b.breach) || 0) >= 70))) && b.place && landPlace(b.place, s.clock.y) ? b.place : '';   // R-258：口外锚地跳帮拿船不算打下地盘   // 野战、劫营、设伏不占城（R-145）
   const lose = !b.field && b.attacker === '敌' && (/大败/.test(outcome) || (/小败/.test(outcome) && leftUs < (N0(b.enemyTroops) || 0) * 0.4)) && b.place ? b.place : '';
   const r0 = { ...b, ours, ourForces: mine.map(f => f.name), virtual: mine.some(f => f.virtual), odds: Math.round(pWin * 100), outcome, deadUs: b.tactic === '围城' && grainDays >= 15 && !/强攻|攻城/.test(String(b.plan && b.plan.text || '')) ? Math.round(deadUs * 0.6) : deadUs,   /* 围而不攻、粮够才少死（R-263：围城一律减半） */ deadThem, take, lose, turn: s.turn + 1, tacWhy: TM[1] };
   r0.wx = WX.txt; r0.tired = tired < 1; r0.days = sim.days.map(d => ({ d: d.d, us: b.attacker === '我' ? d.ta : d.tb, them: b.attacker === '我' ? d.tb : d.ta, du: b.attacker === '我' ? d.kA : d.kB, dt: b.attacker === '我' ? d.kB : d.kA, usMen: (b.attacker === '我' ? d.A : d.B).men, usOrg: (b.attacker === '我' ? d.A : d.B).org, thMen: (b.attacker === '我' ? d.B : d.A).men, thOrg: (b.attacker === '我' ? d.B : d.A).org, note: d.note }));
@@ -15934,7 +16033,7 @@ function battleTextClash(r, text) {
   return '';
 }
 /** 打得下、守得住的地方（城、州、县、镇、寨、关、堡）；港外、锚地、海面、江面、渡口、船上不算地盘（R-258：口外跳帮拿了两条船，记成「打下泉州港外口」，主角一下成了割据一方之主） */
-const landPlace = p => { const t = String(p || ''); return !/口外|港外|锚地|海面|江面|湾口|洋面|船上|舟中|渡口|滩头|水面/.test(t) && /城|州|县|镇|寨|关|堡|府|军|乡|村|庄|山/.test(t); };
+const landPlace = (p, y) => { const t = String(p || '').trim(); if (!t || /口外|港外|锚地|海面|江面|湾口|洋面|船上|舟中|渡口|滩头|水面/.test(t)) return false; if (/城|州|县|镇|寨|关|堡|府|军|乡|村|庄|山/.test(t)) return true; try { const g = geoNear(t, y); return !!(g && g.lat != null && geoStem(g.name) === geoStem(t)); } catch (_) { return false; } };   /* 裸城名（长沙、洛阳、开封）照地名库认：查得到同名州县才算地盘，水面、胡言不算（旧版只认后缀，裁定路裸名攻占永不落账） */
 function battleBlock(r) {
   if (!r) return '';
   return `【这一仗的结果（程序按双方兵力、精粗、粮草、地形、奇袭算定的，正文照此写，不得改胜负和伤亡）】我方 ${r.ours} 人（${r.ourForces.join('、')}）对 ${r.enemy || '敌军'} 约 ${r.enemyTroops} 人，在${r.place || '阵前'}（${r.terrain || '野战'}${r.surprise ? '，' + (r.attacker === '我' ? '我方' : '敌方') + '奇袭' : ''}），${r.attacker === '我' ? '我攻' : '敌攻'}；结果：${r.outcome}。${r.wx ? '天时：' + r.wx + '。' : ''}${r.tired ? '我军远来疲惫。' : ''}我方死伤约 ${r.deadUs} 人，敌方死伤约 ${r.deadThem} 人。${r.take ? '拿下了' + r.take + '。' : ''}${r.lose ? '丢了' + r.lose + '。' : ''}写出这一仗是怎么打成这样的：谁先动、哪里撑不住、谁立了功谁误了事、伤兵与降卒怎么处置；不要写成别的结果。`;
@@ -15961,11 +16060,11 @@ function applyBattle(s, r) {
       let f = arr(s.forces).find(x => x && x.foe && (x.name === en || (P && x.owner === P.name)));
       if (!f && left > 0) { f = { name: en, leader: (P && P.leader) || en.replace(/[（(].*$/, ''), owner: (P && P.name) || en, foe: true, troops: left, at, status: '交战', src: '战报' }; s.forces = arr(s.forces).concat([f]); }
       else if (f) { f.troops = left; f.at = at; f.status = left ? (/败/.test(r.outcome || '') && !/敌/.test(r.outcome || '') ? '交战' : '退却') : '溃散'; f.src = '战报'; if (!left) s.forces = arr(s.forces).filter(x => x !== f); } } }
-  if (r.take && landPlace(r.take) && !arr(s.territory).some(x => samePlace(x.place, r.take))) { conquerBook(s, r.take, arr(r.ourForces).map(n => arr(s.forces).find(f => f.name === n)).filter(Boolean), `第${r.turn}回打下`, r.enemy); }
+  if (r.take && landPlace(r.take, s.clock.y) && !arr(s.territory).some(x => samePlace(x.place, r.take))) { conquerBook(s, r.take, arr(r.ourForces).map(n => arr(s.forces).find(f => f.name === n)).filter(Boolean), `第${r.turn}回打下`, r.enemy); }
   if (r.lose) s.territory = arr(s.territory).filter(x => !samePlace(x.place, r.lose));
-  if (!r.virtual && (r.take || r.lose)) { s.mapOwn = s.mapOwn || {}; const brutal = /大胜/.test(r.outcome || '') && /城/.test(r.terrain || '') && N0(r.deadThem) >= 1500 && N0(r.deadThem) >= (N0(r.enemyTroops) || 1) * 0.6;
-  if (r.take) s.mapOwn[geoStem(r.take)] = { owner: '你', turn: r.turn, why: brutal ? '强攻破城，城残毁' : '打下', st: brutal ? '毁' : '得' };
-  if (brutal && arr(s.territory).some(x => samePlace(x.place, r.take))) { const t0 = arr(s.territory).find(x => samePlace(x.place, r.take)); t0.pop = t0.pop != null ? Math.round(N0(t0.pop) * 0.4) : null; t0.troops = 0; t0.grain = null; t0.loyalty = Math.max(0, (N0(t0.loyalty) ?? 30) - 20); } if (r.lose) s.mapOwn[geoStem(r.lose)] = { owner: String(r.enemyOwner || r.enemy || '敌').replace(/(守军|军|兵)$/, '') || '敌', turn: r.turn, why: '丢了', from: '你', who: r.enemyOwner || r.enemy, st: '失' }; }
+  if (r.take || r.lose) { const brutal = /大胜/.test(r.outcome || '') && /城/.test(r.terrain || '') && N0(r.deadThem) >= 1500 && N0(r.deadThem) >= (N0(r.enemyTroops) || 1) * 0.6;   /* 归属照落账，哪怕这一仗的兵是 virtual（随军、守城）：伤亡仍只扣真兵，城打下来了就是打下来了 */
+  if (r.take) { s.mapOwn = s.mapOwn || {}; s.mapOwn[geoStem(r.take)] = { owner: '你', turn: s.turn, why: brutal ? '强攻破城，城残毁' : '打下', st: brutal ? '毁' : '得' }; claimPlace(s, r.take, '你', brutal ? '强攻破城，城残毁' : '打下', brutal ? { st: '毁' } : null); }
+  if (brutal && arr(s.territory).some(x => samePlace(x.place, r.take))) { const t0 = arr(s.territory).find(x => samePlace(x.place, r.take)); t0.pop = t0.pop != null ? Math.round(N0(t0.pop) * 0.4) : null; t0.troops = 0; t0.grain = null; t0.loyalty = Math.max(0, (N0(t0.loyalty) ?? 30) - 20); } if (r.lose) claimPlace(s, r.lose, String(r.enemyOwner || r.enemy || '敌').replace(/(守军|军|兵)$/, '') || '敌', '丢了', { from: '你', who: r.enemyOwner || r.enemy }); }
   { const won = /胜/.test(r.outcome) && !/败/.test(r.outcome), ld = mine.slice().sort((a, b) => N0(b.troops) - N0(a.troops))[0];   // 将领阅历、厌战、主将被俘（R-139）
     if (ld && ld.leader && ld.leader !== s.protagonist.name) { const up = genGain(s, ld.leader, won, r.attacker === '敌' && /城/.test(r.terrain || '') ? 'hold' : ''); if (up) r.genUp = up;
       if (/大败/.test(r.outcome) && seeded((s.turn || 0) * 17 + String(ld.leader).length * 31 + N0(r.deadUs) % 97) < 0.15) { const w0 = arr(s.wars).find(w => w && w.state === '交战' && String(r.enemy || '').includes(w.with)); s.captive = arr(s.captive).concat([{ name: ld.leader, owner: w0 ? w0.with : String(r.enemyOwner || ''), force: ld.name, ym: Math.floor(ymOf(s.clock)) }]); r.capt = ld.leader; ld.leader = s.protagonist.name; } }
@@ -17689,10 +17788,11 @@ function applyReply(s, d, said) {
       const nd = CAL.addDays(s.clock, days), years = Math.max(0, nd.y - s.clock.y);
       Object.assign(s.clock, nd);
       if (years) {
-        if (s.protagonist.age != null) s.protagonist.age += years;
-        for (const m of s.household) if (m.age != null && !m.dead) m.age += years;
-        // 身边的人也一年年老：账上记着岁数的跟着长
-        for (const v of Object.values(s.people || {})) if (v && num(v.age) != null) v.age = num(v.age) + years;
+        const ageUp = v => { if (!v) return; if (num(v.born) != null) { const a = nd.y - num(v.born) + 1; if (a > 0 && a < 110) { v.age = a; return; } } if (num(v.age) != null) v.age = num(v.age) + years; };
+        ageUp(s.protagonist);
+        for (const m of s.household) if (!m.dead) ageUp(m);
+        // 身边的人也一年年老：有生年的照生年算，没有的跟着长
+        for (const v of Object.values(s.people || {})) ageUp(v);
       }
       familyTick(s, years, extra);
       realmUpkeep(s, days, acc);
@@ -17856,14 +17956,15 @@ function applyReply(s, d, said) {
   if (Array.isArray(d.powers) && d.powers.length) s.powers = mergeRows(s.powers, powerGuard(s, rows(d.powers, 16), 'ledger'), 'name', 16);
   { const seen = new Map(); s.powers = arr(s.powers).filter(p => { if (!p || !p.name) return false; const k = geoStem(String(p.seat || '').replace(/[（(].*$/, '')) + '|' + String(p.leader || '').replace(/[（(].*$/, ''); if (!p.seat || !p.leader) return true; if (seen.has(k)) return false; seen.set(k, 1); return true; }); }   // 同一个人同一处治所只算一家（「两川」「两川（后蜀）」两条）
   const tr0 = new Map(arr(s.forces).map(f => [f.name, N0(f.troops)])), land0 = new Set(arr(s.territory).map(t => t.place));
-  if (Array.isArray(d.territory) && d.territory.length) s.territory = mergeRows(s.territory, rows(d.territory, 40).filter(x => !foreignLand(s, x.place)).map(x => ({ ...x, src: 'AI记账' })), 'place', 60);   // 别国的地方（吴的扬州、孟知祥的成都）记账记不成你的地盘
+  if (Array.isArray(d.territory) && d.territory.length) { s.territory = mergeRows(s.territory, rows(d.territory, 40).filter(x => !foreignLand(s, x.place)).map(x => ({ ...x, src: 'AI记账' })), 'place', 60);   // 别国的地方（吴的扬州、孟知祥的成都）记账记不成你的地盘
+    for (const t of arr(s.territory)) if (t && t.place && !land0.has(t.place)) claimPlace(s, t.place, '你', '记账新得'); }   /* 记账新得的地也写 mapOwn，不然图上不变色、据地不计数 */
   // 统兵的人记账改不动（R-261：西面行营王思同被记成「王子才」，张从宾被记成「张湛」）：原来的统帅是认得的真人、新名字又是生人，照旧
   const keepLead = x => { const f = arr(s.forces).find(f => f && f.name === (x.name || x.leader)), o = f && String(f.leader || '').replace(/[（(].*$/, ''), n = String(x.leader || '').replace(/[（(].*$/, ''); if (!o || !n || o === n) return x; const known = v => !!((s.people || {})[v] || figByName(v)); return known(o) && !figByName(n) ? { ...x, leader: f.leader } : x; };
   // 兵马大减只认程序的战报（R-261：正文写「西面行营不战自散」，记账把两路两万多人记成零、整支删掉，凤翔守军也记成零——没有一场程序结算的仗）：没打仗，一回最多减一成五
   const keepMen = x => { const f = arr(s.forces).find(f => f && f.name === (x.name || x.leader)), o = f && N0(f.troops), n = N0(x.troops); if (o == null || n == null || o <= 0 || n >= o * 0.85) return x; const fought = arr(s.battles).some(b => b && b.turn === s.turn); if (fought) return x; noteErr('记账兵马大减没战报', `${f.name} ${o}→${n}，照记${Math.round(o * 0.85)}`); return { ...x, troops: Math.round(o * 0.85), status: f.status }; };
   /* 在途的兵（待发、行军、围城）在哪、什么状态只归程序照日子算，记账改不动（R-269 真玩：张敬达一回在太原交战、下一回又回到河阳巩县间、再下一回在晋州城西） */
   const keepMarch = x => { const nm = x.name || x.leader, c = arr(s.campaigns).find(c => c.force === nm && /待发|行军|围城/.test(c.state)); if (!c) return x; const y = { ...x }; delete y.at; delete y.status; return y; };
-  if (Array.isArray(d.forces) && d.forces.length) s.forces = mergeRows(s.forces, rows(d.forces, 20).map(x => forceAlias(s, x)).map(keepLead).map(keepMen).map(keepMarch).map(x => ({ ...x, src: 'AI记账', name: x.name || x.leader, ...(N0(x.troops) != null ? { troops: String(Math.max(0, Math.round(N0(x.troops)))) } : {}) })), 'name', 30);
+  if (Array.isArray(d.forces) && d.forces.length) s.forces = mergeRows(s.forces, rows(d.forces, 20).map(x => forceAlias(s, x)).map(keepLead).map(keepMen).map(keepMarch).map(x => { const ex = arr(s.forces).find(f => f && f.name === (x.name || x.leader)); return { ...x, src: ex && ex.src && ex.src !== 'AI记账' ? ex.src : 'AI记账', name: x.name || x.leader, ...(N0(x.troops) != null ? { troops: String(Math.max(0, Math.round(N0(x.troops)))) } : {}) }; }), 'name', 30);
   // 兵马、地盘这一回的增减：记进账目，并摆到正文下面（不用翻册子也看得见）
   if (play) {
     const mv = [];
@@ -17978,7 +18079,8 @@ function seedHousehold(s) {
     const nm = x => String(x || '').replace(/[（(].*$/, '').replace(/^.*?(太后|太夫人|夫人)/, '').trim();
     const add = (name, relation) => { name = nm(name); if (!name || name.length < 1 || has(name) || name === me) return;
       const d = diedOf(name), dead = d != null && d < y;
-      s.household.push({ relation, name, age: ageOf(name), note: '史载' + (dead ? '；已故' : ''), ...(dead ? { dead: true } : {}) }); };
+      const kb = num(lookup(name).born);
+      s.household.push({ relation, name, age: ageOf(name), ...(kb != null ? { born: kb } : {}), note: '史载' + (dead ? '；已故' : ''), basis: '史载', ...(dead ? { dead: true, diedY: d } : {}) }); };
     if (R.father) add(R.father, '父');
     if (R.mother) add(R.mother, '母');
     arr(R.wives).forEach((w, i) => add(w, i === 0 ? '妻' : '妾'));
@@ -18000,7 +18102,7 @@ function newSave0(p) {
     protagonist: { name: one(p.name, 8) || '无名', gender: one(p.gender, 2), age: num(p.age), ...(num(p.born) != null && num(p.age) != null && Math.abs(num(p.gregorianYear) - num(p.born) + 1 - num(p.age)) <= 1 ? { born: num(p.born) } : {}), ...(p.ageSet ? { ageSet: true, ageWhy: '玩家自己定的' } : {}), role: one(p.role, 40), nativePlace: one(p.nativePlace, 20), real: !!p.real },
     idm, clock: { y: num(p.gregorianYear) ?? ((m => m ? (/前/.test(String(p.gregorianYear)) && +m[0] > 0 ? -m[0] : +m[0]) : null)(String(p.gregorianYear ?? '').match(/-?\d{1,4}/))) ?? 1600, m: Math.min(12, Math.max(1, num(p.month) || 1)), d: Math.min(30, Math.max(1, num(p.day) || 1)), leap: false, yearLabel: one(p.yearLabel, 16) },
     place: { full: one(p.place, 30), polity: one(p.polity, 10) },
-    household: arr(p.household).filter(m => m && m.name).slice(0, 12).map(m => ({ relation: one(m.relation, 6), name: one(m.name, 8), age: null, note: one(m.note, 30) })),
+    household: arr(p.household).filter(m => m && m.name).slice(0, 12).map(m => ({ relation: one(m.relation, 6), name: one(m.name, 8), age: null, ...(one(m.mother, 8) ? { mother: one(m.mother, 8) } : {}), ...(num(m.born) != null ? { born: num(m.born) } : {}), ...(one(m.basis, 60) ? { basis: one(m.basis, 60) } : {}), note: one(m.note, 30) })),
     meters: {}, groups: {}, people: {}, orders: [], gmNotes: [], status: {}, statusLog: [], history: [], chronicle: [], summaries: [],
     world: { overview: '', events: [], upcoming: [] }, places: {}, estate: { cash: '', assets: [], income: [], expense: [], projects: [] },
     deeds: [], powers: [], territory: [], forces: [],
@@ -19332,8 +19434,8 @@ document.addEventListener('click', async e => {
         const line = `动身去${MAPZ.sel}${R && R.ok ? `（约${R.li}里${R.via.length ? '，取道' + R.via.join('、') : ''}${o ? '，' + o.name + '约' + o.days + '日' : ''}）` : ''}。`; const box = $('#said'); if (box) { box.value = (box.value ? box.value.replace(/\s*$/, '') + '\n' : '') + line; try { lsSet('hrpg:draft', box.value); } catch (_) {} } ORGMSG = '已写进下一步：' + line; }
       else if (g.dataset.mapgo) { const f = ($('[data-mapf]') || {}).value || (arr(S.forces).find(x => myForce(S, x)) || {}).name; MAPZ.from = f || ''; MAPC.rt = null; const R = selRoute(S), pid = ($('[data-mappace]') || {}).value || 'normal', o = R && R.ok ? arr(R.opts).find(x => x.id === pid && x.allowed) || arr(R.opts).find(x => x.allowed) : null;
         /* 图上下令打别家的城，和军务页一样先定名分（2026-11-24 项目主人：战争交互差；原来图上点「进攻这里」不宣而战、也不问名分） */
-        if (g.dataset.mapgo === '攻' && f) { const M0 = mapUnits(S), U0 = M0.L2.concat(M0.C).find(x => x.n === MAPZ.sel), rr0 = U0 && M0.reg(U0), ow = rr0 && rr0.name || '', pol = String(pol0(S) || ''), own = !!(ow && pol && (ow === pol || ow.includes(pol) || pol.includes(ow))); if (ow && !own && warRole(S) !== 'none' && myDomain(S).kind !== 'stronghold' && !warOf(S, ow)) { S.warAsk = { force: f, target: MAPZ.sel, owner: ow, tactic: '', pace: o && o.name || '', li: R && R.ok ? R.li : null, days: o && o.days }; ORGMSG = `${MAPZ.sel}归${ow}：先定名分——宣战、不宣而战，还是作罢`; render(); return; } }
-        if (armyAct(S, 'march', { force: f, target: MAPZ.sel, mode: g.dataset.mapgo, via: R && R.ok ? R.via : [], days: o && o.days, paceName: o && o.name, li: R && R.ok ? R.li : null })) try { await store.save(S); } catch (_) {} }
+        if (g.dataset.mapgo === '攻' && f) { const M0 = mapUnits(S), U0 = M0.L2.concat(M0.C).find(x => x.n === MAPZ.sel), rr0 = U0 && M0.reg(U0), ow = rr0 && rr0.name || '', pol = String(pol0(S) || ''), own = !!(ow && pol && (ow === pol || ow.includes(pol) || pol.includes(ow))); if (ow && !own && warRole(S) !== 'none' && myDomain(S).kind !== 'stronghold' && !warOf(S, ow)) { S.warAsk = { force: f, target: MAPZ.sel, owner: ow, tactic: '', pace: o ? (o.id === 'stroll' ? '缓行' : o.id === 'normal' ? '' : '急行') : '', paceName: o && o.name || '', li: R && R.ok ? R.li : null, days: o && o.days };   /* pace 存 campPace 认的急/缓（步调名疾行、倍道兼行里没有「急」字，照名传过去不生效） */ ORGMSG = `${MAPZ.sel}归${ow}：先定名分——宣战、不宣而战，还是作罢`; render(); return; } }
+        if (armyAct(S, 'march', { force: f, target: MAPZ.sel, mode: g.dataset.mapgo, via: R && R.ok ? R.via : [], days: o && o.days, pace: o ? (o.id === 'stroll' ? '缓行' : o.id === 'normal' ? '' : '急行') : '', paceName: o && o.name, li: R && R.ok ? R.li : null }))   /* 步调选择真传下去（旧版只传 paceName 显示，paceTxt 恒空、选了等于没选） */ try { await store.save(S); } catch (_) {} }
       render(); return;
     } }
   const t = e.target.closest('button'); if (!t) return;
@@ -19409,7 +19511,7 @@ document.addEventListener('click', async e => {
     if (k === 'cancel') { S.warAsk = null; ORGMSG = '作罢，不发兵'; }
     else if (k === 'peace') warPeace(S, t.dataset.to, t.dataset.term);
     else if (A && (k === 'declare' || k === 'surprise' || k === 'ask')) { const r = warStart(S, A.owner, t.dataset.cb || '', k === 'surprise'); S.warAsk = null;
-      if (r && k !== 'ask') { const line = armyAct(S, 'march', { force: A.force, target: A.target, mode: '攻', tactic: A.tactic, pace: A.pace, li: A.li, paceName: A.pace || '常行', days: A.days }); const c = arr(S.campaigns).filter(x => x.force === A.force).slice(-1)[0]; if (c && k === 'surprise') c.surprise = true; if (line) { const ta = $('#said'); if (ta) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + line; } } }
+      if (r && k !== 'ask') { const line = armyAct(S, 'march', { force: A.force, target: A.target, mode: '攻', tactic: A.tactic, pace: A.pace, li: A.li, paceName: A.paceName || A.pace || '常行', days: A.days }); const c = arr(S.campaigns).filter(x => x.force === A.force).slice(-1)[0]; if (c && k === 'surprise') c.surprise = true; if (line) { const ta = $('#said'); if (ta) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + line; } } }
     try { await store.save(S); } catch (_) {} render(); return; }
   if (S && !BUSY && t.dataset.fund) { fundRaise(S, t.dataset.fund); try { await store.save(S); } catch (_) {} render(); return; }
   if (S && !BUSY && (t.dataset.fisc || t.dataset.work)) { if (t.dataset.fisc) fiscPolicy(S, t.dataset.fisc, t.dataset.v); else fiscWork(S, t.dataset.work); try { await store.save(S); } catch (_) {} render(); return; }
